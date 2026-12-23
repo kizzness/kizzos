@@ -29,6 +29,9 @@ if mode == "setup":
 
 log = out / f"{name}-serial.log"
 text = ""
+for i in range(1, 15):  # what someone sees while the computer starts
+    time.sleep(3)
+    shot(f"0-start-{i * 3:02}s")
 for _ in range(80):
     time.sleep(5)
     text = log.read_text(errors="replace") if log.exists() else ""
@@ -90,6 +93,14 @@ start("kizz-control --looks"); shot("15c-looks"); keys("alt", "f4"); time.sleep(
 corner("aqua")
 start("kizz-style set bare"); time.sleep(8); corner("bare")
 start("kizz-style set mix"); time.sleep(8); s.edge(0.5); time.sleep(3); shot("16-mix-again"); corner("mix")
+
+# Lock, unlock with the password, log out, log in again
+keys("meta_l", "l"); time.sleep(5); shot("18-lock")
+mouse(0.4, 0.4); time.sleep(0.3); mouse(0.5, 0.45); time.sleep(2); shot("18b-lock-password")
+s.write("kizz"); keys("ret"); time.sleep(5); shot("18c-unlocked")
+start("kizz-test-leave"); time.sleep(8); shot("19-login")
+s.write("kizz"); keys("ret"); time.sleep(4); shot("19b-loading")
+time.sleep(25); shot("19c-logged-in")
 
 report = text.partition("KIZZ-REPORT-START")[2].partition("KIZZ-REPORT-END")[0]
 print(report)

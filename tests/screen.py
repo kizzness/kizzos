@@ -55,10 +55,13 @@ class Screen:
             self.mouse((x1 + (x2 - x1) * i / 20) / 1366, (y1 + (y2 - y1) * i / 20) / 768); time.sleep(0.05)
         self.button(False); time.sleep(1)
 
+    def write(self, text):
+        for letter in text:
+            self.keys({" ": "spc", "-": "minus"}.get(letter, letter)); time.sleep(0.15)
+
     def start(self, app):
         """Opens an app by typing its name, like a person would"""
         self.keys("meta_l", "r"); time.sleep(3)
-        for letter in app:
-            self.keys({" ": "spc", "-": "minus"}.get(letter, letter)); time.sleep(0.15)
+        self.write(app)
         time.sleep(4)
         self.keys("ret"); time.sleep(12)

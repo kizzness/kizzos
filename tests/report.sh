@@ -10,6 +10,13 @@ echo "boot: $(systemd-analyze time 2>/dev/null | head -1)"
 echo "failed services:"; systemctl --failed --no-legend --plain
 echo "login manager: $(systemctl show -p Id --value display-manager.service)"
 echo "biggest processes:"; ps -eo rss,comm --sort=-rss | head -25
+echo "memory per program, shared parts split (MB):"
+for p in /proc/[0-9]*; do
+  kb=$(awk '/^Pss:/{print $2}' "$p/smaps_rollup" 2>/dev/null) && [ -n "$kb" ] && echo "$kb $(cat "$p/comm" 2>/dev/null)"
+done | awk '{k=$1; $1=""; s[$0]+=k; n[$0]++; t+=k} END {for (c in s) printf "%.0f%s x%d\n", s[c]/1024, c, n[c]; printf "%.0f all programs together\n", t/1024}' | sort -rn | head -50
+grep -E '^(Shmem|Slab|SUnreclaim|KernelStack|PageTables|Percpu):' /proc/meminfo
+echo "swap:"; swapon --show --noheadings
+echo "running services:"; systemctl list-units --type=service --state=running --no-legend --plain | awk '{print $1}' | tr '\n' ' '; echo
 echo "should be off:"; ps -eo comm | grep -E 'plasma-keyboard|xwaylandvideob|DiscoverNotifie|kdeconnectd|vmware-user'
 pgrep -a 'gnome-keyring|proton'
 echo "guard:"; runuser -u tester -- env XDG_RUNTIME_DIR="/run/user/$(id -u tester)" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u tester)/bus" kizz-guard status | head -15

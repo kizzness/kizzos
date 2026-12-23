@@ -307,6 +307,12 @@ def apply_effects(state, look_id):
              "unloadEffect" if effective(BLUR) == "false" else "loadEffect", "s", "blur"])
 
 
+def refresh_icons():
+    """Programs that reread the icons before the new name was saved kept the old ones, so they are told again"""
+    for group in range(6):
+        run(["busctl", "--user", "emit", "/KIconLoader", "org.kde.KIconLoader", "iconChanged", "i", str(group)])
+
+
 def set_wallpapers(state, desks, targets):
     """targets: desktop -> (plugin, scene, may it move). Only our own two wallpapers get settings written."""
     jobs, stilled = {}, set(state["stilled"])
@@ -381,6 +387,7 @@ def switch(state, desks, look_id, force):
         if value is not None and effective(setting) != value:
             put_back(setting, value)
     apply_effects(state, look_id)
+    refresh_icons()
     state["put"].update({i: list(look["wall"]) for i in targets})
     set_wallpapers(state, desks, targets)
 
@@ -393,6 +400,7 @@ def restore(state, snap):
         if value is not None and effective(setting) != value:
             put_back(setting, value)
     apply_effects(state, current_look())
+    refresh_icons()
     run(["busctl", "--user", "emit", "/KWin", "org.kde.KWin", "reloadConfig"])
     desks, targets = read_desktops(), {}
     for ident, old in snap["desks"].items():
