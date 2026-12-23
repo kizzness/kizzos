@@ -28,11 +28,13 @@ FACE = """    LockScreenUi {
 """
 LOADER = """    Loader {
         id: face
+        property bool ours: true
         anchors.fill: parent
         focus: true
         source: "kizz/LockScreenUi.qml"
         onStatusChanged: {
-            if (status === Loader.Error && source.toString().includes("/kizz/")) {
+            if (status === Loader.Error && ours) {
+                ours = false;
                 console.warn("kizzos-screens: our lock screen failed, KDE's takes over");
                 Qt.callLater(() => face.source = Qt.resolvedUrl("LockScreenUi.qml"));
             }
