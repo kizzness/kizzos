@@ -23,7 +23,7 @@ target_include_directories(kizz-guard-shared PUBLIC ${KIZZTM_CORE_DIR})
 target_compile_definitions(kizz-guard-shared PUBLIC _GNU_SOURCE)
 
 add_library(kizz-guard-core STATIC
-    src/core/facts.cpp src/core/facts.h src/core/guard.cpp src/core/guard.h src/core/limits.cpp src/core/limits.h
+    src/core/facts.cpp src/core/facts.h src/core/guard.cpp src/core/guard.h src/core/never.cpp src/core/never.h
     src/core/names.cpp src/core/names.h src/core/rules.cpp src/core/rules.h)
 target_include_directories(kizz-guard-core PUBLIC src/core)
 target_link_libraries(kizz-guard-core PUBLIC kizz-guard-shared Qt6::Core)

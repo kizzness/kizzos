@@ -1,6 +1,6 @@
 // Everything that comes from outside: names, files, window reports and sound lists. Broken input must never lead to closing.
 #include "facts.h"
-#include "limits.h"
+#include "never.h"
 #include "peek.h"
 #include "store.h"
 #include "watcher.h"

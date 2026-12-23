@@ -34,7 +34,7 @@ Without rules it does nothing but listen. There is no regular checking: it only 
 
 ## Never closed, whatever the rules say
 
-What the task manager protects, plus: Roblox Studio, Vinegar and Wine, Sober, Steam, games and launchers, terminals and anything with one, editors, office, drawing and mail apps, file managers, download and archive apps, recorders, EasyEffects, VPN apps, system settings and all kizz apps. The list is in `src/core/limits.cpp`.
+What the task manager protects, plus: Roblox Studio, Vinegar and Wine, Sober, Steam, games and launchers, terminals and anything with one, editors, office, drawing and mail apps, file managers, download and archive apps, recorders, EasyEffects, VPN apps, system settings and all kizz apps. The list is in `src/core/never.cpp`.
 
 Not while: it plays or records, a download is open, it keeps the PC awake, or its title had a mark for unsaved changes.
 
