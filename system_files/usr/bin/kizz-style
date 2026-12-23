@@ -6,7 +6,7 @@ kizz-style current [--json]          the one in use
 kizz-style set LOOK [--wallpaper]    switch. --wallpaper also replaces a wallpaper you picked yourself
 kizz-style effects full|light        light: no blur, shadows or movement
 kizz-style undo                      back to the look before this one
-kizz-style refresh                   after an update: this look's new window frame, unless you chose your own
+kizz-style refresh                   after an update: what is new in this look, unless you chose your own
 """
 import argparse
 import json
@@ -369,6 +369,29 @@ def package_dir(package):
     return None
 
 
+def lock_screen(package):
+    """The lock screen gets this look's picture. Plasma reads this folder after the user's own settings and before the
+    system's, so a picture picked in System Settings always wins. Never worth stopping for: without it, the lock
+    screen only shows the system's picture."""
+    path = config_home() / "kdedefaults/kscreenlockerrc"
+    folder = package_dir(package) if any(v["package"] == package for v in LOOKS.values()) else None
+    name = parse(folder / "contents/defaults").get(("Wallpaper", "Image")) if folder else None
+    try:
+        if not name:
+            path.unlink(missing_ok=True)
+            return
+        url = f"file:///usr/share/wallpapers/{name}/"
+        text = f"[Greeter]\nWallpaperPlugin=org.kde.image\n\n[Greeter][Wallpaper][org.kde.image][General]\nImage={url}\nPreviewImage={url}\n"
+        if path.is_file() and path.read_text(encoding="utf-8") == text:
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name("kscreenlockerrc.new")
+        part.write_text(text, encoding="utf-8")
+        os.replace(part, path)
+    except (OSError, ValueError):
+        pass
+
+
 def snapshot(state, desks):
     settings = {}
     for s in REMEMBERED:
@@ -388,6 +411,7 @@ def switch(state, desks, look_id, force):
             put_back(setting, value)
     apply_effects(state, look_id)
     refresh_icons()
+    lock_screen(look["package"])
     state["put"].update({i: list(look["wall"]) for i in targets})
     set_wallpapers(state, desks, targets)
 
@@ -401,6 +425,7 @@ def restore(state, snap):
             put_back(setting, value)
     apply_effects(state, current_look())
     refresh_icons()
+    lock_screen(snap["package"])
     run(["busctl", "--user", "emit", "/KWin", "org.kde.KWin", "reloadConfig"])
     desks, targets = read_desktops(), {}
     for ident, old in snap["desks"].items():
@@ -473,15 +498,19 @@ def do_effects(mode):
 
 def do_refresh():
     """Plasma copies a look's settings when it is switched on, so an update of the look doesn't reach people
-    who already use it. This brings them the new window frame. Nothing else is touched."""
+    who already use it. This brings them the new window frame, loading screen and lock screen picture."""
     state, look_id = load(), current_look()
     if not look_id or state["pending"]:
         return "Nothing to do."
+    lock_screen(LOOKS[look_id]["package"])
+    folder = package_dir(LOOKS[look_id]["package"])
+    fresh = parse(folder / "contents/defaults") if folder else {}
+    splash, path = fresh.get(("ksplashrc][KSplash", "Theme")), config_home() / "kdedefaults/ksplashrc"
+    if splash and parse(path).get(SPLASH[1:]) != splash:  # the user's own choice is in another file, and wins
+        need(["kwriteconfig6", "--file", str(path), "--group", SPLASH[1], "--key", SPLASH[2], splash], "A setting couldn't be saved.")
     managed = state["managed"].get("|".join(FRAME_THEME), {})
     if users_own(FRAME_LIBRARY) is not None or users_own(FRAME_THEME) not in (None, managed.get("wrote")):
         return "You chose your own window frame, so it stays."
-    folder = package_dir(LOOKS[look_id]["package"])
-    fresh = parse(folder / "contents/defaults") if folder else {}
     changed = False
     for setting in (FRAME_LIBRARY, FRAME_THEME):
         value, path = fresh.get(("kwinrc][" + setting[1], setting[2])), config_home() / "kdedefaults/kwinrc"

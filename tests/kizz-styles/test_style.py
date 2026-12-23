@@ -407,7 +407,7 @@ class Styles(unittest.TestCase):
         self.older_version()
         self.p.user("kdeglobals", "General", "ColorScheme", "MyColors")
         self.p.desks["1"] = self.p.desk(IMAGE, Image="file:///cat.jpg")
-        rest = lambda: {f: f.read_bytes() for f in self.p.home.rglob("*") if f.is_file() and f.name != "kwinrc"}
+        rest = lambda: {f: f.read_bytes() for f in self.p.home.rglob("*") if f.is_file() and f.name not in ("kwinrc", "kscreenlockerrc")}
         before = rest()
         self.go("refresh")
         self.assertEqual((ks.effective(ks.FRAME_LIBRARY), ks.effective(ks.FRAME_THEME)), (ks.AURORAE, "__aurorae__svg__KizzMix"))

@@ -89,6 +89,11 @@ sed -i \
   /usr/lib/os-release
 grep -q '^PRETTY_NAME="kizzOS' /usr/lib/os-release
 
+# Our own name, lock screen, login and loading screen, the safest first. Without one of them, Fedora's or KDE's own is shown
+for part in names lock login splash; do
+  python3 /ctx/boot/makeboot.py "$part" || echo "::warning::This image keeps the stock version of: $part"
+done
+
 # Updates: download quietly, apply at the next restart, never restart alone
 for unit in bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; do
   if systemctl cat "$unit" >/dev/null 2>&1; then systemctl disable "$unit"; systemctl mask "$unit"; fi
