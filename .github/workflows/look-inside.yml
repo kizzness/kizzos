@@ -8,49 +8,36 @@ permissions:
   contents: read
 
 jobs:
-  laptop:
+  bootupd:
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: later
-      - name: The tests on Linux
-        run: |
-          python3 tests/kizz-history/test_kizz_history.py
-          python3 tests/kizz-care/test_kizz_care.py
-          python3 tests/kizz-care/test_card.py
-      - name: File History on a real btrfs drive, with clearing
-        if: always()
-        run: |
-          sudo apt-get update -q; sudo apt-get install -y -q btrfs-progs
-          sudo bash tests/kizz-history/real.sh
-      - name: The update timer
-        if: always()
-        run: |
-          sudo cp system_files/usr/lib/systemd/system/kizzos-update.timer /etc/systemd/system/
-          printf '[Service]\nType=oneshot\nExecStart=/bin/true\n' | sudo tee /etc/systemd/system/kizzos-update.service > /dev/null
-          sudo systemctl daemon-reload
-          systemd-analyze verify /etc/systemd/system/kizzos-update.timer && echo "TIMER verified"
-          sudo systemctl start kizzos-update.timer
-          echo "TIMER $(systemctl show kizzos-update.timer -p TimersCalendar)"
-          echo "TIMER $(systemctl show kizzos-update.timer -p TimersMonotonic)"
-          systemctl list-timers kizzos-update.timer --no-pager | sed 's/^/TIMER /'
-
-  window:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     container: registry.fedoraproject.org/fedora:45
     steps:
-      - run: >
-          dnf5 install -y git-core cmake ninja-build gcc-c++ extra-cmake-modules qt6-qtbase-devel qt6-qtdeclarative-devel
-          kf6-kio-devel kf6-kcoreaddons-devel kf6-kdbusaddons-devel dbus-daemon google-noto-sans-fonts
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: later
-      - run: |
-          cmake -S apps/kizz-control -B b -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build b -- -k 0
-          ctest --test-dir b --output-on-failure
-      - run: |
-          echo "NM $(dnf5 repoquery -q --whatprovides /usr/bin/nm-online --qf '%{name}\n' | sort -u | tr '\n' ' ')"
+      - name: Which versions Fedora offers
+        run: |
+          say() { sed "s/^/OFFER $1: /"; }
+          for i in 1 2 3; do
+            dnf5 clean all -q || true
+            dnf5 repoquery -q --refresh --showduplicates --qf '%{full_nevra} from %{repoid}\n' bootupd 2>&1 | say "mirror try $i"
+          done
+          main=https://dl.fedoraproject.org/pub/fedora/linux/updates/45/Everything/x86_64/
+          dnf5 repoquery -q --showduplicates --repofrompath=main,$main --repo=main --qf '%{full_nevra} %{buildtime}\n' bootupd 2>&1 | say "main server"
+          dnf5 repoquery -q --showduplicates --repofrompath=test,https://dl.fedoraproject.org/pub/fedora/linux/updates/testing/45/Everything/x86_64/ --repo=test --qf '%{full_nevra}\n' bootupd 2>&1 | say "testing"
+          dnf5 install -y -q fedora-repos-archive 2>&1 | tail -2
+          dnf5 repoquery -q --showduplicates --repo=updates-archive --qf '%{full_nevra} %{location}\n' bootupd 2>&1 | say "archive"
+          curl -sSL "https://bodhi.fedoraproject.org/updates/?packages=bootupd&rows_per_page=8" | python3 -c '
+          import json, sys
+          for u in json.load(sys.stdin)["updates"]:
+              print("BODHI", u["title"], u["status"], "request:", u["request"], "stable:", u["date_stable"], "karma:", u["karma"])
+              for c in u["comments"][-3:]:
+                  print("BODHI    ", c["timestamp"], c["text"].replace("\n", " ")[:200])'
+
+  base:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: What the base image has
+        run: |
+          skopeo inspect docker://ghcr.io/ublue-os/kinoite-main:45 | python3 -c 'import json, sys; d = json.load(sys.stdin); print("BASE", d["Digest"], d["Created"], d["Labels"].get("org.opencontainers.image.version"))'
+          skopeo inspect docker://quay.io/fedora/fedora-kinoite:45 | python3 -c 'import json, sys; d = json.load(sys.stdin); print("BASE plain Fedora", d["Digest"], d["Created"], d["Labels"].get("org.opencontainers.image.version"))'
+          sudo podman run --rm quay.io/fedora/fedora-kinoite:45 rpm -q bootupd | sed 's/^/BASE plain Fedora has /'
