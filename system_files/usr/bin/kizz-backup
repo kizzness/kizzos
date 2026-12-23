@@ -44,6 +44,7 @@ KEEP_NEWEST, KEEP_DAYS = 3, 30                     # see keepers()
 SHOWN_AT_ONCE = 200
 FULL = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
 BAD_NAME = (errno.EINVAL, errno.EILSEQ, errno.ENAMETOOLONG)
+DAMAGED = (errno.EINVAL, errno.EIO, getattr(errno, "EUCLEAN", errno.EIO))
 VERSION = re.compile(r"(\d{4,}) (\d{4}-\d\d-\d\d \d\d\.\d\d)")
 NEW = re.compile(r"New (\d{4,})")
 OPEN = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -664,7 +665,25 @@ class Store:
         return {"files": {}, "folders": {}, "links": {}, "number": 0}, not numbers
 
     def next_number(self):
-        return max([0, *self.versions(), *self.old_folders(), *self.named(os.listdir(self.lists), ".removing")]) + 1
+        number = max([0, *self.versions(), *self.old_folders(), *self.named(os.listdir(self.lists), ".removing")]) + 1
+        while self.broken(self.new_folder(number)):
+            number += 1
+        return number
+
+    def broken(self, folder):
+        """After a drive was pulled out, an unfinished folder can be there but not open any more (seen on NTFS). It holds nothing
+        but second copies, so the backup goes on without it. Only a repair of the drive can remove it."""
+        try:
+            os.lstat(folder)
+            if real_folder(folder):
+                tree(folder)
+            return False
+        except FileNotFoundError:
+            return False
+        except OSError:
+            if not self.drive.alive():
+                raise
+            return True
 
     def copies(self, number, e, path):
         """All places where this file of that version can be, the most likely first."""
@@ -1089,6 +1108,9 @@ def plain_errors(drive):
             raise Trouble("The drive is full. " + (CARRIES_ON if stores_quietly(drive) else "Free up space on it or use a bigger drive."))
         if e.errno == errno.EROFS:
             raise Trouble("The drive doesn't allow changes any more. It may have errors. Take it out safely, plug it in and try again.")
+        if e.errno in DAMAGED:
+            raise Trouble("The drive seems to have errors, maybe because it was taken out too early once. Earlier backups weren't changed. "
+                          "Let a Windows computer check the drive, or use another one.")
         raise Trouble(f"Something went wrong: {e.strerror or 'unknown reason'}. Earlier backups on the drive weren't changed.")
 
 

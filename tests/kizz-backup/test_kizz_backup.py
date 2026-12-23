@@ -466,6 +466,34 @@ class Interrupted(Base):
             self.os.stop_at = None
             self.assertEqual(self.saved(1), HOME)
 
+    def test_unfinished_folder_that_does_not_open(self):
+        """Seen on NTFS after the drive was pulled out"""
+        home = PretendHome(HOME)
+        self.backup(home)
+        changed(home)
+        new = self.store().new_folder(2)
+        os.mkdir(new)
+        pathlib.Path(new, "half").write_bytes(b"h")
+        for where in (new, os.path.join(new, "half")):
+            def look(path, *a, **kw):
+                if str(path) == where:
+                    raise OSError(errno.EINVAL, "Invalid argument")
+                return os.lstat(path, *a, **kw)
+
+            def names(path):
+                if str(path) == os.path.dirname(where) == new:
+                    raise OSError(errno.EINVAL, "Invalid argument")
+                return os.scandir(path)
+            self.os.lstat, self.os.scandir = look, names
+            self.assertEqual(self.store().next_number(), 3)
+        self.backup(home)
+        del self.os.lstat, self.os.scandir
+        self.assertEqual((self.saved(1), self.saved(3)), (HOME, home.contents()))
+        self.assertEqual(sorted(self.store().versions()), [1, 3])
+        home.put("later", b"l")
+        self.backup(home)
+        self.assertEqual((self.saved(1), self.saved(4)), (HOME, home.contents()))
+
     def test_folder_left_behind_by_a_pulled_drive_is_not_written_to(self):
         home = PretendHome(HOME)
         job = self.k.Backup(self.drive, home)

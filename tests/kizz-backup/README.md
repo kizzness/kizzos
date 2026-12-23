@@ -88,7 +88,7 @@ lead to the new one.
 
 ## Tests
 
-`python3 tests/kizz-backup/test_kizz_backup.py`, 62 tests, about 25 seconds, on Linux and Windows. The drive is a folder, the home folder is in memory.
+`python3 tests/kizz-backup/test_kizz_backup.py`, 63 tests, about 25 seconds, on Linux and Windows. The drive is a folder, the home folder is in memory.
 The most important one cuts a first, second and thinning backup off at every single change it makes and compares all versions afterwards.
 
 Not tested yet: real drives (exFAT, FAT32, NTFS, pulling one out), the real kdialog windows, and `lsblk`, `syncfs`, `renameat2` and `systemd-inhibit` on kizzOS.

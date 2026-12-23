@@ -69,6 +69,12 @@ class Stick:
         run("dmsetup", "suspend", "--noflush", self.name)
         run("dmsetup", "load", self.name, "--table", f"0 {self.size} linear {self.loop} 0")
         run("dmsetup", "resume", self.name)
+        # A stick that is plugged in again is a new drive to Linux. This one isn't, so its old errors have to be asked for first
+        handle = os.open(f"/dev/mapper/{self.name}", os.O_RDWR)
+        with contextlib.suppress(OSError):
+            os.fsync(handle)
+        os.close(handle)
+        run("blockdev", "--flushbufs", f"/dev/mapper/{self.name}")
         if self.check:
             run(*self.check, f"/dev/mapper/{self.name}", ok=(0, 1))
         self.plug()
@@ -143,17 +149,57 @@ def compare(k, stick, box, wanted):
         shutil.rmtree(fresh)
 
 
-def in_child(work):
-    """Runs work() in a process of its own, so it can be stopped"""
+class Counting:
+    """The os module, but it stops before a chosen change and waits"""
+
+    def __init__(self, stop):
+        self.left, self.reached = stop, None
+
+    def __getattr__(self, name):
+        return getattr(os, name)
+
+    def step(self):
+        self.left -= 1
+        if self.left == 0:
+            self.reached()
+
+    def counted(name):
+        def call(self, *args, **more):
+            self.step()
+            return getattr(os, name)(*args, **more)
+        return call
+
+    mkdir, unlink, rmdir, rename, replace, fsync = map(counted, ("mkdir", "unlink", "rmdir", "rename", "replace", "fsync"))
+
+
+def stopped_at(k, stick, step, what):
+    """Starts a backup, does what() to it right before its change number `step`. True if it came that far and didn't finish"""
     sys.stdout.flush()
+    (hear, tell), (wait, go) = os.pipe(), os.pipe()
     pid = os.fork()
     if not pid:
         code = 1
         with contextlib.suppress(BaseException):
-            work()
+            count, real_move = Counting(step), k.move
+            count.reached = lambda: (os.write(tell, b"x"), os.read(wait, 1))
+
+            def move(old, new):
+                count.step()
+                real_move(old, new)
+            k.os, k.move = count, move
+            os.close(hear)
+            back_up(k, stick)
             code = 0
         os._exit(code)
-    return pid
+    os.close(tell)
+    reached = os.read(hear, 1) == b"x"
+    if reached:
+        what(pid)
+        os.write(go, b"x")
+    failed = os.waitpid(pid, 0)[1] != 0
+    for handle in (hear, wait, go):
+        os.close(handle)
+    return reached and failed
 
 
 def one(kind, box):
@@ -175,34 +221,31 @@ def one(kind, box):
         for seed in range(3, 6):
             change(home, seed)
             fill(home / f"more {seed}", seed, 60)
-            for wait in (0.02, 0.1, 0.3, 0.6, 1.0):
-                pid = in_child(lambda: back_up(k, stick))
-                time.sleep(wait)
-                os.kill(pid, signal.SIGKILL)
-                cut += os.waitpid(pid, 0)[1] != 0
+            for step in (4, 40, 130, 60, 30):  # each one carries on where the one before stopped
+                cut += stopped_at(k, stick, step, lambda pid: os.kill(pid, signal.SIGKILL))
                 compare(k, stick, box, {max(wanted): wanted[max(wanted)]})
             k.own_store(drive(k, stick)).versions()
             wanted[back_up(k, stick)] = picture(home)
         compare(k, stick, box, wanted)
-        if cut < 3:
+        if cut < 9:
             raise SystemExit(f"{kind}: only {cut} backups were really cut off, so this shows nothing")
         print(f"{kind}: cut off {cut} times, all {len(wanted)} versions came back exactly", flush=True)
 
         pulled = 0
-        for seed, wait in ((6, 0.15), (7, 0.5), (8, 1.0)):
+        for seed, step in ((6, 10), (7, 100), (8, 200), (9, 260), (10, 300)):  # while copying, and while moving into place
             change(home, seed)
             fill(home / f"more {seed}", seed, 80)
             run("sync", "-f", stick.place)
-            pid = in_child(lambda: back_up(k, stick))
-            time.sleep(wait)
-            stick.pull()
-            pulled += os.waitpid(pid, 0)[1] != 0
+            hit = stopped_at(k, stick, step, lambda pid: stick.pull())
+            if not hit:
+                print(f"{kind}: change {step} never came", flush=True)
+            pulled += hit
             stick.again()
             compare(k, stick, box, {max(wanted): wanted[max(wanted)]})
             wanted[back_up(k, stick)] = picture(home)
         compare(k, stick, box, wanted)
-        if not pulled:
-            raise SystemExit(f"{kind}: the drive was never pulled out in time, so this shows nothing")
+        if pulled < 4:
+            raise SystemExit(f"{kind}: the drive was only pulled out {pulled} times in the middle, so this shows too little")
         print(f"{kind}: pulled out {pulled} times in the middle, all {len(wanted)} versions came back exactly", flush=True)
         print(f"{kind}: OK after {time.monotonic() - began:.0f} s", flush=True)
     finally:
