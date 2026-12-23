@@ -31,11 +31,6 @@ std::string about(const App &a)
     return (a.memExact ? "" : "about ") + formatBytes(a.mem.get());
 }
 
-int programs(const App &a, ProcKind kind)
-{
-    return static_cast<int>(std::count_if(a.procs.begin(), a.procs.end(), [&](const Proc &p) { return p.kind == kind; }));
-}
-
 int tabs(const App &a)
 {
     return static_cast<int>(

@@ -31,7 +31,7 @@ jobs:
       - name: Build
         run: |
           cmake -S apps/kizz-taskmanager -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
-          cmake --build build
+          cmake --build build -- -k 0
 
       - name: Tests
         run: ctest --test-dir build --output-on-failure
