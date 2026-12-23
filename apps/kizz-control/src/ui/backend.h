@@ -34,6 +34,10 @@ public:
     // One of a fixed list of names, see backend.cpp
     Q_INVOKABLE void open(const QString &what);
     Q_INVOKABLE void refreshSystem();
+    // look: an id from the list that kizz-style gave us
+    Q_INVOKABLE void setLook(const QString &look, bool withWallpaper);
+    Q_INVOKABLE void setLightEffects(bool on);
+    Q_INVOKABLE void undoLook();
     Q_INVOKABLE void checkUpdates();
     Q_INVOKABLE void undoUpdate();
     Q_INVOKABLE void resumeUpdates();
@@ -57,6 +61,8 @@ private:
     void say(const QString &message);
     void setBusy(const QString &busy);
     void refreshQuick();
+    void refreshLooks();
+    void style(const QStringList &args, const QString &busy);
     void fillDemo();
 
     bool m_demo;
@@ -64,5 +70,6 @@ private:
     QVariantList m_storage;
     QString m_message, m_busy, m_display;
     int m_maxBrightness = 0;
+    bool m_styling = false; // kizz-style is changing something
     QTimer m_timer;
 };

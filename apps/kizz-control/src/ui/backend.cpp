@@ -172,6 +172,80 @@ void Backend::refreshSystem()
     run(u"kizz-scan"_s, {u"status"_s}, [this](int code, const QByteArray &out) {
         put(u"scan"_s, code == 0 ? QString::fromUtf8(out.trimmed()) : u"Kizz Scan isn't available."_s);
     });
+    refreshLooks();
+}
+
+void Backend::refreshLooks()
+{
+    if (m_demo || m_styling)
+        return;
+    run(u"kizz-style"_s, {u"list"_s, u"--json"_s}, [this](int, const QByteArray &out) {
+        if (!m_styling) // otherwise this is already out of date
+            put(u"looks"_s, kizz::parseLooks(out));
+    }, 45000); // it waits up to 40 seconds for a busy desktop
+}
+
+void Backend::style(const QStringList &args, const QString &busy)
+{
+    if (m_demo || !m_busy.isEmpty())
+        return;
+    if (m_styling) {
+        say(u"The last change is still running. Try again in a moment."_s);
+        return;
+    }
+    m_styling = true;
+    say({});
+    setBusy(busy);
+    // Never stopped by us, also when the window closes: half a switch looks broken. So it has no parent, like the admin jobs
+    auto *p = new QProcess;
+    p->setStandardInputFile(QProcess::nullDevice());
+    auto waiting = std::make_shared<bool>(true);
+    const auto finish = [this, p, waiting](int code) {
+        const QString good = QString::fromUtf8(p->readAllStandardOutput()).trimmed(), bad = QString::fromUtf8(p->readAllStandardError()).trimmed();
+        p->deleteLater();
+        // 1: the old look is back. 3: going back failed too. Both come with a sentence for the user
+        const QString text = code == 0 ? good : (code == 1 || code == 3) && !bad.isEmpty() ? bad.section(u'\n', -1) : u"The look couldn't be changed."_s;
+        if (*waiting)
+            setBusy({});
+        *waiting = false;
+        if (m_busy.isEmpty())
+            say(text);
+        m_styling = false;
+        refreshLooks();
+    };
+    connect(p, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+        finish(status == QProcess::NormalExit ? code : -1);
+    });
+    connect(p, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart)
+            finish(-1);
+    });
+    QTimer::singleShot(60000, this, [this, waiting] {
+        if (!*waiting)
+            return;
+        *waiting = false;
+        setBusy({});
+        say(u"The look is taking longer than usual. It carries on by itself."_s);
+    });
+    p->start(u"kizz-style"_s, args);
+}
+
+void Backend::setLook(const QString &look, bool withWallpaper)
+{
+    const QVariantList looks = m_state.value(u"looks"_s).toMap().value(u"looks"_s).toList();
+    const bool known = std::any_of(looks.begin(), looks.end(), [&](const QVariant &v) { return v.toMap().value(u"id"_s).toString() == look; });
+    if (known)
+        style(withWallpaper ? QStringList{u"set"_s, look, u"--wallpaper"_s} : QStringList{u"set"_s, look}, u"Changing the look."_s);
+}
+
+void Backend::setLightEffects(bool on)
+{
+    style({u"effects"_s, on ? u"light"_s : u"full"_s}, u"Changing the effects."_s);
+}
+
+void Backend::undoLook()
+{
+    style({u"undo"_s}, u"Going back to the look before."_s);
 }
 
 void Backend::setWifi(bool on)
@@ -341,6 +415,13 @@ void Backend::fillDemo()
         {u"checked"_s, u"Today 18:20"_s}, {u"scan"_s, u"Last scan: 22 Dec 17:05\nLooks clean. Nothing bad found in 1204 files."_s},
         {u"system"_s, QVariantMap{{u"known"_s, true}, {u"version"_s, u"0.2"_s}, {u"restart"_s, false}, {u"canUndo"_s, true}, {u"undoTo"_s, u"0.1"_s}}},
     };
+    QVariantList looks;
+    const QStringList names = {u"mix"_s, u"Your mix"_s, u"Dark and satin with red waves"_s, u"bare"_s, u"Bare"_s, u"Flat and plain. The lightest one"_s,
+                               u"aqua"_s, u"Aqua"_s, u"Sky, water and shiny buttons"_s};
+    for (qsizetype i = 0; i < names.size(); i += 3)
+        looks << QVariantMap{{u"id"_s, names[i]}, {u"name"_s, names[i + 1]}, {u"note"_s, names[i + 2]}, {u"dark"_s, i < 6}, {u"preview"_s, QString()}, {u"current"_s, i == 0}};
+    m_state.insert(u"looks"_s, QVariantMap{{u"known"_s, true}, {u"current"_s, u"mix"_s}, {u"name"_s, u"Your mix"_s}, {u"effects"_s, u"full"_s},
+                                           {u"wallpaper"_s, u"own"_s}, {u"canUndo"_s, true}, {u"unfinished"_s, false}, {u"looks"_s, looks}});
     const auto items = kizz::cleanItems(QString());
     const QList<qint64> sizes = {1'400'000'000, 86'000'000, 640'000'000, 0};
     for (qsizetype i = 0; i < items.size(); ++i)
