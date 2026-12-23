@@ -8,12 +8,35 @@ permissions:
   contents: read
 
 jobs:
-  name:
+  taskmanager:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - run: >
+          dnf5 install -y git-core cmake ninja-build gcc-c++ extra-cmake-modules qt6-qtbase-devel qt6-qtdeclarative-devel
+          kf6-kio-devel kf6-kcoreaddons-devel kf6-kdbusaddons-devel dbus-daemon google-noto-sans-fonts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: later
+      - run: |
+          cmake -S apps/kizz-taskmanager -B b -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build b -- -k 0
+          ctest --test-dir b --output-on-failure
+
+  pins:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - name: What the base and the released version call themselves
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: later
+      - name: What the real settings reader makes of our list, on the released system
         run: |
-          for i in ghcr.io/ublue-os/kinoite-main:45 ghcr.io/kizzness/kizzos:testing; do
-            echo "== $i"; sudo podman run --rm "$i" bash -c 'ls -l /etc/os-release /usr/lib/os-release; cat /usr/lib/os-release; rpm -q plasma-login-manager; ls /usr/lib/plasmalogin'
-          done
+          sudo podman run --rm -v "$PWD/system_files/etc/xdg/kicker-extra-favoritesrc:/ours:ro,z" ghcr.io/kizzness/kizzos:testing bash -c '
+            f=/usr/share/kde-settings/kde-profile/default/xdg
+            echo "== Fedora: "; cat $f/kicker-extra-favoritesrc; ls -l /etc/xdg/kicker-extra-favoritesrc || true
+            cp /ours /etc/xdg/kicker-extra-favoritesrc
+            export XDG_CONFIG_DIRS=/etc/xdg:$f HOME=/tmp
+            for k in Prepend Append IgnoreDefaults; do echo "$k=[$(kreadconfig6 --file kicker-extra-favoritesrc --group General --key $k --default nothing)]"; done
+            grep -rn XDG_CONFIG_DIRS /etc/xdg/plasma-workspace/env /etc/profile.d /usr/lib/environment.d 2>/dev/null || true'
