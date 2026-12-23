@@ -1,0 +1,28 @@
+name: Scan marks
+
+on:
+  push:
+    branches: [scan-marks]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Get the build tools
+        run: dnf5 install -y cmake ninja-build gcc-c++ extra-cmake-modules qt6-qtbase-devel kf6-kio-devel kf6-kcoreaddons-devel
+
+      - name: Build and test
+        run: |
+          cmake -S apps/kizz-scan-marks -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+          DESTDIR="$PWD/stage" cmake --install build
+          test -f stage/usr/lib64/qt6/plugins/kf6/overlayicon/kizzscanmarks.so
