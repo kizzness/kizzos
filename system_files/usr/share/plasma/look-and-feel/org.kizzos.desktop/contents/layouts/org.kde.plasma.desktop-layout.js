@@ -22,7 +22,7 @@ tasks.currentConfigGroup = ["General"];
 tasks.writeConfig("launchers", [
     "applications:org.kde.dolphin.desktop",
     "preferred://browser",
-    "applications:org.kde.plasma-systemmonitor.desktop",
+    "applications:org.kizzos.TaskManager.desktop",
     "applications:systemsettings.desktop"
 ]);
 

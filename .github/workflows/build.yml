@@ -59,7 +59,7 @@ jobs:
             getent passwd clamupdate
             # Our apps have to work with the exact Qt version in the image
             export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
-            for app in kizz-control kizz-gamemode kizz-audio; do
+            for app in kizz-control kizz-gamemode kizz-audio kizz-taskmanager; do
               timeout 60 "$app" --demo --screenshot "/tmp/$app.png"; test -s "/tmp/$app.png"
             done
             test -x /usr/libexec/kizz-control-helper

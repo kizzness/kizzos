@@ -6,7 +6,7 @@ own file has to be filled in. Anything the user changed is left alone.
 """
 import json, os, pathlib, sys
 
-VERSION = 2
+VERSION = 3
 
 # KDE's own actions: name -> (our keys, KDE's default keys, label). Names are from Plasma 6.8's source
 KWIN = {
@@ -24,7 +24,8 @@ KWIN = {
 APPS = {
     "org.kde.krunner.desktop": {"_launch": ["Meta+R", "Meta+S", "Alt+F2", "Search"]},
     "systemsettings.desktop": {"_launch": ["Meta+I", "Tools"]},
-    "org.kde.plasma-systemmonitor.desktop": {"_launch": ["Ctrl+Shift+Esc", "Meta+Esc"]},
+    "org.kizzos.TaskManager.desktop": {"_launch": ["Ctrl+Shift+Esc", "Meta+Esc"]},
+    "org.kde.plasma-systemmonitor.desktop": {"_launch": []},
     # Print, Alt+Print and Meta+Print belong to our own entries in /usr/share/kglobalaccel
     "org.kde.spectacle.desktop": {
         "_launch": [], "ActiveWindowScreenShot": [],
