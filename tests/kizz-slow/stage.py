@@ -22,6 +22,22 @@ def memory():
     return [int(lines[k].split()[0]) // 1024 for k in ("MemTotal", "MemAvailable")]
 
 
+def pressure():
+    """How much of the last 10 seconds something waited for the drive, in percent"""
+    return pathlib.Path("/proc/pressure/io").read_text().split("avg10=")[1].split()[0]
+
+
+def filled():
+    """Waits until the pretend apps have all the memory they want"""
+    end, last = time.time() + 120, memory()[1]
+    while time.time() < end:
+        time.sleep(3)
+        now = memory()[1]
+        if now > last - 40:
+            return
+        last = now
+
+
 count = 0
 
 
@@ -50,12 +66,14 @@ def ask(seconds=18):
 
 def much_memory_one():
     app("Editor", "memory", memory()[1] - memory()[0] * 6 // 100)
+    filled()
 
 
 def much_memory_many():
     each = (memory()[1] - memory()[0] * 6 // 100) // len(NAMES)
     for name in NAMES:
         app(name, "memory", each)
+    filled()
 
 
 def game():
@@ -129,7 +147,7 @@ def main():
             got = {"rule": "test failed", "headline": str(e), "reason": "", "fix": ""}
         good = got["rule"] == rule and headline in got["headline"] and (fix in got["fix"] if fix else not got["fix"])
         right += good
-        print(f"slow: {'ok  ' if good else 'WRONG'} {what}: \"{got['headline']}\" {got['reason']} [{got['rule']}] [{got['fix']}] free: {memory()[1]} MB", flush=True)
+        print(f"slow: {'ok  ' if good else 'WRONG'} {what}: \"{got['headline']}\" {got['reason']} [{got['rule']}] [{got['fix']}] free: {memory()[1]} MB, waiting for the drive: {pressure()}%", flush=True)
     stop()
     passed = right >= 9 and not noisy
     print(f"slow: {right} of {len(STAGES)} right" + (f", {noisy} times not calm" if noisy else ""))
