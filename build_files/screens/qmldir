@@ -1,0 +1,10 @@
+module org.kde.breeze.components
+ActionButton 1.0 ActionButton.qml
+Battery 1.0 Battery.qml
+Clock 1.0 Clock.qml
+RejectPasswordAnimation 1.0 RejectPasswordAnimation.qml
+RejectPasswordPathAnimation 1.0 RejectPasswordPathAnimation.qml
+SessionManagementScreen 1.0 SessionManagementScreen.qml
+UserDelegate 1.0 UserDelegate.qml
+UserList 1.0 UserList.qml
+WallpaperFader 1.0 WallpaperFader.qml

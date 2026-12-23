@@ -25,6 +25,10 @@ RUN mkdir /usr/share/kizz-test-scan && \
     printf 'Kizz.Test:0:*:%s\n' "$(printf KIZZ-HARMLESS-TEST-THREAT | od -An -v -tx1 | tr -d ' \n')" > /usr/share/kizz-test-scan/test.ndb && \
     printf '#!/bin/sh\nexec python3 /usr/libexec/kizz-test-scan window\n' > /usr/bin/kizz-test-viruses && chmod 0755 /usr/bin/kizz-test-viruses && \
     printf '#!/bin/sh\nexec python3 /usr/libexec/kizz-test-scan long\n' > /usr/bin/kizz-test-long && chmod 0755 /usr/bin/kizz-test-long
+# The lock and sign-in screens: says in the log which one was really shown, and breaks ours when asked
+COPY kizz-screens/watch.sh /usr/libexec/kizz-test-screens
+COPY kizz-screens/watch.service /usr/lib/systemd/system/kizz-test-screens.service
+RUN printf '#!/bin/sh\nexec touch /tmp/kizz-break-screens\n' > /usr/bin/kizz-test-break-screens && chmod 0755 /usr/bin/kizz-test-break-screens
 COPY power.sh /usr/libexec/kizz-test-power
 COPY report.sh /usr/libexec/kizz-test-report
 COPY report.service /usr/lib/systemd/system/kizz-test-report.service

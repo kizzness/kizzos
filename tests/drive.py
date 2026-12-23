@@ -165,8 +165,18 @@ keys("esc"); time.sleep(3)
 # Lock, unlock with the password, log out, log in again
 keys("meta_l", "l"); time.sleep(5); shot("18-lock")
 mouse(0.4, 0.4); time.sleep(0.3); mouse(0.5, 0.45); time.sleep(2); shot("18b-lock-password")
+keys("caps_lock"); time.sleep(1); shot("18b2-lock-caps"); keys("caps_lock"); time.sleep(1)
+s.write("wrong"); shot("18b3-lock-typed"); keys("ret")
+for i in range(1, 5):  # the answer comes after about 2 seconds and stays for 3
+    time.sleep(1); shot(f"18b4-lock-wrong-{i}")
+time.sleep(4)
 s.write("kizz"); keys("ret"); time.sleep(5); shot("18c-unlocked")
 start("kizz-test-leave"); time.sleep(8); shot("19-login")
+mouse(0.4, 0.4); time.sleep(0.3); mouse(0.5, 0.45); time.sleep(2); shot("19a-login-password")
+s.write("wrong"); keys("ret")
+for i in range(1, 5):
+    time.sleep(1); shot(f"19a2-login-wrong-{i}")
+time.sleep(4)
 s.write("kizz"); keys("ret")
 for i in range(1, 7):
     time.sleep(0.7); shot(f"19b-loading-{i}")
@@ -183,6 +193,13 @@ start("kizz-test-break-start"); start("kizz-test-leave"); time.sleep(8)
 s.write("kizz"); keys("ret"); time.sleep(120)
 s.edge(0.5); time.sleep(3); shot("20-broken-start-taskbar")
 keys("meta_l"); time.sleep(4); shot("20b-broken-start-menu"); keys("esc")
+
+# A mistake in our lock and sign-in screens. The password still has to get someone in, both times
+start("kizz-test-break-screens"); pressed("broken", "screens"); time.sleep(2)
+keys("meta_l", "l"); time.sleep(6); mouse(0.4, 0.4); time.sleep(0.3); mouse(0.5, 0.45); time.sleep(2); shot("21-broken-lock")
+s.write("kizz"); keys("ret"); time.sleep(6); shot("21b-broken-lock-unlocked"); pressed("lock-fallback", "screens")
+start("kizz-test-leave"); time.sleep(20); shot("21c-broken-login")
+s.write("kizz"); keys("ret"); time.sleep(40); shot("21d-broken-login-signed-in"); pressed("signin-fallback", "screens"); pressed("back", "screens")
 
 report = text.partition("KIZZ-REPORT-START")[2].partition("KIZZ-REPORT-END")[0]
 print(report)
@@ -204,3 +221,7 @@ print(*re.findall(r"scan: [^\r\n]*", whole), sep="\n")
 missing = [name for name in ("found", "delete", "restore", "running", "stop") if f"scan: {name} done" not in whole]
 if missing or "scan: FAIL" in whole:
     sys.exit(f"The Kizz Scan window didn't pass. No answer: {', '.join(missing) or 'none'}. See 17m to 17v")
+print(*re.findall(r"screens: [^\r\n]*", whole), sep="\n")
+missing = [name for name in ("lock", "unlocked", "signin", "broken", "lock-fallback", "signin-fallback", "back") if f"screens: {name} done" not in whole]
+if missing:
+    sys.exit(f"The lock and sign-in screens didn't pass. No answer: {', '.join(missing)}. See 18 to 19c and 21")

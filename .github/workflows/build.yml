@@ -80,6 +80,7 @@ jobs:
           python3 tests/kizz-startcheck/test_startcheck.py
           python3 tests/kizz-app-icons/test_app_icons.py
           python3 tests/kizz-boot/test_boot.py
+          python3 tests/kizz-screens/test_screens.py
           python3 tests/kizz-names/test_names.py
           python3 tests/kizz-names/test_windows.py
           python3 tests/kizz-care/test_kizz_care.py
@@ -136,6 +137,19 @@ jobs:
 
       - name: Our name, lock screen, login and loading screen are really there
         run: sudo podman run --rm -v "$PWD/tests/kizz-boot:/t:ro,z" "${IMAGE}:${TAG}" bash /t/check_image.sh names lock login splash
+
+      - name: Load our lock and sign-in screens with the image's own Qt and Plasma
+        run: |
+          mkdir -p shots-screens
+          sudo podman run --rm -v "$PWD/tests/kizz-screens:/t:ro,z" -v "$PWD/shots-screens:/out:z" "${IMAGE}:${TAG}" bash /t/check_image.sh
+
+      - name: Keep the pictures of them
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-screens
+          path: shots-screens/
+          if-no-files-found: ignore
 
       - name: Plain names and Windows programs, with KDE's own tools
         run: sudo podman run --rm -v "$PWD/tests/kizz-names:/t:ro,z" "${IMAGE}:${TAG}" bash /t/check_image.sh

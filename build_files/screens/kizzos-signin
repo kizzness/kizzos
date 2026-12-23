@@ -1,0 +1,59 @@
+#!/usr/bin/bash
+# Starts KDE's sign-in screen with our card and clock. If ours can't be shown, KDE's own comes up instead, because
+# without a sign-in screen nobody gets into the computer. Started by plasma-login.service, see 50-kizzos.conf.
+#
+# KDE's program loads its card from a folder of files. We only tell it to look in our folder first. Our card writes a line
+# once it's finished. No such line, an error in our files, or a crash: KDE's program starts again without our folder.
+# After two failures in a row with the same files it isn't tried again, until an update brings other files.
+greeter=${KIZZ_GREETER:-/usr/libexec/plasma-login-greeter}
+ours=${KIZZ_SCREENS:-/usr/share/kizzos/signin}
+state=${KIZZ_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}}
+wait=${KIZZ_WAIT:-40}
+note=$state/kizzos-signin-failed
+
+say() { echo "kizzos-signin: $*" >&2; }
+stock() { exec "$greeter"; }
+
+[ -f "$ours/org/kde/breeze/components/qmldir" ] || { say "our files are missing"; stock; }
+now=$(cat "$greeter" "$ours"/org/kde/breeze/components/* 2>/dev/null | sha256sum | cut -c1-32)
+read -r times which 2>/dev/null < "$note" || { times=0; which=; }
+[[ $times =~ ^[0-9]+$ && $which == "$now" ]] || times=0
+if ((times >= 2)); then say "our screen failed twice, so this is KDE's"; stock; fi
+
+exec {out}< <(export QML_IMPORT_PATH="$ours${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" QT_FORCE_STDERR_LOGGING=1; exec "$greeter" 2>&1)
+pid=$!
+trap 'kill "$pid" 2>/dev/null; exit 143' TERM INT HUP
+ready=; bad=; end=$((SECONDS + wait))
+while :; do
+  if [ -n "$ready" ]; then
+    IFS= read -r line <&"$out" || break
+  else
+    left=$((end - SECONDS)); ((left > 0)) || { bad="it didn't get ready in $wait seconds"; break; }
+    IFS= read -r -t "$left" line <&"$out"; code=$?
+    if ((code > 128)); then bad="it didn't get ready in $wait seconds"; break; fi
+    if ((code)); then break; fi
+  fi
+  printf '%s\n' "$line"
+  case $line in
+    *"kizzos-screens: ready"*) ready=1; [ ! -e "$note" ] || rm -f -- "$note" ;;
+    *.qml:*unavailable* | *.qml:*"is not a type"* | *"is not installed"* | *.qml:*"non-existent property"* | *.qml:*"Syntax error"* | *.qml:*"Expected token"*)
+      # Before it's ready this means that nothing is on the screen
+      if [ -z "$ready" ]; then bad=$line; break; fi ;;
+  esac
+done
+
+if [ -n "$bad" ]; then
+  kill "$pid" 2>/dev/null
+  for _ in {1..30}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+  kill -9 "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
+else
+  wait "$pid"; code=$?
+  # After signing in, KDE ends this program, or its display is gone first. Only a crash means that someone still needs a screen
+  case $ready:$code in 1:132 | 1:134 | 1:135 | 1:136 | 1:139) ;; 1:*) exit "$code" ;; esac
+  bad="it ended with $code"
+fi
+say "our screen failed, KDE's takes over: $bad"
+mkdir -p "$state" 2>/dev/null && echo "$((times + 1)) $now" > "$note"
+trap - TERM INT HUP
+stock

@@ -1,0 +1,6 @@
+[Unit]
+Description=Test only: says which lock and sign-in screens were shown
+
+[Service]
+ExecStart=/usr/bin/bash /usr/libexec/kizz-test-screens
+StandardOutput=file:/dev/ttyS0

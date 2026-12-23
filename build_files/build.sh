@@ -126,6 +126,11 @@ for part in names lock login splash; do
   python3 /ctx/boot/makeboot.py "$part" || echo "::warning::This image keeps the stock version of: $part"
 done
 
+# Our own card, clock and buttons on the lock and sign-in screens. KDE's stay if something doesn't fit
+for part in lock signin; do
+  python3 /ctx/screens/makescreens.py "$part" || echo "::warning::This image keeps KDE's layout for: $part"
+done
+
 # Updates: download quietly, apply at the next restart, never restart alone
 for unit in bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; do
   if systemctl cat "$unit" >/dev/null 2>&1; then systemctl disable "$unit"; systemctl mask "$unit"; fi
