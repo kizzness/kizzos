@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Updates a machine from the released kizzOS to a new image. Needs root, KVM, podman, skopeo, QEMU and OVMF.
-# Usage: upgrade.sh NEW ROUTE     ROUTE is 0.2 (the released kizzOS) or fedora (plain Kinoite, like the laptop)
+# Usage: upgrade.sh NEW ROUTE     ROUTE is released (the kizzOS that computers have now) or fedora (plain Kinoite, like the laptop)
 # NEW is NAME@sha256:... in a registry, or the name of an image on this machine
 # Settings: ROLLBACK=0 leaves out going back, ALLOW_FAILED="a.service b.service", MIN_FREE_GB
 set -euo pipefail

@@ -1,26 +1,27 @@
 {
   "tag": "ghcr.io/kizzness/kizzos:testing",
   "from": {
-    "0.2": {
-      "name": "kizzOS 0.2",
-      "image": "ghcr.io/kizzness/kizzos@sha256:a508a4ccfe111113e69562ba65775b43b1153f51a61bea41c49b07592ffb95ed",
+    "released": {
+      "name": "kizzOS 0.3",
+      "image": "ghcr.io/kizzness/kizzos@sha256:6df267c10c2eb136295bd59d9ae87381fc2f98f8ba654f0240f5640da3a38255",
       "follows": "ghcr.io/kizzness/kizzos:testing",
-      "commit": "afe3936d39c78c34c81c5c97a693ae93e89cb554",
-      "look": "2",
-      "look_file": ".config/kizzos-look-version"
+      "commit": "0fddca8",
+      "look": "3",
+      "look_file": ".config/kizzos-taskbar-version"
     },
     "fedora": {
       "name": "Fedora",
       "image": "quay.io/fedora/fedora-kinoite:45",
       "follows": "quay.io/fedora/fedora-kinoite:45",
-      "look_file": ".config/kizzos-look-version"
+      "look_file": ".config/kizzos-taskbar-version"
     }
   },
   "to": {
-    "name": "kizzOS 0.3",
+    "name": "kizzOS 0.4",
     "look": "3",
     "look_file": ".config/kizzos-taskbar-version",
-    "new_widgets": ["org.kizzos.taskbarpop"],
+    "widgets": ["org.kizzos.taskbarpop"],
+    "new_widgets": [],
     "taskbar": {"height": 60, "iconSpacing": -1, "groupedTaskVisualization": 1},
     "other_look": "aqua",
     "colours": "KizzMix",

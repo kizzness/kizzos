@@ -15,12 +15,13 @@ BAR = ["kickoff", "icontasks", "marginsseparator", "systemtray", "digitalclock",
 class Laptop:
     """Answers the commands of upgrade.py. 'fault' names what goes wrong"""
 
-    def __init__(self, fault="", route="0.2"):
+    def __init__(self, fault="", route="released"):
         self.route, self.bar, self.frame, self.kept, self.account = route, None, "Breeze", False, "tester 1000 wheel"
         self.fault, self.time, self.boot, self.pid, self.login_time = fault, 0, 1, 0, 0
         self.booted, self.staged, self.back, self.tag, self.user, self.started = OLD, None, None, OLD, False, 0
         self.look, self.theme, self.colours, self.note, self.keys, self.number = None, "default", "KizzMix", None, {}, 0
         self.shots, self.desktop, self.deadline = [], {"panels": [], "desktops": []}, 10 ** 6
+        self.updated = False
         self.fresh()
 
     def now(self):
@@ -50,24 +51,27 @@ class Laptop:
 
     def log_in(self):
         self.pid, self.login_time = self.pid + 100, self.time
-        bar = self.desktop["panels"][0]
-        if self.booted == NEW:
-            self.kept = self.fault != "nothing kept"
-        if self.booted == OLD and self.route == "fedora":
+        new = self.booted == NEW
+        if not new and self.route == "fedora":
             return
-        if self.booted == OLD and self.look != "2":  # what 0.2 really does: anything but 2 rebuilds everything
+        self.kept = self.fault != "nothing kept"
+        want = "3" if new and self.fault == "look version 3" else "2"
+        if self.look == "2" and want == "3":
+            self.look = "3"
+        if self.look != want:  # what 0.3 really does: anything but 2 rebuilds everything
+            if self.fault == "no look update":
+                return
             self.fresh()
-            self.look = "2"
-        elif self.booted == NEW and self.bar != "3" and self.fault != "no look update":
-            if self.look is None:
-                self.fresh()
-                bar, self.colours = self.desktop["panels"][0], "KizzMix"
-                self.keys = {} if self.fault == "no shortcuts" else {"Overview": [0x11000001, 0x10000057], "Walk Through Windows": 0x09000001}
-            tasks = bar["widgets"][1]
+            self.look, self.bar, self.colours, self.theme, self.frame = want, None, "KizzMix", "kizz-mix", "__aurorae__svg__KizzMix"
+            self.keys = {} if self.fault == "no shortcuts" else {"Overview": [0x11000001, 0x10000057], "Walk Through Windows": 0x09000001}
+        bar = self.desktop["panels"][0]
+        tasks = bar["widgets"][1]
+        if self.bar != "3":
             tasks.update(iconSpacing=-1, groupedTaskVisualization=1)
-            bar["height"], self.theme, self.bar, self.frame = 60, "kizz-mix", "3", "__aurorae__svg__KizzMix"
-            self.look = "3" if self.fault == "look version 3" else "2"
+            bar["height"], self.bar = 60, "3"
             bar["widgets"].append(self.widget("org.kizzos.taskbarpop"))
+        if new and not self.updated:
+            self.updated = True
             if self.fault == "lost pin":
                 tasks["pins"].pop()
             if self.fault == "order":
@@ -76,8 +80,16 @@ class Laptop:
                 self.colours = "KizzMix"
             if self.fault == "shortcut":
                 self.keys["Overview"] = 1
-        elif self.booted == NEW and self.fault == "second time":
+            if self.fault == "taskbar part twice":
+                bar["widgets"].append(self.widget("org.kizzos.taskbarpop"))
+        elif new and self.fault == "second time":
             bar["widgets"].append(self.widget("org.kizzos.taskbarpop"))
+
+    def missing(self):
+        """The old system doesn't have the look the desktop uses"""
+        if self.booted == NEW:
+            return False
+        return self.fault == "look only in the new version" if self.route == "released" else self.bar is not None and not self.kept
 
     def run(self, command, user=None, limit=60):
         out = self.reply(command)
@@ -105,10 +117,9 @@ class Laptop:
         if "Konsole" in c or "systemd-run --user" in c or "loadScript" in c or "unloadScript" in c:
             return ""
         if "kizz-title-bar" in c:
-            has_frame = self.booted == NEW or self.kept or self.frame == "Breeze"
-            return "kizz-title-bar " + ("30" if has_frame else "0")
+            return "kizz-title-bar " + ("0" if self.missing() else "30")
         if "error when loading applet" in c:
-            return "" if self.booted == NEW or self.kept or self.bar is None else "error when loading applet"
+            return "error when loading applet" if self.missing() else ""
         if "plasma-setup.service" in c and "systemctl show" in c:
             return "success" if self.fault == "setup screen" else "exec-condition"
         if "plasma-setup-done" in c and "useradd" not in c:
@@ -138,7 +149,7 @@ class Laptop:
             self.log_in()
             return ""
         if "os-release" in c:
-            return "kizzOS 0.3" if self.booted == NEW else "Fedora Linux 45.20261220.0 (Kinoite)" if self.route == "fedora" else "kizzOS 0.2"
+            return "kizzOS 0.4" if self.booted == NEW else "Fedora Linux 45.20261220.0 (Kinoite)" if self.route == "fedora" else "kizzOS 0.3"
         if c == "bootc status --json":
             image = lambda d: {"image": {"image": {"image": VERSIONS["tag"]}, "imageDigest": d}} if d else None
             return json.dumps({"status": {"booted": image(self.booted), "staged": image(self.staged), "rollback": None}})
@@ -218,7 +229,7 @@ class Laptop:
         raise AssertionError(f"unknown command: {c}")
 
 
-def play(fault="", rollback=True, allow=(), route="0.2"):
+def play(fault="", rollback=True, allow=(), route="released"):
     laptop = Laptop(fault, route)
     with tempfile.TemporaryDirectory() as out, contextlib.redirect_stdout(io.StringIO()):
         args = argparse.Namespace(out=pathlib.Path(out), old=OLD, new=NEW, registry="10.0.2.2:5000/kizzos", route=route,
@@ -245,8 +256,10 @@ class Flow(unittest.TestCase):
         self.assertTrue(report.verdict().startswith("FAILED"))
 
     def test_going_back_without_kept_looks(self):
-        for route, where in (("0.2", "after going back"), ("0.2", "with aqua in the old version"), ("fedora", "in plain Fedora")):
-            report, _, _ = play("nothing kept", route=route)
+        for fault, route, where in (("look only in the new version", "released", "after going back"),
+                                    ("look only in the new version", "released", "with aqua in the old version"),
+                                    ("nothing kept", "fedora", "in plain Fedora")):
+            report, _, _ = play(fault, route=route)
             self.assertIn(f"Windows have title bars {where}", names(report, "FAILED"), report.text())
             self.assertIn(f"No broken parts on the desktop {where}", names(report, "FAILED"), report.text())
 
@@ -274,7 +287,7 @@ class Flow(unittest.TestCase):
         for fault, check in {
             "lost pin": "Pinned apps and their order", "order": "Pinned apps and their order", "colours": "Chosen colour scheme",
             "shortcut": "Own keyboard shortcuts", "unreadable": "Pinned apps and their order", "service": "No failed services",
-            "no look update": "The look update finished", "second time": "Widgets the second time",
+            "taskbar part twice": "Taskbar part org.kizzos.taskbarpop", "second time": "Widgets the second time",
             "download": "kizzos-update.service", "paused": "The test had to stop", "tag": "The tag now gives the new image",
             "old system starts": "It runs exactly the new image", "no desktop": "The test had to stop",
             "widget not added": "Own widget on the taskbar",
@@ -294,13 +307,13 @@ class Flow(unittest.TestCase):
         self.assertIn("Installed apps", names(report, "NOT CHECKED"))
 
     def test_reason_of_a_failed_service_is_in_the_result(self):
-        for route in ("0.2", "fedora"):
+        for route in ("released", "fedora"):
             report, _, _ = play("service", rollback=False, route=route)
             self.assertIn("Why kizz-guard.service failed\n  Result=exit-code\n  ExecMainStatus=1\n  no such device\n  Failed with result", report.text())
             self.assertEqual(report.text().count("Why kizz-guard.service failed"), 1)
 
     def test_failures_of_the_test_machine_are_accepted_with_their_reason(self):
-        for route, times in (("0.2", 6), ("fedora", 4)):
+        for route, times in (("released", 6), ("fedora", 4)):
             report, _, _ = play("vm", route=route)
             self.assertTrue(report.verdict().startswith("PASSED: everything was checked, "), report.text())
             self.assertIn("accepted: Service mcelog.service failed: mcelog doesn't support the processor", report.text())
@@ -308,7 +321,7 @@ class Flow(unittest.TestCase):
             self.assertNotIn("No failed services", names(report, "passed"))
 
     def test_other_reasons_for_the_same_services_fail(self):
-        for route in ("0.2", "fedora"):
+        for route in ("released", "fedora"):
             report, _, _ = play("vm, other reason", route=route)
             self.assertIn("No failed services", names(report, "FAILED"))
             self.assertEqual(names(report, "accepted"), [])

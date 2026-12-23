@@ -153,13 +153,13 @@ def new_parts(report, after, expect):
     report.check("Look version", value_problem(expect["look"], after.get("look")))
     bars = [(p, w) for p, w in taskbars(after) if p.get("location") == "bottom"]
     if not bars:
-        report.check("New taskbar parts", "the bottom taskbar couldn't be read")
+        report.check("Taskbar parts", "the bottom taskbar couldn't be read")
         return
     for panel, bar in bars:
         types = [w["type"] for w in panel["widgets"]]
-        for kind in expect["new_widgets"]:
+        for kind in expect["widgets"]:
             n = types.count(kind)
-            report.check(f"New taskbar part {kind}", "" if n == 1 else f"found {n} times instead of once")
+            report.check(f"Taskbar part {kind}", "" if n == 1 else f"found {n} times instead of once")
         for key, wanted in expect["taskbar"].items():
             now = panel.get(key) if key == "height" else bar.get(key)
             report.check(f"Taskbar setting {key}", "" if str(now) == str(wanted) else f"is {now}, should be {wanted}")

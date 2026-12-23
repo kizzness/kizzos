@@ -652,7 +652,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--folder", required=True)
     p.add_argument("--name", default="upgrade")
-    p.add_argument("--route", required=True, choices=("0.2", "fedora"), help="what the machine runs before")
+    p.add_argument("--route", required=True, choices=("released", "fedora"), help="what the machine runs before")
     p.add_argument("--out", required=True, type=pathlib.Path)
     p.add_argument("--old", required=True)
     p.add_argument("--new", required=True)

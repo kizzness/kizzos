@@ -79,7 +79,7 @@ jobs:
           # Saving a step takes minutes with an image this big, so it's saved once at the end
           sudo podman build --pull=newer --layers=false --jobs=3 \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            --label "org.opencontainers.image.version=0.3.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}" \
+            --label "org.opencontainers.image.version=0.4.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}" \
             -t "${IMAGE}:${TAG}" .
 
       - name: Check the result
@@ -171,7 +171,7 @@ jobs:
 
       - name: Update to it from the released version
         if: matrix.test == 'update'
-        run: sudo bash tests/kizz-upgrade/upgrade.sh "$TESTED" 0.2
+        run: sudo bash tests/kizz-upgrade/upgrade.sh "$TESTED" released
 
       - name: Keep the screenshots
         if: always()
