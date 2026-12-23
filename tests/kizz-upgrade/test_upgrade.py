@@ -118,6 +118,8 @@ class Laptop:
             return ""
         if "getent passwd" in c:
             return self.account
+        if "ksycoca6_" in c:
+            return {"old names": "names 1 0", "one old list": "names 1 1\nnames 1 0", "odd list": "names 0 1", "no list": ""}.get(self.fault, "names 1 1")
         if "Konsole" in c or "systemd-run --user" in c or "loadScript" in c or "unloadScript" in c:
             return ""
         if "kizz-title-bar" in c:
@@ -287,6 +289,7 @@ class Flow(unittest.TestCase):
             "tag": "kizzOS waits for the restart", "old system starts": "It runs exactly the new image", "no desktop": "The test had to stop",
             "no look update": "The look was set up", "setup screen": "No first setup screen for someone with an account",
             "no shortcuts": "Shortcut Alt+Tab", "service": "No failed services", "account lost": "The account and its file",
+            "old names": "Start shows the new app names",
         }.items():
             with self.subTest(fault):
                 report, _, _ = play(fault, route="fedora")
@@ -305,6 +308,8 @@ class Flow(unittest.TestCase):
             "download": "kizzos-update.service", "paused": "The test had to stop", "tag": "The tag now gives the new image",
             "old system starts": "It runs exactly the new image", "no desktop": "The test had to stop",
             "widget not added": "Own widget on the taskbar",
+            "old names": "Start shows the new app names", "one old list": "Start shows the new app names",
+            "odd list": "Start shows the new app names", "no list": "Start shows the new app names",
         }.items():
             with self.subTest(fault):
                 report, _, _ = play(fault, rollback=False)
@@ -361,6 +366,22 @@ class Flow(unittest.TestCase):
         laptop.deadline = 0
         with self.assertRaisesRegex(upgrade.Stop, "whole test ran out"):
             upgrade.wait(laptop, "Something", lambda: False, 60)
+
+
+class AppNames(unittest.TestCase):
+    def test_reading_the_list(self):
+        import os, struct, subprocess
+        text = lambda t: struct.pack(">I", 2 * len(t)) + t.encode("utf-16-be")
+        with tempfile.TemporaryDirectory() as home:
+            cache = pathlib.Path(home, ".cache")
+            cache.mkdir()
+            ask = lambda: subprocess.run([sys.executable, "-c", upgrade.APP_NAMES, "Kizz Scan", "App Store"], capture_output=True, text=True,
+                                         check=True, env={**os.environ, "HOME": home, "USERPROFILE": home}).stdout.split("\n")[:-1]
+            self.assertEqual(ask(), [])
+            (cache / "ksycoca6_en_x").write_bytes(b"\1\0" + text("Kizz Scan") + text("My App Store"))
+            self.assertEqual(ask(), ["names 1 0"])
+            (cache / "ksycoca6_en_x").write_bytes(b"\1" + text("App Store") + text("Kizz Scan"))
+            self.assertEqual(ask(), ["names 1 1"])
 
 
 class Comparison(unittest.TestCase):

@@ -203,6 +203,26 @@ def usable(m, report, when):
     report.check(f"No broken parts on the desktop {when}", "the log couldn't be read" if code is None else said.strip()[:500])
 
 
+# KDE keeps app names in a cache that Start and search read. In there a text is its length and then UTF-16, big end first
+APP_NAMES = """import glob, os, struct, sys
+for path in glob.glob(os.path.expanduser("~/.cache/ksycoca6_*")):
+    data = open(path, "rb").read()
+    text = lambda t: struct.pack(">I", 2 * len(t)) + t.encode("utf-16-be")
+    print("names", *(int(text(t) in data) for t in sys.argv[1:]))
+"""
+
+
+def app_names(m, report, v):
+    """Does Start know the names of this version? After an update KDE could go on using its old list"""
+    old, new = v["app_names"]["always"], v["app_names"]["new"]
+    code, said, err = m.run(f"python3 -c {shlex.quote(APP_NAMES)} {shlex.quote(old)} {shlex.quote(new)}", USER)
+    lists = [line.split()[1:] for line in said.splitlines() if line.startswith("names ")] if code == 0 else []
+    if not lists or any(found[0] != "1" for found in lists):  # a name that never changed has to be there, or we read it wrongly
+        report.check("Start shows the new app names", f"KDE's list couldn't be read {err.strip()[-300:]}".strip())
+    else:
+        report.check("Start shows the new app names", "" if all(found[1] == "1" for found in lists) else f"{new} isn't in KDE's list")
+
+
 def restart(m):
     before = boot_id(m)
     if not before:
@@ -436,6 +456,7 @@ def after_update(m, report, args, v, state):
     evidence(m, args.out, "4-after", after)
     compare.own_settings(report, state["before"], after, v["to"]["new_widgets"])
     compare.new_parts(report, after, v["to"])
+    app_names(m, report, v["to"])
     services(m, report, after["failed"], state["before"]["failed"], args.allow_failed)
 
 
@@ -611,6 +632,7 @@ def without_typing(m, report, args, v, state):
     compare.new_parts(report, after, v["to"])
     report.check("Colours", compare.value_problem(v["to"]["colours"], after["colours"]))
     pins = compare.pins(after)
+    app_names(m, report, v["to"])
     report.check("Apps are pinned", "" if pins else "there are none, or they couldn't be read")
     labels = {"Overview": "Toggle Overview", "Walk Through Windows": "Walk Through Windows"}
     for name, keys in v["to"]["keys"].items():

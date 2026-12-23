@@ -24,6 +24,7 @@
     "new_widgets": [],
     "taskbar": {"height": 60, "iconSpacing": -1, "groupedTaskVisualization": 1},
     "other_look": "aqua",
+    "app_names": {"always": "Kizz Scan", "new": "App Store"},
     "colours": "KizzMix",
     "keys": {"Overview": ["Meta+Tab", "Meta+W"], "Walk Through Windows": ["Alt+Tab"]},
     "theme": "kizz-mix",
