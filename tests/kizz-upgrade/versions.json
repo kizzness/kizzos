@@ -17,7 +17,7 @@
     }
   },
   "to": {
-    "name": "kizzOS 0.4",
+    "name": "kizzOS 0.5",
     "look": "4",
     "look_file": ".config/kizzos-taskbar-version",
     "widgets": ["org.kizzos.start", "org.kizzos.taskbarpop"],

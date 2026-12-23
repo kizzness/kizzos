@@ -88,7 +88,7 @@ bash /ctx/windows.sh
 # Name. ID stays "fedora" so apps and drivers still recognise the system
 sed -i \
   -e 's|^NAME=.*|NAME="kizzOS"|' \
-  -e 's|^PRETTY_NAME=.*|PRETTY_NAME="kizzOS 0.4"|' \
+  -e 's|^PRETTY_NAME=.*|PRETTY_NAME="kizzOS 0.5"|' \
   -e 's|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME="kizzos"|' \
   /usr/lib/os-release
 grep -q '^PRETTY_NAME="kizzOS' /usr/lib/os-release

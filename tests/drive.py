@@ -81,6 +81,7 @@ shot("9-task-manager")
 keys("alt", "f4"); time.sleep(2)
 keys("meta_l", "a"); time.sleep(10)
 shot("10-control-center")
+mouse(0.92, 0.6); time.sleep(0.5); s.wheel(30); time.sleep(2); shot("10c-control-center-bottom")
 drag(1050, 38, 500, 60)  # it has to stay here when it's called again
 keys("meta_l", "e"); time.sleep(6)
 keys("meta_l", "a"); time.sleep(4)

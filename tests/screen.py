@@ -44,6 +44,13 @@ class Screen:
             self.button(down)
             time.sleep(0.1)
 
+    def wheel(self, times):
+        """Turns the mouse wheel down"""
+        for _ in range(times):
+            for down in (True, False):
+                self.cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "wheel-down"}}])
+            time.sleep(0.1)
+
     def keys(self, *names):
         self.cmd("send-key", keys=[{"type": "qcode", "data": k} for k in names])
 
