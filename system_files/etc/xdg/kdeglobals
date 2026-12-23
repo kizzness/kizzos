@@ -1,0 +1,10 @@
+[KDE]
+LookAndFeelPackage=org.kizzos.desktop
+AnimationDurationFactor=0.5
+SingleClick=false
+
+[General]
+ColorScheme=KizzMix
+
+[Icons]
+Theme=breeze-dark

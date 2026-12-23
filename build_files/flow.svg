@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+<defs>
+<radialGradient id="bg" cx=".6" cy=".55" r=".8"><stop offset="0" stop-color="#d63a49"/><stop offset=".3" stop-color="#af1b29"/><stop offset=".75" stop-color="#490c13"/><stop offset="1" stop-color="#220609"/></radialGradient>
+<linearGradient id="w"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="g"><stop offset="0" stop-color="#ffd9a0" stop-opacity="0"/><stop offset=".6" stop-color="#ffc9a0" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="b" cx=".5" cy=".5" r=".5"><stop offset=".6" stop-color="#fff" stop-opacity=".03"/><stop offset=".92" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity=".5"/></radialGradient>
+<radialGradient id="s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<g id="bub"><circle r="50" fill="url(#b)"/><ellipse cx="-17" cy="-24" rx="17" ry="10" transform="rotate(-32 -17 -24)" fill="url(#s)"/></g>
+</defs>
+<rect width="1600" height="900" fill="url(#bg)"/>
+<g fill="none">
+<path d="M-50 700C300 300 700 820 1040 430S1500 160 1700 260V360C1450 260 1260 420 1080 560S420 560-50 860z" fill="url(#w)" opacity=".42"/>
+<path d="M-50 640C320 420 660 700 1000 470S1480 240 1700 300" stroke="url(#w)" stroke-width="4"/>
+<path d="M-50 560C340 760 620 220 960 400s420 260 720 40v60c-300 210-520 60-740-60S360 860-50 640z" fill="url(#g)" opacity=".5"/>
+<path d="M-50 600C340 800 640 260 980 440s420 220 720 20" stroke="url(#w)" stroke-width="3"/>
+</g>
+<use href="#bub" transform="translate(250 640) scale(1.12)"/>
+<use href="#bub" transform="translate(370 520) scale(.44)"/>
+<use href="#bub" transform="translate(720 170) scale(.68)"/>
+<use href="#bub" transform="translate(1330 640) scale(1.4)"/>
+<use href="#bub" transform="translate(1190 740) scale(.52)"/>
+<use href="#bub" transform="translate(980 250) scale(.36)"/>
+</svg>

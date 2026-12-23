@@ -1,0 +1,15 @@
+[Unit]
+Description=Install the kizzOS starter apps once
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/kizzos/first-boot-done
+
+[Service]
+Type=oneshot
+Nice=15
+ExecStart=/usr/libexec/kizzos-first-boot
+Restart=on-failure
+RestartSec=2min
+
+[Install]
+WantedBy=multi-user.target

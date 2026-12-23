@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Runs until it succeeds once: adds the app store source and Obsidian.
+set -euo pipefail
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --system --noninteractive --or-update flathub md.obsidian.Obsidian
+mkdir -p /var/lib/kizzos
+touch /var/lib/kizzos/first-boot-done

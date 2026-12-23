@@ -1,0 +1,9 @@
+[org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+ButtonsOnLeft=M
+ButtonsOnRight=FIAX
+
+[Plugins]
+blurEnabled=false
+contrastEnabled=false

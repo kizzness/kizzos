@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for kizzOS updates once a day
+
+[Timer]
+OnBootSec=30min
+OnUnitActiveSec=1d
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target
