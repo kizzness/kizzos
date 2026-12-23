@@ -1,0 +1,14 @@
+[Unit]
+Description=End the startup screen once the sign-in screen has the display
+# Started by plymouth-quit.service.d/50-kizzos.conf. The first setup and the sign-in screen both draw with KWin
+After=plymouth-quit.service
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+# Never waits longer than this, so a text console isn't kept away for good
+ExecStart=/usr/libexec/kizzos-startscreen-end
+SuccessExitStatus=1
+TimeoutStartSec=40

@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# Hides the startup menu after a good start, so "Booting ..." isn't shown. It comes back by itself after a start that
+# didn't get to a desktop, and with Esc right after switching on. The older version stays in it either way.
+#
+# Only adds custom.cfg, a file GRUB's own settings read if it's there. When a desktop has been up for half
+# a minute, this writes down kizz_good=1. GRUB takes that away at the next start, so it has to be able to write to the drive.
+# Fedora's own boot_success is no help: it's written as a normal user, and /boot is read-only on these systems.
+boot=${KIZZ_BOOT:-/boot}
+file=$boot/grub2/custom.cfg
+mark="# Written by kizzOS"
+
+[ -f "$boot/grub2/grub.cfg" ] && [ -f "$boot/grub2/grubenv" ] || { echo "No GRUB with its notes here. The startup menu stays as it is."; exit 0; }
+grep -q 'custom\.cfg' "$boot/grub2/grub.cfg" || { echo "This GRUB doesn't read custom.cfg. The startup menu stays as it is."; exit 0; }
+case ${KIZZ_FS:-$(findmnt -n -o FSTYPE -T "$boot/grub2")} in
+  ext2 | ext3 | ext4 | vfat) ;;
+  *) echo "GRUB can't write to this drive. The startup menu stays as it is."; exit 0 ;;
+esac
+if [ -e "$file" ] && ! head -1 "$file" | grep -qF "$mark"; then echo "Someone wrote their own custom.cfg. It stays."; exit 0; fi
+
+# Some systems keep /boot read-only. The service has its own view of it, so this doesn't change it for anyone else
+[ -w "$boot/grub2" ] || mount -o remount,rw "$boot" 2>/dev/null
+part=$boot/grub2/.kizz-custom.cfg
+if ! : 2>/dev/null > "$part"; then echo "/boot can't be written to. The startup menu stays as it is."; exit 0; fi
+cat > "$part" <<EOF
+$mark (kizzos-bootmenu). Changes here are overwritten. Delete the first line to keep your own
+if [ "\${kizz_good}" = "1" ]; then
+  if [ "\${timeout}" = "1" -o "\${timeout}" = "5" ]; then
+    set timeout_style=hidden
+    set timeout=1
+  fi
+fi
+if [ "\${kizz_good}" = "1" ]; then
+  set kizz_good=0
+  save_env kizz_good
+fi
+EOF
+if cmp -s "$part" "$file"; then rm -f "$part"
+else chmod 0644 "$part" && { sync "$part" 2>/dev/null || sync; } && mv -f "$part" "$file" && echo "The startup menu hides after a good start."; fi
+[ "${1:-}" != write ] || exit 0
+
+# Someone may sign in hours later, or not at all
+until ps -C plasmashell -o etimes= | awk '$1 >= 30 { found = 1 } END { exit !found }'; do sleep 10; done
+grub2-editenv "$boot/grub2/grubenv" set kizz_good=1 && echo "This was a good start."

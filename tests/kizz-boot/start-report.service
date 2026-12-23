@@ -1,0 +1,10 @@
+[Unit]
+Description=Test only: says how the start went, restarts once, then shuts down
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/kizz-test-start
+StandardOutput=file:/dev/ttyS0
+
+[Install]
+WantedBy=multi-user.target
