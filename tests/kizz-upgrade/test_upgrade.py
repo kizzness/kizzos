@@ -185,6 +185,10 @@ class Laptop:
             return json.dumps({"type": "a(ai)", "data": [[[[k, 0, 0, 0]] for k in (keys if isinstance(keys, list) else [keys])]]})
         if "flatpak list" in c:
             return "md.obsidian.Obsidian\ncom.dec05eba.gpu_screen_recorder"
+        if "is-failed" in c:
+            return "" if "--user" in c else None
+        if "ExecMainStatus" in c:
+            return "Result=exit-code\nExecMainStatus=1\nno such device"
         if "--failed" in c:
             return "kizz-guard.service loaded failed failed x" if self.fault == "service" and "--user" in c and self.booted == NEW else ""
         if "skopeo inspect" in c:
@@ -280,6 +284,12 @@ class Flow(unittest.TestCase):
         report, _, _ = play("no apps", rollback=False)
         self.assertIn("Starter apps", names(report, "NOT CHECKED"))
         self.assertIn("Installed apps", names(report, "NOT CHECKED"))
+
+    def test_reason_of_a_failed_service_is_in_the_result(self):
+        for route in ("0.2", "fedora"):
+            report, _, _ = play("service", rollback=False, route=route)
+            self.assertIn("Why kizz-guard.service failed\n  Result=exit-code\n  ExecMainStatus=1\n  no such device", report.text())
+            self.assertEqual(report.text().count("Why kizz-guard.service failed"), 1)
 
     def test_accepted_service_is_reported_as_not_checked(self):
         report, _, _ = play("service", rollback=False, allow=["kizz-guard.service"])

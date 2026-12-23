@@ -44,6 +44,19 @@ class Shortcuts(unittest.TestCase):
         self.assertIn("stay=Meta+Q,Meta+Q,Same", text)
         self.assertIn("_k_friendly_name=KWin", text)
 
+    def test_keys_in_the_order_plasma_saves_them(self):
+        """Plasma sorts the keys. This is what a new account on plain Fedora has"""
+        saved = OLD.replace("Meta+Tab\\tAlt+Tab,Meta+Tab\\tAlt+Tab", "Alt+Tab\\tMeta+Tab,Alt+Tab\\tMeta+Tab")
+        self.assertNotEqual(saved, OLD)
+        text, ours = ks.apply(saved, {})
+        self.assertTrue(self.value(text, "[kwin]", "Walk Through Windows").startswith("Alt+Tab,"))
+        # The same for a later version: a sorted line that we wrote is still ours
+        text = text.replace("Overview=Meta+Tab\\tMeta+W,", "Overview=Meta+W\\tMeta+Tab,")
+        self.assertTrue(self.value(ks.apply(text, ours)[0], "[kwin]", "Overview").startswith("Meta+Tab\\tMeta+W,"))
+        # One of two default keys removed is a choice, and stays
+        text, _ = ks.apply(OLD.replace("=Meta+Tab\\tAlt+Tab,", "=Meta+Tab,"), {})
+        self.assertTrue(self.value(text, "[kwin]", "Walk Through Windows").startswith("Meta+Tab,"))
+
     def test_twice_changes_nothing(self):
         once, ours = ks.apply(OLD, {})
         self.assertEqual(ks.apply(once, ours)[0], once)

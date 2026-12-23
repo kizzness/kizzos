@@ -246,6 +246,21 @@ def failed_services(m):
     return found
 
 
+def services(m, report, failed, before, allowed=()):
+    """Checks for failed services and puts the end of each one's log in the result file"""
+    compare.services(report, failed, before, allowed)
+    for name in failed or []:
+        quoted = shlex.quote(name)
+        said = ""
+        for scope, user in (("", None), ("--user ", USER)):  # it's one of the system's or one of the user's
+            state = m.run(f"systemctl {scope}is-failed --quiet {quoted}", user)[0]
+            if state == 0:
+                said = m.run(f"systemctl {scope}show {quoted} -p Result -p ExecMainStatus; "
+                             f"journalctl {scope}-b -u {quoted} -o cat --no-pager | tail -20", user)[1].strip()
+                break
+        report.note(f"Why {name} failed", said or "its log couldn't be read")
+
+
 def snapshot(m, version, apps=True):
     def one(command, user=USER):
         code, out, _ = m.run(command, user)
@@ -411,7 +426,7 @@ def after_update(m, report, args, v, state):
     evidence(m, args.out, "4-after", after)
     compare.own_settings(report, state["before"], after, v["to"]["new_widgets"])
     compare.new_parts(report, after, v["to"])
-    compare.services(report, after["failed"], state["before"]["failed"], args.allow_failed)
+    services(m, report, after["failed"], state["before"]["failed"], args.allow_failed)
 
 
 def second_login(m, report, args, v, state):
@@ -419,7 +434,7 @@ def second_login(m, report, args, v, state):
     second = snapshot(m, v["to"], state["apps"])
     evidence(m, args.out, "5-second-login", second)
     compare.unchanged(report, state["after"], second)
-    compare.services(report, second["failed"], state["before"]["failed"], args.allow_failed)
+    services(m, report, second["failed"], state["before"]["failed"], args.allow_failed)
     usable(m, report, "in the new version")
 
 
@@ -438,7 +453,7 @@ def go_back(m, report, args, v, state):
     evidence(m, args.out, "6-back", back)
     # The new taskbar part may stay behind: the old version leaves it out
     compare.own_settings(report, state["before"], back, v["to"]["new_widgets"])
-    compare.services(report, back["failed"], state["before"]["failed"], args.allow_failed)
+    services(m, report, back["failed"], state["before"]["failed"], args.allow_failed)
     usable(m, report, "after going back")
 
 
@@ -507,6 +522,7 @@ def plain_fedora(m, report, args, v, state):
     wait_desktop(m)
     must(m, "Making a file", f"mkdir -p ~/Documents && echo \"my own note, $(date +%s)\" > {NOTE}", USER)
     state["account"] = account(m)
+    state["failed"] = failed_services(m)
     report.check("The user is signed in and has a file", "" if state["account"] else "that couldn't be read")
     if not state["account"]:
         raise Stop("There is no user to keep")
@@ -553,7 +569,7 @@ def without_typing(m, report, args, v, state):
     labels = {"Overview": "Toggle Overview", "Walk Through Windows": "Walk Through Windows"}
     for name, keys in v["to"]["keys"].items():
         report.check(f"Shortcut {' and '.join(keys)}", compare.value_problem(sorted(KEYS[k] for k in keys), shortcut(m, name, labels[name])))
-    compare.services(report, after["failed"], [], args.allow_failed)
+    services(m, report, after["failed"], state["failed"], args.allow_failed)
     usable(m, report, "in kizzOS")
 
 

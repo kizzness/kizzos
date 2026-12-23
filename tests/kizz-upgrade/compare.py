@@ -9,7 +9,7 @@ OWN = [("shortcuts", "Own keyboard shortcuts"), ("colours", "Chosen colour schem
 
 class Report:
     def __init__(self):
-        self.lines = []
+        self.lines, self.notes = [], []
 
     def add(self, status, name, detail=""):
         self.lines.append((status, name, detail))
@@ -18,6 +18,12 @@ class Report:
     def check(self, name, problem):
         """problem is an empty text when all is well"""
         self.add(FAILED if problem else PASSED, name, problem)
+
+    def note(self, title, text):
+        """Goes at the end of the result file. The same text is written once"""
+        if (title, text) not in self.notes:
+            self.notes.append((title, text))
+            print(f"    {title}:\n" + "\n".join("      " + line for line in text.splitlines()), flush=True)
 
     def title(self, text):
         self.lines.append((None, text, ""))
@@ -41,6 +47,8 @@ class Report:
                 out += ["", name]
             else:
                 out.append(f"  {status}: {name}{': ' + detail if detail else ''}")
+        for title, text in self.notes:
+            out += ["", title] + ["  " + line for line in text.splitlines()]
         return "\n".join(out) + "\n"
 
 

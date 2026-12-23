@@ -48,6 +48,11 @@ def wanted():
             yield f"[services][{app}]", action, join(keys), None
 
 
+def keys_of(value):
+    """The active keys in a line of the file. As a set, because Plasma saves them in its own order"""
+    return set(value.split(",")[0].split("\\t"))
+
+
 def find(lines, header, key):
     """Line numbers of the group's header and of the key, or None."""
     head = at = None
@@ -71,8 +76,8 @@ def apply(text, before):
         name = f"{header}{key}"
         if at is not None:
             now = lines[at].partition("=")[2].strip()
-            by_us = now.split(",")[0] == before.get(name, "\0").split(",")[0]
-            if not by_us and (untouched is None or now.split(",")[0] != untouched):
+            by_us = name in before and keys_of(now) == keys_of(before[name])
+            if not by_us and (untouched is None or keys_of(now) != keys_of(untouched)):
                 continue  # the user picked something else
             lines[at] = f"{key}={value}"
         elif name in before:
