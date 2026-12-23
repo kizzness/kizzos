@@ -8,15 +8,56 @@ permissions:
   contents: read
 
 jobs:
-  history:
+  # Only the parts that are new in the version after the next one, without building a whole system
+  tests:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: File History, quick tests on Linux
-        run: python3 tests/kizz-history/test_kizz_history.py
-      - name: File History on a real btrfs drive
+        with:
+          ref: later
+      - name: Storage and health
+        run: |
+          python3 tests/kizz-care/test_kizz_care.py
+          python3 tests/kizz-care/test_card.py
+      - name: File History
         if: always()
         run: |
-          sudo apt-get update -q; sudo apt-get install -y -q btrfs-progs
+          python3 tests/kizz-history/test_kizz_history.py
+          sudo apt-get update -q; sudo apt-get install -y -q btrfs-progs flatpak
           sudo bash tests/kizz-history/real.sh
+      - name: Asking Flatpak what is unused must change nothing
+        if: always()
+        run: |
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install -y --noninteractive flathub org.freedesktop.Platform.openh264//2.5.1 || flatpak --user install -y --noninteractive flathub org.gtk.Gtk3theme.Breeze
+          before=$(flatpak --user list --all --columns=ref); echo "installed: $before"; [ -n "$before" ]
+          flatpak uninstall --user --unused < /dev/null | cat -A
+          [ "$(flatpak --user list --all --columns=ref)" = "$before" ] && echo "FLATPAK: nothing was removed"
+          python3 -I system_files/usr/bin/kizz-care storage
+          python3 -I system_files/usr/bin/kizz-care health
+
+  window:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Get the tools
+        run: dnf5 install -y -q git-core cmake ninja-build gcc-c++ extra-cmake-modules qt6-qtbase-devel qt6-qtdeclarative-devel kf6-kio-devel kf6-kcoreaddons-devel kf6-kdbusaddons-devel dbus-daemon google-noto-sans-fonts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: later
+      - name: Compile Control Center and run its tests
+        run: |
+          cmake -S apps/kizz-control -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build /build -- -k 0
+          ctest --test-dir /build --output-on-failure
+      - name: Keep the pictures
+        if: always()
+        run: mkdir -p shots; cp /build/*.png shots/ || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: control-center
+          path: shots/
+          if-no-files-found: ignore
