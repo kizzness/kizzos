@@ -29,6 +29,9 @@ if grep -q kizz.menu /proc/cmdline; then
     grub2-editenv /boot/grub2/grubenv list | grep -qx boot_success=1 || echo "start: FAIL the good start couldn't be marked"
   fi
 fi
+for _ in $(seq 30); do pgrep -x plymouthd > /dev/null || break; sleep 1; done
+pgrep -x plymouthd > /dev/null && echo "start: FAIL the startup screen's program is still running"
+echo "start: end of the startup screen: $(systemctl show -p Result --value kizzos-startscreen-end.service)"
 echo "start: done $n"
 sleep 6
 if [ "$n" -lt "$last" ]; then systemctl reboot; else systemctl poweroff; fi

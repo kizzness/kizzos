@@ -53,7 +53,7 @@ try:
         s.write("wrong"); time.sleep(1); look("-typed-wrong"); s.keys("ret"); time.sleep(6); look("-after-wrong")
         s.write("kizzdrive"); time.sleep(1); look("-typed"); s.keys("ret")
     if name == "signin":
-        watch(45)
+        watch(80)  # the test computer can take almost a minute to get there
         s.mouse(0.4, 0.4); time.sleep(0.3); s.mouse(0.5, 0.45); time.sleep(2)
         s.write("kizz"); look("-typed"); s.keys("ret")
     for number in range(1, starts + 1):
