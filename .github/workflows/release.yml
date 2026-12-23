@@ -1,0 +1,32 @@
+name: Release a tested image
+
+# Gives real computers an image that already passed the startup test, without building it again
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: "sha256:... of the tested image"
+        required: true
+
+permissions:
+  packages: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      DIGEST: ${{ inputs.digest }}
+      TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Copy it to the tag that computers follow
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "That isn't a digest"; exit 1; }
+          image="docker://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kizzos"
+          echo "$TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          skopeo copy --all --preserve-digests "${image}@${DIGEST}" "${image}:45-$(date -u +%Y%m%d)"
+          skopeo copy --all --preserve-digests "${image}@${DIGEST}" "${image}:testing"
+          test "$(skopeo inspect --format '{{.Digest}}' "${image}:testing")" = "$DIGEST"
