@@ -8,51 +8,49 @@ permissions:
   contents: read
 
 jobs:
+  laptop:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: later
+      - name: The tests on Linux
+        run: |
+          python3 tests/kizz-history/test_kizz_history.py
+          python3 tests/kizz-care/test_kizz_care.py
+          python3 tests/kizz-care/test_card.py
+      - name: File History on a real btrfs drive, with clearing
+        if: always()
+        run: |
+          sudo apt-get update -q; sudo apt-get install -y -q btrfs-progs
+          sudo bash tests/kizz-history/real.sh
+      - name: The update timer
+        if: always()
+        run: |
+          sudo cp system_files/usr/lib/systemd/system/kizzos-update.timer /etc/systemd/system/
+          printf '[Service]\nType=oneshot\nExecStart=/bin/true\n' | sudo tee /etc/systemd/system/kizzos-update.service > /dev/null
+          sudo systemctl daemon-reload
+          systemd-analyze verify /etc/systemd/system/kizzos-update.timer && echo "TIMER verified"
+          sudo systemctl start kizzos-update.timer
+          echo "TIMER $(systemctl show kizzos-update.timer -p TimersCalendar)"
+          echo "TIMER $(systemctl show kizzos-update.timer -p TimersMonotonic)"
+          systemctl list-timers kizzos-update.timer --no-pager | sed 's/^/TIMER /'
+
   window:
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    timeout-minutes: 20
     container: registry.fedoraproject.org/fedora:45
     steps:
       - run: >
-          dnf5 install -y git-core cmake ninja-build gcc-c++ python3 extra-cmake-modules qt6-qtbase-devel qt6-qtdeclarative-devel
-          kf6-kio-devel kf6-kcoreaddons-devel kf6-kdbusaddons-devel plasma-integration
-          dbus-daemon google-noto-sans-fonts breeze-icon-theme
+          dnf5 install -y git-core cmake ninja-build gcc-c++ extra-cmake-modules qt6-qtbase-devel qt6-qtdeclarative-devel
+          kf6-kio-devel kf6-kcoreaddons-devel kf6-kdbusaddons-devel dbus-daemon google-noto-sans-fonts
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: history-window
-      - name: Compile
-        run: |
-          for app in history control; do
-            cmake -S apps/kizz-$app -B b-$app -G Ninja -DCMAKE_BUILD_TYPE=Release
-            cmake --build b-$app -- -k 0
-          done
-      - name: Their tests
-        run: for app in history control; do ctest --test-dir b-$app --output-on-failure; done
-      - name: The Python tests
-        if: always()
-        run: python3 tests/kizz-history/test_kizz_history.py
-      - name: Pictures without colors, in Mix and in Aqua
-        if: always()
-        run: |
-          mkdir -p pictures
-          export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
-          h=$(find b-history -name kizz-history-window -type f -perm -u+x | head -1)
-          c=$(find b-control -name kizz-control -type f -perm -u+x | head -1)
-          echo "programs: $h $c"
-          take() {
-            for page in earlier deleted empty; do dbus-run-session "$h" --demo --screenshot "pictures/$1-$page.png" $page; done
-            dbus-run-session "$c" --demo --screenshot "pictures/$1-control.png"
-          }
-          take plain
-          for look in Mix Aqua; do
-            export XDG_CONFIG_HOME="$PWD/config-$look" QT_QPA_PLATFORMTHEME=kde XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true
-            mkdir -p "$XDG_CONFIG_HOME"; cp "system_files/usr/share/color-schemes/Kizz$look.colors" "$XDG_CONFIG_HOME/kdeglobals"
-            take $look
-          done
-      - name: Keep the pictures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: history-window
-          path: pictures/
-          if-no-files-found: ignore
+          ref: later
+      - run: |
+          cmake -S apps/kizz-control -B b -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build b -- -k 0
+          ctest --test-dir b --output-on-failure
+      - run: |
+          echo "NM $(dnf5 repoquery -q --whatprovides /usr/bin/nm-online --qf '%{name}\n' | sort -u | tr '\n' ' ')"
