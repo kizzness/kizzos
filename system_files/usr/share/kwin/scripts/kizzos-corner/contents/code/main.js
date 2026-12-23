@@ -2,7 +2,7 @@
 // It only happens when the window opens, so it can still be moved and resized.
 
 var GAP = 8;
-var TASKBAR = 68; // a hidden taskbar isn't part of KWin's free area, so its room is kept here
+var TASKBAR = 70; // a hidden taskbar isn't part of KWin's free area, so its room is kept here
 
 workspace.windowAdded.connect(function (w) {
     if (!w || !w.normalWindow || w.desktopFileName !== "org.kizzos.Control") return;

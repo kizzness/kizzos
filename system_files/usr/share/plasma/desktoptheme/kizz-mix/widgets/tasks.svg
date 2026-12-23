@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="870" viewBox="0 0 60 870">
+<defs><style id="current-color-scheme" type="text/css">
+.ColorScheme-Text{color:#f6f0f2;}
+.ColorScheme-Background{color:#21171a;}
+.ColorScheme-ButtonFocus{color:#d02031;}
+.ColorScheme-NeutralText{color:#f6be5a;}
+</style></defs>
+<rect id="hint-stretch-borders" x="0" y="0" width="2" height="2" fill="#000" fill-opacity="0"/>
+<rect id="normal-hint-top-margin" x="10" y="0" width="2" height="11" fill="#000" fill-opacity="0"/>
+<rect id="normal-hint-bottom-margin" x="30" y="0" width="2" height="12" fill="#000" fill-opacity="0"/>
+<rect id="normal-hint-left-margin" x="50" y="0" width="5" height="2" fill="#000" fill-opacity="0"/>
+<rect id="normal-hint-right-margin" x="70" y="0" width="5" height="2" fill="#000" fill-opacity="0"/>
+<g id="normal-topleft"><rect x="0" y="20" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="normal-top"><rect x="23" y="20" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="normal-topright"><rect x="27" y="20" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="normal-left"><rect x="0" y="49" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="normal-center"><rect x="23" y="49" width="4" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="normal-right"><rect x="27" y="49" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="normal-bottomleft"><rect x="0" y="51" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="22.728,67 23,67 23,71 21.272,71" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="normal-bottom"><rect x="23" y="51" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="23" y="67" width="4" height="4" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="normal-bottomright"><rect x="27" y="51" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="27,67 28.728,67 27.272,71 27,71" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="minimized-topleft"><rect x="0" y="90" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-top"><rect x="23" y="90" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-topright"><rect x="27" y="90" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-left"><rect x="0" y="119" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-center"><rect x="23" y="119" width="4" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-right"><rect x="27" y="119" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-bottomleft"><rect x="0" y="121" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="22.728,137 23,137 23,141 21.272,141" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.32"/></g>
+<g id="minimized-bottom"><rect x="23" y="121" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="23" y="137" width="4" height="4" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.32"/></g>
+<g id="minimized-bottomright"><rect x="27" y="121" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="27,137 28.728,137 27.272,141 27,141" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.32"/></g>
+<g id="focus-topleft"><rect x="0" y="160" width="23" height="29" fill="#000" fill-opacity="0"/><path d="M2,189A21,21 0 0 1 23,168V189Z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.12"/></g>
+<g id="focus-top"><rect x="23" y="160" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="23" y="168" width="4" height="21" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.12"/></g>
+<g id="focus-topright"><rect x="27" y="160" width="23" height="29" fill="#000" fill-opacity="0"/><path d="M48,189A21,21 0 0 0 27,168V189Z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.12"/></g>
+<g id="focus-left"><rect x="0" y="189" width="23" height="2" fill="#000" fill-opacity="0"/><rect x="2" y="189" width="21" height="2" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.12"/></g>
+<g id="focus-center"><rect x="23" y="189" width="4" height="2" fill="#000" fill-opacity="0"/><rect x="23" y="189" width="4" height="2" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.12"/></g>
+<g id="focus-right"><rect x="27" y="189" width="23" height="2" fill="#000" fill-opacity="0"/><rect x="27" y="189" width="21" height="2" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.12"/></g>
+<g id="focus-bottomleft"><rect x="0" y="191" width="23" height="29" fill="#000" fill-opacity="0"/><path d="M2,191A21,21 0 0 0 23,212V191Z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.12"/><polygon points="14.728,207 23,207 23,211 13.272,211" class="ColorScheme-ButtonFocus" fill="currentColor" fill-opacity="1"/></g>
+<g id="focus-bottom"><rect x="23" y="191" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="23" y="191" width="4" height="21" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.12"/><rect x="23" y="207" width="4" height="4" class="ColorScheme-ButtonFocus" fill="currentColor" fill-opacity="1"/></g>
+<g id="focus-bottomright"><rect x="27" y="191" width="23" height="29" fill="#000" fill-opacity="0"/><path d="M48,191A21,21 0 0 1 27,212V191Z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.12"/><polygon points="27,207 36.728,207 35.272,211 27,211" class="ColorScheme-ButtonFocus" fill="currentColor" fill-opacity="1"/></g>
+<g id="attention-topleft"><rect x="0" y="230" width="23" height="29" fill="#000" fill-opacity="0"/><path d="M2,259A21,21 0 0 1 23,238V259Z" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="0.22"/></g>
+<g id="attention-top"><rect x="23" y="230" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="23" y="238" width="4" height="21" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="0.22"/></g>
+<g id="attention-topright"><rect x="27" y="230" width="23" height="29" fill="#000" fill-opacity="0"/><path d="M48,259A21,21 0 0 0 27,238V259Z" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="0.22"/></g>
+<g id="attention-left"><rect x="0" y="259" width="23" height="2" fill="#000" fill-opacity="0"/><rect x="2" y="259" width="21" height="2" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="0.22"/></g>
+<g id="attention-center"><rect x="23" y="259" width="4" height="2" fill="#000" fill-opacity="0"/><rect x="23" y="259" width="4" height="2" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="0.22"/></g>
+<g id="attention-right"><rect x="27" y="259" width="23" height="2" fill="#000" fill-opacity="0"/><rect x="27" y="259" width="21" height="2" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="0.22"/></g>
+<g id="attention-bottomleft"><rect x="0" y="261" width="23" height="29" fill="#000" fill-opacity="0"/><path d="M2,261A21,21 0 0 0 23,282V261Z" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="0.22"/><polygon points="14.728,277 23,277 23,281 13.272,281" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="1"/></g>
+<g id="attention-bottom"><rect x="23" y="261" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="23" y="261" width="4" height="21" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="0.22"/><rect x="23" y="277" width="4" height="4" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="1"/></g>
+<g id="attention-bottomright"><rect x="27" y="261" width="23" height="29" fill="#000" fill-opacity="0"/><path d="M48,261A21,21 0 0 1 27,282V261Z" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="0.22"/><polygon points="27,277 36.728,277 35.272,281 27,281" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="1"/></g>
+<g id="hover-topleft"><rect x="0" y="300" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="hover-top"><rect x="23" y="300" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="hover-topright"><rect x="27" y="300" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="hover-left"><rect x="0" y="329" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="hover-center"><rect x="23" y="329" width="4" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="hover-right"><rect x="27" y="329" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="hover-bottomleft"><rect x="0" y="331" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="hover-bottom"><rect x="23" y="331" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="hover-bottomright"><rect x="27" y="331" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="launcher-hover-topleft"><rect x="0" y="370" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="launcher-hover-top"><rect x="23" y="370" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="launcher-hover-topright"><rect x="27" y="370" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="launcher-hover-left"><rect x="0" y="399" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="launcher-hover-center"><rect x="23" y="399" width="4" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="launcher-hover-right"><rect x="27" y="399" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="launcher-hover-bottomleft"><rect x="0" y="401" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="launcher-hover-bottom"><rect x="23" y="401" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="launcher-hover-bottomright"><rect x="27" y="401" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="normal-hover-topleft"><rect x="0" y="440" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="normal-hover-top"><rect x="23" y="440" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="normal-hover-topright"><rect x="27" y="440" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="normal-hover-left"><rect x="0" y="469" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="normal-hover-center"><rect x="23" y="469" width="4" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="normal-hover-right"><rect x="27" y="469" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="normal-hover-bottomleft"><rect x="0" y="471" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="22.728,487 23,487 23,491 21.272,491" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="normal-hover-bottom"><rect x="23" y="471" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="23" y="487" width="4" height="4" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="normal-hover-bottomright"><rect x="27" y="471" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="27,487 28.728,487 27.272,491 27,491" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="minimized-hover-topleft"><rect x="0" y="510" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-hover-top"><rect x="23" y="510" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-hover-topright"><rect x="27" y="510" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-hover-left"><rect x="0" y="539" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-hover-center"><rect x="23" y="539" width="4" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-hover-right"><rect x="27" y="539" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="minimized-hover-bottomleft"><rect x="0" y="541" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="22.728,557 23,557 23,561 21.272,561" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="minimized-hover-bottom"><rect x="23" y="541" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="23" y="557" width="4" height="4" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="minimized-hover-bottomright"><rect x="27" y="541" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="27,557 28.728,557 27.272,561 27,561" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="focus-hover-topleft"><rect x="0" y="580" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="focus-hover-top"><rect x="23" y="580" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="focus-hover-topright"><rect x="27" y="580" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="focus-hover-left"><rect x="0" y="609" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="focus-hover-center"><rect x="23" y="609" width="4" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="focus-hover-right"><rect x="27" y="609" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="focus-hover-bottomleft"><rect x="0" y="611" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="14.728,627 23,627 23,631 13.272,631" class="ColorScheme-ButtonFocus" fill="currentColor" fill-opacity="1"/></g>
+<g id="focus-hover-bottom"><rect x="23" y="611" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="23" y="627" width="4" height="4" class="ColorScheme-ButtonFocus" fill="currentColor" fill-opacity="1"/></g>
+<g id="focus-hover-bottomright"><rect x="27" y="611" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="27,627 36.728,627 35.272,631 27,631" class="ColorScheme-ButtonFocus" fill="currentColor" fill-opacity="1"/></g>
+<g id="attention-hover-topleft"><rect x="0" y="650" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="attention-hover-top"><rect x="23" y="650" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="attention-hover-topright"><rect x="27" y="650" width="23" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="attention-hover-left"><rect x="0" y="679" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="attention-hover-center"><rect x="23" y="679" width="4" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="attention-hover-right"><rect x="27" y="679" width="23" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="attention-hover-bottomleft"><rect x="0" y="681" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="14.728,697 23,697 23,701 13.272,701" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="1"/></g>
+<g id="attention-hover-bottom"><rect x="23" y="681" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="23" y="697" width="4" height="4" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="1"/></g>
+<g id="attention-hover-bottomright"><rect x="27" y="681" width="23" height="29" fill="#000" fill-opacity="0"/><polygon points="27,697 36.728,697 35.272,701 27,701" class="ColorScheme-NeutralText" fill="currentColor" fill-opacity="1"/></g>
+<g id="progress-topleft"><rect x="0" y="720" width="6" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="progress-top"><rect x="6" y="720" width="4" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="progress-topright"><rect x="10" y="720" width="6" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="progress-left"><rect x="0" y="749" width="6" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="progress-center"><rect x="6" y="749" width="4" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="progress-right"><rect x="10" y="749" width="6" height="2" fill="#000" fill-opacity="0"/></g>
+<g id="progress-bottomleft"><rect x="0" y="751" width="6" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="progress-bottom"><rect x="6" y="751" width="4" height="29" fill="#000" fill-opacity="0"/><rect x="6" y="773" width="4" height="3" class="ColorScheme-ButtonFocus" fill="currentColor" fill-opacity="1"/></g>
+<g id="progress-bottomright"><rect x="10" y="751" width="6" height="29" fill="#000" fill-opacity="0"/></g>
+<g id="group-expander-bottom"><rect x="0" y="790" width="36" height="13" fill="#000" fill-opacity="0"/><polygon points="32.728,790 36,790 34.544,794 31.272,794" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="group-expander-top"><rect x="0" y="810" width="4" height="6" fill="#000" fill-opacity="0"/><rect x="0" y="810" width="4" height="4" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="group-expander-left"><rect x="0" y="830" width="6" height="4" fill="#000" fill-opacity="0"/><rect x="0" y="830" width="4" height="4" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+<g id="group-expander-right"><rect x="0" y="850" width="6" height="4" fill="#000" fill-opacity="0"/><rect x="2" y="850" width="4" height="4" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.55"/></g>
+</svg>

@@ -17,6 +17,26 @@ permissions:
   packages: write
 
 jobs:
+  # The pop-out icons use names from inside KDE's own taskbar. This says so when KDE changes them
+  taskbar:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Get the tools
+        run: dnf5 install -y git-core python3 qt6-qtdeclarative-devel kf6-kirigami breeze-icon-theme
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Look for the names in KDE's source
+        run: |
+          v=$(dnf5 repoquery -q --latest-limit=1 --qf '%{version}\n' plasma-desktop | head -1); echo "Plasma $v"
+          mkdir kde
+          for part in plasma-desktop plasma-workspace libplasma; do git clone -q --depth 1 -b "v$v" "https://github.com/KDE/$part" "kde/$part"; done
+          python3 tests/kizz-taskbar/test_upstream.py kde
+      - name: Pop an icon with the real Qt
+        run: |
+          cp -r system_files/usr/share/plasma/plasmoids/org.kizzos.taskbarpop/contents/ui tests/kizz-taskbar/ui
+          QT_QPA_PLATFORM=offscreen /usr/lib64/qt6/bin/qmltestrunner -input tests/kizz-taskbar/tst_pop.qml
+
   build:
     runs-on: ubuntu-26.04
     timeout-minutes: 90
@@ -31,6 +51,9 @@ jobs:
           node tests/kizz-shortcuts/test_windows.js
           node apps/kizz-guard/tests/test_windows.js
           node tests/kizz-control/test_corner.js .
+          python3 tests/kizz-taskbar/test_theme.py
+          node tests/kizz-taskbar/test_layout.js
+          bash tests/kizz-taskbar/test_look.sh
 
       - name: Free up disk space
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
@@ -67,6 +90,7 @@ jobs:
               timeout 60 "$app" --demo --screenshot "/tmp/$app.png"; test -s "/tmp/$app.png"
             done
             test -x /usr/libexec/kizz-control-helper
+            command -v qdbus-qt6 kreadconfig6 plasma-apply-desktoptheme plasma-apply-lookandfeel
             marks=/usr/lib64/qt6/plugins/kf6/overlayicon/kizzscanmarks.so
             test -f "$marks"; if ldd "$marks" | grep "not found"; then exit 1; fi
             systemctl is-enabled plasma-setup.service kizzos-update.timer kizzos-first-boot.service

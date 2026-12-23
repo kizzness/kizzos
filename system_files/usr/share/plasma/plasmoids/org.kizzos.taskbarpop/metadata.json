@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Id": "org.kizzos.taskbarpop",
+        "Name": "Pop-out Icons",
+        "Description": "Makes the taskbar's icons pop out when you point at them. Takes up no room",
+        "Icon": "preferences-desktop-effects",
+        "Category": "Windows and Tasks",
+        "Version": "0.1",
+        "License": "GPL-2.0-or-later",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

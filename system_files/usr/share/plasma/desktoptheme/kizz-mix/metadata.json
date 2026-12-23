@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Id": "kizz-mix",
+        "Name": "Kizz Mix",
+        "Description": "The kizzOS taskbar. Everything else comes from Breeze",
+        "Version": "0.1",
+        "License": "GPL-2.0-or-later",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API": "5.0"
+}

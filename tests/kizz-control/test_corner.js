@@ -11,11 +11,11 @@ function check(code) {
         return Object.values(w.frameGeometry);
     };
     const laptop = { x: 0, y: 0, width: 1366, height: 768 };
-    same(open(laptop, laptop, 668), [918, 24, 440, 668]);                                       // hidden taskbar
-    same(open(laptop, laptop, 930), [918, 8, 440, 684]);                                        // too tall: made to fit
-    same(open(laptop, { x: 0, y: 0, width: 1366, height: 700 }, 668), [918, 24, 440, 668]);     // taskbar always shown
+    same(open(laptop, laptop, 668), [918, 22, 440, 668]);                                       // hidden taskbar
+    same(open(laptop, laptop, 930), [918, 8, 440, 682]);                                        // too tall: made to fit
+    same(open(laptop, { x: 0, y: 0, width: 1366, height: 700 }, 668), [918, 22, 440, 668]);     // taskbar always shown
     const second = { x: 1366, y: 200, width: 1920, height: 1080 };
-    same(open(second, second, 930), [2838, 274, 440, 930]);                                     // another screen
+    same(open(second, second, 930), [2838, 272, 440, 930]);                                     // another screen
     same(open(laptop, laptop, 668, { desktopFileName: "org.kde.dolphin" }), [5, 5, 440, 668]);  // other apps stay
     same(open(laptop, laptop, 668, { normalWindow: false }), [5, 5, 440, 668]);
     return "corner script: all checks passed";
