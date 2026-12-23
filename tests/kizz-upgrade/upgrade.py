@@ -86,7 +86,7 @@ class Machine:
 
     def shot(self, label):
         self.screen.mouse(0.5, 0.5); time.sleep(1)
-        self.screen.mouse(0.5, 0.999); time.sleep(3)  # brings the hidden taskbar up
+        self.screen.edge(0.5); time.sleep(3)  # brings the hidden taskbar up
         self.screen.shot(label)
         self.screen.mouse(0.5, 0.5)
 
@@ -198,7 +198,7 @@ def usable(m, report, when):
     """No missing title bars, and no error box in place of a part the version doesn't have"""
     height = title_bar(m)
     report.check(f"Windows have title bars {when}", "couldn't be read" if height is None else "" if height > 10 else f"it is {height} px tall")
-    code, said, _ = m.run(f"journalctl -b --no-pager -o cat _UID=$(id -u {USER}) | grep -i 'error when loading applet\\|no valid package loaded' | sort -u")
+    code, said, _ = m.run(f"journalctl -b --no-pager -o cat _UID=$(id -u {USER}) | grep -i 'error when loading applet\\|loading the wallpaper' | sort -u")
     report.check(f"No broken parts on the desktop {when}", "the log couldn't be read" if code is None else said.strip()[:500])
 
 

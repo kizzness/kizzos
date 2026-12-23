@@ -15,6 +15,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 
 try:
     import fcntl
@@ -324,12 +325,17 @@ def set_wallpapers(state, desks, targets):
     if not jobs:
         return
     save(state)
+    start = time.time()
     ask_desktop(WRITE_DESKTOPS % json.dumps(jobs))
     now = read_desktops()
     for ident, job in jobs.items():
         desk = now.get(ident)
         if desk and (desk["plugin"] != job["plugin"] or job["animate"] not in (None, desk["animate"]) or (job["scene"] and desk["scene"] != job["scene"])):
             raise Trouble("The wallpaper couldn't be changed.")
+    # Plasma accepts a wallpaper that can't be loaded and shows black. It only says so in the log
+    time.sleep(1)
+    if "loading the wallpaper" in run(["journalctl", "--user", "-b", "-q", "-o", "cat", "--since", f"@{int(start)}"])[1]:
+        raise Trouble("The wallpaper couldn't be loaded.")
 
 
 def may_move(ident, desk, stilled):

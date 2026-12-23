@@ -126,14 +126,13 @@ Plasma copies a look's settings when it is applied, so a new frame in the look d
 
 **Two scripts, separate jobs:** `kizzos-look` owns the taskbar and its version mark. `kizz-style` owns the frame, uses no version number, and never reads or writes that mark.
 
-| Look version | kizzos-look (version 3) | kizz-style refresh |
+| Look version / taskbar version | kizzos-look | kizz-style refresh |
 |---|---|---|
 | none or 1 | builds the desktop once, already with the new frame | writes the same two values, or nothing |
-| 2 | updates the taskbar in place | brings the frame |
-| 3 | nothing | brings the frame |
+| 2 / none | updates the taskbar in place | brings the frame |
+| 2 / 3 | nothing | brings the frame |
 
-- **Don't raise `want` in `kizzos-look` for this.** Any version other than 2 and 3 goes through `--resetLayout` there, which would also put people who use Aqua back on Your mix.
-  The next change to that script needs an in-place step for version 3.
+- **Never raise `look` in `kizzos-look`.** kizzOS 0.2 resets the desktop for any number but 2, so going back would lose the pins. Raise `bar` and add an in-place step.
 
 ## The taskbar from kizz-taskbar
 It works with our looks unchanged. kizzOS sets `iconSpacing` -1, which only suits the margins of `kizz-mix`, so **our six Plasma themes have exactly the same
@@ -210,6 +209,10 @@ The frames, buttons, panels, scenes and previews were put together in headless E
 **Other**
 - "Reset layout" in KDE's settings together with one of our six looks gives KDE's standard taskbar.
 - An accent color the user chose stays and replaces the look's highlight. That mix isn't covered by the contrast test.
+
+## A wallpaper that can't be loaded
+Plasma accepts it, shows black and only says so in the log. So after changing a wallpaper, `kizz-style` waits a second and looks for
+"loading the wallpaper" in the user's journal. If it's there, the switch is undone and says so. If the journal can't be read, nothing is reported.
 
 ## Not proven yet
 On a test computer or in the CI virtual machine:

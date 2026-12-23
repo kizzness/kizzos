@@ -10,6 +10,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import types
 import unittest
 
 sys.dont_write_bytecode = True
@@ -40,6 +41,7 @@ class FakePlasma:
         self.calls, self.count = [], 0
         self.fail_at = self.kill_at = self.fail_from = None
         self.partial, self.answers = False, True
+        self.broken, self.log = None, []  # broken: a scene that doesn't load
 
     @staticmethod
     def desk(plugin, **values):
@@ -113,6 +115,9 @@ class FakePlasma:
         self.user("kdeglobals", "Icons", "Theme", args[0])
         return 0, ""
 
+    def do_journalctl(self, args):
+        return 0, "\n".join(self.log)
+
     def do_busctl(self, args):
         if "evaluateScript" not in args:
             return 0, ""
@@ -130,6 +135,7 @@ class FakePlasma:
             for ident, job in jobs.items():
                 d = self.desks[ident]
                 d["plugin"] = job["plugin"]
+                self.log = ["Error loading the wallpaper file:///main.qml: Cannot override FINAL property"] if job["scene"] and job["scene"] == self.broken else []
                 if job["animate"] is None:
                     continue
                 c = d["config"].setdefault(job["plugin"], {})
@@ -151,6 +157,7 @@ class Styles(unittest.TestCase):
         real = ks.run
         self.addCleanup(lambda: setattr(ks, "run", real))
         ks.run = self.p.run
+        ks.time = types.SimpleNamespace(time=lambda: 1000.5, sleep=lambda seconds: None)
         (self.p.etc / "kwinrc").write_bytes((ROOT / "system_files/etc/xdg/kwinrc").read_bytes())
         (self.p.etc / "kdeglobals").write_text("[KDE]\nLookAndFeelPackage=org.kizzos.desktop\nAnimationDurationFactor=0.5\n[General]\nColorScheme=KizzMix\n[Icons]\nTheme=Kizz\n", encoding="utf-8")
         self.p.do_plasma_apply_lookandfeel(["-a", "org.kizzos.desktop"])
@@ -367,6 +374,14 @@ class Styles(unittest.TestCase):
         self.go("effects", "light", code=1)
         self.assertEqual(files(), before)
         self.assertEqual(json.loads(self.go("list", "--json"))["wallpaper"], "unknown")
+
+    def test_wallpaper_that_does_not_load(self):
+        self.go("set", "gummy")
+        self.p.broken = "aqua"
+        text = self.go("set", "aqua", code=1)
+        self.assertIn("couldn't be loaded. Your old look is back", text)
+        self.assertEqual(self.p.desks["1"]["config"][SCENE]["Scene"], "gummy")
+        self.assertEqual(ks.effective(ks.COLORS), "KizzGummy")
 
     def test_nothing_to_undo(self):
         self.go("undo", code=1)
