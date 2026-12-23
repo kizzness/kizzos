@@ -66,10 +66,14 @@ class Laptop:
             self.keys = {} if self.fault == "no shortcuts" else {"Overview": [0x11000001, 0x10000057], "Walk Through Windows": 0x09000001}
         bar = self.desktop["panels"][0]
         tasks = bar["widgets"][1]
-        if self.bar != "3":
+        if self.bar not in ("3", "4"):
             tasks.update(iconSpacing=-1, groupedTaskVisualization=1)
             bar["height"], self.bar = 60, "3"
             bar["widgets"].append(self.widget("org.kizzos.taskbarpop"))
+        if new and bar["widgets"][0]["type"] == "org.kde.plasma.kickoff":
+            bar["widgets"][0] = self.widget("org.kizzos.start")
+        if new:
+            self.bar = "4"
         if new and not self.updated:
             self.updated = True
             if self.fault == "lost pin":
@@ -430,6 +434,24 @@ class Comparison(unittest.TestCase):
         more["desktop"]["panels"][0]["widgets"].append({"id": 50, "type": "new"})
         self.assertIn("unexpected new", compare.widgets_problem(self.snap(), more))
         self.assertEqual(compare.widgets_problem(self.snap(), more, ["new"]), "")
+
+    def test_a_widget_that_takes_over_from_another(self):
+        swap = {"org.kizzos.start": "org.kde.plasma.kickoff"}
+        good = self.snap()
+        bar = good["desktop"]["panels"][0]["widgets"]
+        bar[0] = {"id": 50, "type": "org.kizzos.start"}
+        self.assertEqual(compare.widgets_problem(self.snap(), good, swap), "")
+        self.assertEqual(compare.widgets_problem(good, good, swap), "")
+        self.assertIn("kickoff was removed", compare.widgets_problem(self.snap(), good))
+        self.assertIn("kickoff was removed", compare.widgets_problem(self.snap(), good, ["org.kizzos.start"]))
+        self.assertEqual(compare.widgets_problem(self.snap(), self.snap(), swap), "")  # KDE's stays when ours fails
+        elsewhere, gone, other = copy.deepcopy(good), copy.deepcopy(good), copy.deepcopy(good)
+        elsewhere["desktop"]["panels"][0]["widgets"].append(elsewhere["desktop"]["panels"][0]["widgets"].pop(0))
+        self.assertIn("kickoff was removed", compare.widgets_problem(self.snap(), elsewhere, swap))
+        gone["desktop"]["panels"][0]["widgets"].pop(0)
+        self.assertIn("kickoff was removed", compare.widgets_problem(self.snap(), gone, swap))
+        other["desktop"]["panels"][0]["widgets"][3]["id"] = 60
+        self.assertIn("systemtray was replaced", compare.widgets_problem(self.snap(), other, swap))
 
     def test_accepted_reasons_are_narrow(self):
         ro, cpu, end = "Creating tmpfile failed: Read-only file system\n", "CPU is unsupported\n", "Failed with result 'exit-code'.\n"

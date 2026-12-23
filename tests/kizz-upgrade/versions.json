@@ -18,10 +18,10 @@
   },
   "to": {
     "name": "kizzOS 0.4",
-    "look": "3",
+    "look": "4",
     "look_file": ".config/kizzos-taskbar-version",
-    "widgets": ["org.kizzos.taskbarpop"],
-    "new_widgets": [],
+    "widgets": ["org.kizzos.start", "org.kizzos.taskbarpop"],
+    "new_widgets": {"org.kizzos.start": "org.kde.plasma.kickoff"},
     "taskbar": {"height": 60, "iconSpacing": -1, "groupedTaskVisualization": 1},
     "other_look": "aqua",
     "app_names": {"always": "Kizz Scan", "new": "App Store"},

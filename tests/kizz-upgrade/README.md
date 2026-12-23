@@ -70,7 +70,8 @@ The matrix job `update` runs `upgrade.sh "$TESTED" released` (it was `0.2`). Aft
 Edit `versions.json`:
 1. `from`, `released`: name, image with its digest, commit and look version of the version that computers have now. The digest is the one given to `release.yml`.
 2. `to`: what the next version should have. `name` has to match PRETTY_NAME in `build_files/build.sh`. `widgets` are the taskbar parts that
-   have to be there once. `new_widgets` are only those the released version doesn't have yet.
+   have to be there once. `new_widgets` are only those the released version doesn't have yet, with the
+    widget each one takes over from (`null`: none).
 
 Always write the digest, never a tag.
 

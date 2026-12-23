@@ -8,30 +8,64 @@ set -u
 # The look's version has to stay 2: kizzOS 0.2 rebuilds the whole desktop for any other number, so going
 # back to it would lose the pinned apps. Later changes are counted for the taskbar, and made in place
 look=2
-bar=3
+bar=4
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 mark="$config/kizzos-look-version"
 barmark="$config/kizzos-taskbar-version"
+startmark="$config/kizzos-start-failed"
 scripts="${KIZZ_SCRIPTS:-/usr/share/kizzos}"
 
-plasma() { qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat "$scripts/$1")"; }
+# plasma SCRIPT [LINE TO PUT ABOVE IT]
+plasma() { qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "${2:-}
+$(cat "$scripts/$1")"; }
 switch() { plasma taskbar-keep-pins.js && plasma-apply-lookandfeel -a "$1" --resetLayout; }
+
+# Our Start menu could stop loading after a KDE update or on some computer, and Plasma doesn't tell anyone. So it is
+# asked at every login. No answer within a minute: KDE's Start menu is put in the same place, or was never removed.
+# After that ours is tried at the next logins, three times for each version of the system.
+# start_menu bring: also replace KDE's Start menu. start_menu ask: only look after ours
+start_menu() {
+  local step=$1 now failed="" times=0 token="$RANDOM-$RANDOM-$$" reply=""
+  now=$(cat /usr/lib/os-release {/usr/local,/usr}/share/plasma/plasmoids/org.kizzos.start/contents/ui/*.qml 2>/dev/null | cksum | tr ' ' -)
+  [ -f "$startmark" ] && read -r failed times < "$startmark"
+  if [ -n "$failed" ]; then
+    [ "$failed" = "$now" ] || times=0
+    if [ "$times" -ge 3 ]; then step=ask; else step=bring; fi
+  fi
+  reply=$(plasma taskbar-start.js "var step = '$step', token = '$token';") || return 1
+  [ "$reply" = asked ] || return 0
+  for _ in $(seq 60); do
+    sleep 1
+    [ "$(plasma taskbar-start.js "var step = 'look', token = '$token';")" = ready ] && break
+  done
+  reply=$(plasma taskbar-start.js "var step = 'settle', token = '$token';") || return 1
+  if [ "$reply" = back ]; then
+    echo "The Start menu didn't load, so KDE's is used instead" >&2
+    echo "$now $((times + 1))" > "$startmark"
+  else
+    rm -f "$startmark"
+  fi
+}
 
 if [ $# -gt 0 ]; then switch "$1"; exit; fi
 
 have=$(cat "$mark" 2>/dev/null)
-[ "$have" = "$look" ] && [ "$(cat "$barmark" 2>/dev/null)" = "$bar" ] && exit 0
 for _ in $(seq 30); do
   qdbus-qt6 org.kde.plasmashell >/dev/null 2>&1 && break
   sleep 1
 done
 sleep 2
-if [ "$have" = "$look" ]; then
+if [ "$have" = "$look" ] && [ "$(cat "$barmark" 2>/dev/null)" = "$bar" ]; then
+  start_menu ask
+  exit 0
+elif [ "$have" = "$look" ]; then
   # Only the taskbar changed since version 2, so don't rebuild the whole desktop
   case "$(kreadconfig6 --file plasmarc --group Theme --key name)" in
     ""|default) plasma-apply-desktoptheme kizz-mix ;;
   esac
-  plasma taskbar-update.js
+  plasma taskbar-update.js && start_menu bring
 else
   switch org.kizzos.desktop
-fi && echo "$bar" > "$barmark" && echo "$look" > "$mark"
+fi && echo "$bar" > "$barmark" && echo "$look" > "$mark" || exit 1
+# A desktop that was just made has our Start menu from its layout
+[ "$have" = "$look" ] || start_menu ask
