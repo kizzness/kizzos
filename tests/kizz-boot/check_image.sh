@@ -10,7 +10,8 @@ fail() { echo "FAILED: $*"; exit 1; }
 names() {
   grep -q '^LogoPath=/usr/share/icons/hicolor/scalable/apps/kizzos-logo.svg$' /etc/xdg/kcm-about-distrorc || fail "the About page"
   test -s $S/icons/hicolor/scalable/apps/kizzos-logo.svg || fail "the logo"
-  [ "$(. /usr/lib/os-release; echo "$ID")" = fedora ] || fail "ID has to stay fedora, but the file says: $(grep ^ID= /usr/lib/os-release)"
+  # The base calls itself fedora-remix. Apps and drivers know from ID_LIKE that it works like Fedora
+  case " $(. /usr/lib/os-release; echo "$ID ${ID_LIKE:-}") " in *" fedora "*) ;; *) fail "nothing says any more that this is like Fedora: $(grep ^ID /usr/lib/os-release)" ;; esac
 }
 lock() {
   test "$(XDG_CONFIG_DIRS=/etc/xdg kreadconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image)" \
