@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Goes back to the version before when a new one doesn't reach a working desktop.
+
+kizzos-startcheck count   early in every start: counts tries of a version that never worked here. After three failed
+                          starts the fourth goes back, but only to a version that did work on this computer
+kizzos-startcheck watch   later: a desktop that stays up for a minute marks the version as working
+
+A version that worked once is never replaced, and there is only ever one step back, so this can't go round in circles.
+"""
+import json, os, pathlib, subprocess, sys, time
+
+FOLDER = pathlib.Path(os.environ.get("KIZZ_STATE", "/var/lib/kizzos"))
+STATE, PAUSED, NOTE = FOLDER / "starts.json", FOLDER / "updates-paused", FOLDER / "went-back"
+FAILED_STARTS = 3
+STEADY = 60  # seconds the same desktop has to run
+
+
+def run(*cmd, timeout=60):
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return done.returncode, done.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return -1, ""
+
+
+def versions():
+    """The running version and the one before it, or None if that can't be read"""
+    code, out = run("bootc", "status", "--json")
+    try:
+        status = json.loads(out)["status"] if code == 0 else {}
+        return tuple(((status.get(k) or {}).get("ostree") or {}).get("checksum") for k in ("booted", "rollback"))
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return None, None
+
+
+def load():
+    try:
+        saved = json.loads(STATE.read_text(encoding="utf-8"))
+        good, tries = saved["good"], saved["tries"]
+        if isinstance(good, list) and isinstance(tries, dict) and all(isinstance(n, int) for n in tries.values()):
+            return dict(good=good, tries=tries)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return dict(good=[], tries={})
+
+
+def save(state):
+    """Has to survive someone holding the power button right after"""
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    part = STATE.with_suffix(".new")
+    with open(part, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(part, STATE)
+
+
+def count():
+    now, before = versions()
+    state = load()
+    if not now or now in state["good"]:
+        return
+    tries = state["tries"].get(now, 0) + 1
+    state["tries"] = {now: tries}
+    save(state)
+    if tries <= FAILED_STARTS:
+        return
+    if before not in state["good"]:
+        print("This version keeps failing, but there is no earlier one that worked here.")
+        return
+    was_paused = PAUSED.exists()
+    PAUSED.touch()  # or the next update would bring the broken version straight back
+    if run("bootc", "rollback", timeout=300)[0] != 0:
+        if not was_paused:
+            PAUSED.unlink()
+        print("Going back didn't work.")
+        return
+    NOTE.write_text(json.dumps(dict(broken=now, back_to=before, time=int(time.time()))), encoding="utf-8")
+    os.sync()
+    print("Three starts failed. Going back to the version before.")
+    run("systemctl", "reboot", "--no-block")
+
+
+def running():
+    """Process ids of a person's desktop, and of the login or setup screen"""
+    desktop, waiting = set(), set()
+    for p in pathlib.Path(os.environ.get("KIZZ_PROC", "/proc")).glob("[0-9]*"):
+        try:
+            name = (p / "comm").read_text().strip()
+            if name == "plasmashell" and 1000 <= int((p / "loginuid").read_text()) < 60000:
+                desktop.add(p.name)
+            elif name.startswith(("plasma-login-gr", "plasma-setup")):
+                waiting.add(p.name)
+        except (OSError, ValueError):
+            continue
+    return desktop, waiting
+
+
+def watch(limit=900, clock=time.monotonic, sleep=time.sleep):
+    now, _ = versions()
+    state = load()
+    if not now or now in state["good"]:
+        return
+    since, seen, forgiven, desktop_since = {}, False, False, None
+    while True:
+        desktop, waiting = running()
+        t = clock()
+        since = {pid: since.get(pid, t) for pid in desktop | waiting}
+        if any(t - since[pid] >= STEADY for pid in desktop):
+            state["good"] = (state["good"] + [now])[-5:]
+            state["tries"] = {}
+            save(state)
+            print("This version works.")
+            return
+        if desktop and desktop_since is None:
+            desktop_since = t
+            if forgiven:  # someone logged in after all, so from here on it counts again
+                state["tries"] = {now: state["tries"].get(now, 0) + 1}
+                save(state)
+        if desktop_since is None and not forgiven and any(t - since[pid] >= STEADY for pid in waiting):
+            # Nobody logged in. Switching off here says nothing about the desktop
+            forgiven = True
+            state["tries"] = {now: max(0, state["tries"].get(now, 0) - 1)}
+            save(state)
+        if desktop_since is not None and t - desktop_since > limit:
+            print("The desktop doesn't stay up.")
+            return
+        sleep(5)
+
+
+if __name__ == "__main__":
+    {"count": count, "watch": watch}[sys.argv[1]]()

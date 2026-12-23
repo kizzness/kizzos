@@ -30,6 +30,7 @@ STAGES = [
     "5. Logging in again changes nothing",
     "6. Going back to the released version",
     "7. Forward again, then back while using another look",
+    "8. A version that keeps failing makes room for the one before",
 ]
 FEDORA_STAGES = [
     "1. Plain Fedora starts and its user signs in",
@@ -509,6 +510,30 @@ def other_look(m, report, args, v, state):
     services(m, report, again["failed"], state["before"]["failed"], args.allow_failed)
 
 
+def keeps_failing(m, report, args, v, state):
+    """The notes of three failed starts are written by hand. Everything after that is real"""
+    notes = "/var/lib/kizzos/starts.json"
+    status = as_json(m.run("bootc status --json", limit=2 * MINUTE)[1]) or {}
+    try:
+        new, old = (status["status"][part]["ostree"]["checksum"] for part in ("booted", "rollback"))
+    except (KeyError, TypeError):
+        raise Stop("The versions on the disk couldn't be read")
+    kept = as_json(m.run(f"cat {notes}")[1]) or {}
+    report.check("It remembered that the new version works here", "" if new in kept.get("good", []) else f"it has {kept}")
+    failed = json.dumps({"good": [old], "tries": {new: 3}})
+    must(m, "Pretending three starts failed", f"printf %s {shlex.quote(failed)} > {notes} && rm -f /var/lib/kizzos/updates-paused")
+    restart(m)
+    try:
+        wait(m, "The version before comes back", lambda: system(m)["booted"] == args.old, 10 * MINUTE)
+        report.check("The version before comes back by itself", "")
+    except Stop as e:
+        report.check("The version before comes back by itself", str(e))
+        return
+    wait_desktop(m)
+    report.check("The broken version isn't downloaded again", "" if m.run("test -e /var/lib/kizzos/updates-paused")[0] == 0 else "updates aren't paused")
+    evidence(m, args.out, "8-failed-starts")
+
+
 # ---- the laptop's own route: plain Fedora with an account, switched to kizzOS
 
 def account(m):
@@ -626,14 +651,14 @@ def run(m, args, v):
     if args.route == "fedora":
         stages, steps = FEDORA_STAGES, [plain_fedora, switch_over, without_typing, fedora_second_login, back_to_fedora, forward_again]
     else:
-        stages, steps = STAGES, [released, own_changes, update, after_update, second_login, go_back, other_look]
+        stages, steps = STAGES, [released, own_changes, update, after_update, second_login, go_back, other_look, keeps_failing]
     stopped = False
     for title, step in zip(stages, steps):
         report.title(title)
         if stopped:
             report.add(NOT_CHECKED, "This whole part", "the test had to stop earlier")
             continue
-        if step in (go_back, other_look, back_to_fedora, forward_again) and not args.rollback:
+        if step in (go_back, other_look, keeps_failing, back_to_fedora, forward_again) and not args.rollback:
             report.add(NOT_CHECKED, "This whole part", "it was switched off for this run")
             continue
         try:

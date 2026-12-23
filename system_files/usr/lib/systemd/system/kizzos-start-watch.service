@@ -1,0 +1,11 @@
+[Unit]
+Description=Remember that this version of kizzOS works here
+ConditionPathExists=/run/ostree-booted
+After=kizzos-start-count.service display-manager.service
+
+[Service]
+Nice=10
+ExecStart=/usr/libexec/kizzos-startcheck watch
+
+[Install]
+WantedBy=graphical.target

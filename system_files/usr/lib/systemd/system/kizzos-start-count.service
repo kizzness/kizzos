@@ -1,0 +1,14 @@
+[Unit]
+Description=Go back a version if the new one keeps failing to start
+ConditionPathExists=/run/ostree-booted
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/kizzos-startcheck count
+TimeoutStartSec=330
+
+[Install]
+WantedBy=multi-user.target

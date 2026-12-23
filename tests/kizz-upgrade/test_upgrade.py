@@ -21,7 +21,7 @@ class Laptop:
         self.booted, self.staged, self.back, self.tag, self.user, self.started = OLD, None, None, OLD, False, 0
         self.look, self.theme, self.colours, self.note, self.keys, self.number = None, "default", "KizzMix", None, {}, 0
         self.shots, self.desktop, self.deadline = [], {"panels": [], "desktops": []}, 10 ** 6
-        self.updated = False
+        self.updated, self.failed_starts = False, False
         self.fresh()
 
     def now(self):
@@ -107,6 +107,8 @@ class Laptop:
                 self.booted, self.back = (OLD, NEW) if self.booted == NEW else (NEW, OLD)
                 if self.fault == "account lost" and self.booted == OLD:
                     self.account = None
+            if self.failed_starts and self.fault != "stays broken":
+                self.booted, self.failed_starts = OLD, False
             if self.user:
                 self.log_in()
                 if self.booted == NEW and self.fault == "no desktop":
@@ -151,8 +153,16 @@ class Laptop:
         if "os-release" in c:
             return "kizzOS 0.4" if self.booted == NEW else "Fedora Linux 45.20261220.0 (Kinoite)" if self.route == "fedora" else "kizzOS 0.3"
         if c == "bootc status --json":
-            image = lambda d: {"image": {"image": {"image": VERSIONS["tag"]}, "imageDigest": d}} if d else None
-            return json.dumps({"status": {"booted": image(self.booted), "staged": image(self.staged), "rollback": None}})
+            image = lambda d: {"image": {"image": {"image": VERSIONS["tag"]}, "imageDigest": d}, "ostree": {"checksum": "sum of " + d}} if d else None
+            other = OLD if self.booted == NEW else NEW
+            return json.dumps({"status": {"booted": image(self.booted), "staged": image(self.staged), "rollback": image(other)}})
+        if c.startswith("cat") and "starts.json" in c:
+            return None if self.fault == "nothing remembered" else json.dumps({"good": ["sum of " + NEW], "tries": {}})
+        if "starts.json" in c:
+            self.failed_starts = json.loads(re.search(r"'(\{.*\})'", c)[1])["tries"] == {"sum of " + NEW: 3}
+            return ""
+        if c.startswith("test -e") and "updates-paused" in c:
+            return None if self.fault == "comes back again" else ""
         if "kizzos-look-version" in c:
             return self.look
         if "kizzos-taskbar-version" in c:
@@ -299,12 +309,19 @@ class Flow(unittest.TestCase):
 
     def test_parts_after_a_stop_are_not_checked(self):
         report, _, _ = play("download")
-        self.assertEqual(names(report, "NOT CHECKED").count("This whole part"), 4)
+        self.assertEqual(names(report, "NOT CHECKED").count("This whole part"), 5)
 
     def test_missing_starter_apps_are_not_a_pass(self):
         report, _, _ = play("no apps", rollback=False)
         self.assertIn("Starter apps", names(report, "NOT CHECKED"))
         self.assertIn("Installed apps", names(report, "NOT CHECKED"))
+
+    def test_a_version_that_keeps_failing(self):
+        for fault, check in {"nothing remembered": "It remembered that the new version works here",
+                             "stays broken": "The version before comes back by itself",
+                             "comes back again": "The broken version isn't downloaded again"}.items():
+            report, _, _ = play(fault)
+            self.assertEqual(names(report, "FAILED"), [check], report.text())
 
     def test_reason_of_a_failed_service_is_in_the_result(self):
         for route in ("released", "fedora"):

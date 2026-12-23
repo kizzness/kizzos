@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Plays starts of a pretend computer: a good version, a broken update, a login screen nobody uses"""
+import importlib.machinery, importlib.util, json, pathlib, tempfile, unittest
+
+FILE = pathlib.Path(__file__).resolve().parents[2] / "system_files/usr/libexec/kizzos-startcheck"
+
+
+class Computer:
+    def __init__(self, folder):
+        loader = importlib.machinery.SourceFileLoader("startcheck", str(FILE))
+        self.m = importlib.util.module_from_spec(importlib.util.spec_from_loader("startcheck", loader))
+        loader.exec_module(self.m)
+        self.m.FOLDER = folder
+        self.m.STATE, self.m.PAUSED, self.m.NOTE = folder / "starts.json", folder / "updates-paused", folder / "went-back"
+        self.m.os.sync = lambda: None
+        self.m.run = self.run
+        self.booted, self.before, self.reboots, self.rollback_works, self.status_works, self.t = "fedora", None, 0, True, True, 0
+
+    def run(self, *cmd, timeout=60):
+        if cmd[:2] == ("bootc", "status"):
+            part = lambda c: {"ostree": {"checksum": c}} if c else None
+            return (0, json.dumps({"status": {"booted": part(self.booted), "rollback": part(self.before)}})) if self.status_works else (1, "")
+        if cmd == ("bootc", "rollback"):
+            if self.rollback_works:
+                self.booted, self.before = self.before, self.booted
+            return (0 if self.rollback_works else 1), ""
+        if cmd[:2] == ("systemctl", "reboot"):
+            self.reboots += 1
+            return 0, ""
+        raise AssertionError(cmd)
+
+    def update(self, version):
+        self.booted, self.before = version, self.booted
+
+    def start(self, desktop=True, off_after=300, greeter=False, login_at=0):
+        """One start. desktop: does it stay up. off_after: seconds until the power goes"""
+        class Off(Exception):
+            pass
+        begin = self.t
+        reboots = self.reboots
+        self.m.count()
+        if self.reboots > reboots:
+            return
+
+        def running():
+            s = self.t - begin
+            if greeter and (not login_at or s < login_at):
+                return set(), {"50"}
+            return ({"100"} if desktop else {str(1000 + s)}), set()
+
+        def sleep(n):
+            self.t += n
+            if self.t - begin > off_after:
+                raise Off
+        self.m.running = running
+        try:
+            self.m.watch(clock=lambda: self.t, sleep=sleep)
+        except Off:
+            pass
+        self.t += 1000
+
+
+class Starts(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Computer(pathlib.Path(self.tmp.name))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def good_then(self, version):
+        self.c.update("A")
+        self.c.start()
+        self.assertEqual(self.c.m.load()["good"], ["A"])
+        self.c.update(version)
+
+    def test_broken_update_goes_back_on_the_fourth_start(self):
+        self.good_then("B")
+        for _ in range(3):
+            self.c.start(desktop=False)
+            self.assertEqual((self.c.booted, self.c.reboots), ("B", 0))
+        self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots), ("A", 1))
+        self.assertTrue(self.c.m.PAUSED.exists())
+        self.assertEqual(json.loads(self.c.m.NOTE.read_text())["broken"], "B")
+        for _ in range(10):  # and it stays there, whatever happens next
+            self.c.start(desktop=False, off_after=20)
+        self.assertEqual((self.c.booted, self.c.reboots), ("A", 1))
+
+    def test_good_update_stays(self):
+        self.good_then("B")
+        self.c.start(desktop=False)
+        self.c.start()
+        for _ in range(10):
+            self.c.start(desktop=False, off_after=10)
+        self.assertEqual((self.c.booted, self.c.reboots), ("B", 0))
+
+    def test_login_screen_nobody_uses_does_not_count(self):
+        self.good_then("B")
+        for _ in range(10):
+            self.c.start(greeter=True)
+        self.assertEqual((self.c.booted, self.c.reboots), ("B", 0))
+
+    def test_login_with_a_broken_desktop_counts(self):
+        self.good_then("B")
+        for _ in range(4):
+            self.c.start(desktop=False, greeter=True, login_at=120, off_after=600)
+        self.assertEqual((self.c.booted, self.c.reboots), ("A", 1))
+
+    def test_never_goes_back_to_something_unproven(self):
+        self.c.update("A")  # straight from Fedora, which this never saw working
+        for _ in range(8):
+            self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots, self.c.m.PAUSED.exists()), ("A", 0, False))
+
+    def test_failed_rollback_leaves_updates_on(self):
+        self.good_then("B")
+        self.c.rollback_works = False
+        for _ in range(5):
+            self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots, self.c.m.PAUSED.exists()), ("B", 0, False))
+
+    def test_unreadable_things_change_nothing(self):
+        self.good_then("B")
+        self.c.m.STATE.write_text("{broken")
+        for _ in range(6):
+            self.c.start(desktop=False)
+        self.assertEqual(self.c.reboots, 0)
+        self.c.status_works = False
+        self.c.m.count(); self.c.m.watch()
+        self.assertEqual(self.c.reboots, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
