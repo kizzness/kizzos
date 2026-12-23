@@ -1,0 +1,38 @@
+name: Test a built image again
+
+# Measures the memory of our desktop parts, in an image that is already built
+on:
+  push:
+    branches: [retest-f]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  startup:
+    name: startup (memory)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    env:
+      TESTED: ghcr.io/kizzness/kizzos@sha256:e97ea3e9b876980b9fe17a8171f0e5b6aa6aa30fab7daa315e99bbd80eac7c29
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Free up disk space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - name: Get the test tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 ovmf
+      - name: Start it with a test user and take screenshots
+        run: |
+          sudo podman pull -q "$TESTED"
+          sudo podman build --layers=false --build-arg IMAGE="$TESTED" -t localhost/kizz-memory -f tests/kizz-memory/Containerfile tests
+          sudo bash tests/boot.sh localhost/kizz-memory memory memory
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-memory
+          path: shots/
+          if-no-files-found: ignore
