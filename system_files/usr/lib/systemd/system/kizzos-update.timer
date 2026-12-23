@@ -3,7 +3,9 @@ Description=Check for kizzOS updates once a day
 
 [Timer]
 OnBootSec=30min
-OnUnitActiveSec=1d
+# Not OnUnitActiveSec: that clock stands still while a laptop sleeps, so a day could take weeks.
+# One that passed during sleep runs right after waking up
+OnCalendar=daily
 RandomizedDelaySec=30min
 
 [Install]

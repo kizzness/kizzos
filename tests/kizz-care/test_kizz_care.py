@@ -460,6 +460,21 @@ class Commands(Base):
         self.answers = {}
         self.assertFalse(self.clean("system")["ok"])
 
+    def test_earlier_versions(self):
+        self.assertEqual(self.item("history")["bytes"], 0)
+        self.assertEqual([c for c in self.asked if c[0] == "kizz-history"], [])
+        (self.root / "history.json").write_text(json.dumps({"available": True, "versions": 3, "used_bytes": 5}), encoding="utf-8")
+        self.answers = {"kizz-history space --json": (0, json.dumps({"used_bytes": 40_000_000_000})), "kizz-history clear": (0, "")}
+        self.assertEqual((self.item("history")["bytes"], self.item("history")["ready"]), (40_000_000_000, True))
+        self.assertNotIn(["kizz-history", "clear"], self.asked)
+        self.assertEqual(self.clean("history"), {"ok": True, "bytes": 40_000_000_000, "text": "Deleted 40.0 GB."})
+        self.answers["kizz-history clear"] = (3, "")  # the password was cancelled
+        self.assertEqual(self.clean("history"), {"ok": False, "bytes": 0, "text": "Nothing was deleted. The earlier versions are still there."})
+        self.answers, self.asked[:] = {}, []
+        self.assertFalse(self.item("history")["ready"])
+        self.assertFalse(self.clean("history")["ok"])
+        self.assertNotIn(["kizz-history", "clear"], self.asked)
+
     def test_one_problem_does_not_stop_the_rest(self):
         self.put(".cache/thumbnails/x/a.png")
         r = self.clean("runtimes", "thumbnails")

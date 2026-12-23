@@ -152,6 +152,8 @@ def main_check():
     check("switched off, it kept nothing", kept() == [], kept())
 
     write(letter, "one"); write(gone, "gone"); write(secret, "key"); write(folder / "same.txt", "same")
+    big = home / "big file.bin"
+    user("/usr/bin/dd", "if=/dev/urandom", f"of={big}", "bs=1M", "count=30", "conv=fsync")
     user("/usr/bin/chmod", "640", str(letter)); user("/usr/bin/chmod", "700", str(secret.parent)); user("/usr/bin/chmod", "600", str(secret))
     run("restorecon", "-R", str(folder), str(secret.parent))
     labels = {p: label(p) for p in (folder, letter, gone, secret.parent, secret)}
@@ -180,7 +182,7 @@ def main_check():
     second = kept()
     check("a day later there is a second one", len(second) == 2, second)
     write(letter, "three")
-    user("/usr/bin/rm", "--", str(gone)); user("/usr/bin/rm", "-r", "--", str(secret.parent))
+    user("/usr/bin/rm", "--", str(gone), str(big)); user("/usr/bin/rm", "-r", "--", str(secret.parent))
     check("the test files are gone", not gone.exists() and not secret.parent.exists())
 
     # Finding
@@ -244,6 +246,13 @@ def main_check():
 
     code, out, err = user(TOOL, "space")
     check("the user can measure its space", code == 0, out + err)
+    os.sync()
+    code, out, err = user("/usr/bin/kizz-care", "storage", "--json", timeout=200)
+    try:
+        offer = next(i for i in json.loads(out)["items"] if i["id"] == "history")
+    except (ValueError, KeyError, StopIteration):
+        offer = {}
+    check("the cleanup list offers the space of a big deleted file", offer.get("ready") is True and offer["bytes"] >= 30 * 2 ** 20, offer or out + err)
     # The timer stays off: for the real clock the second version is from tomorrow, so it would tidy up between the pictures
     # For the pictures: something to find in both windows
     write(letter, "four")

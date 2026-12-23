@@ -420,6 +420,10 @@ def clear():
         write_status(read_status().get("message", ""), held=None if problem else 0)
         if problem:
             raise problem
+    # The space comes back a little later. Waiting for it, so "free" is right when this is done
+    with contextlib.suppress(Trouble):
+        btrfs("subvolume", "sync", STORE, timeout=90)
+    write_status(read_status().get("message", ""))
 
 
 def space():

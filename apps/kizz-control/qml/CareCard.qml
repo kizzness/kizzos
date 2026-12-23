@@ -57,7 +57,7 @@ Card {
     }
     Line { visible: text !== ""; text: care.health.calm ?? "" }
     Line { visible: text !== ""; text: care.info.space ?? care.health.space ?? "" }
-    Line { visible: text !== ""; text: care.info.history ?? "" }
+    Line { visible: Backend.storage.length === 0 && text !== ""; text: care.info.history ?? "" }
     Line { visible: Backend.storage.length === 0; text: "See what can be cleaned up. Nothing is deleted until you pick it." }
 
     Repeater {

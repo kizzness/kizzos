@@ -2,7 +2,7 @@
 """Storage cleanup and a health check for kizzOS. Runs as the user, never as admin.
 
   kizz-care storage [--json]        free space and what can be cleaned. Changes nothing
-  kizz-care clean ITEM... [--json]  clean only these items: trash thumbnails browser apps runtimes system
+  kizz-care clean ITEM... [--json]  clean only these items: trash thumbnails browser apps runtimes system history
   kizz-care health [--json]         short checks of the computer. Changes nothing
   kizz-care open-downloads          show the Downloads folder in Files
 
@@ -12,6 +12,7 @@ How files are kept safe:
   Work goes on inside the opened folder, so swapping it for a link halfway changes nothing.
 - Caches: only the user's own normal files, and none that a program has open. Browser and app caches
   also keep everything that changed in the last day. Folders stay.
+- Earlier versions: only File History itself removes them, all at once.
 - Bin: only items with a valid record, and only what was in there when the sizes were shown.
 """
 import argparse, errno, json, os, pathlib, re, stat, subprocess, sys, time, urllib.parse, uuid
@@ -48,6 +49,7 @@ ITEMS = {
     "apps": ("App caches", "Temporary files that apps make again by themselves."),
     "runtimes": ("Unused app parts", "Shared parts that no installed app needs anymore. They download again if an app needs them."),
     "system": ("Old system downloads", "Leftover package lists. System versions stay. Asks for your password."),
+    "history": ("Earlier versions of files", "What File History kept. Big things you deleted still take space until these go. Removes all earlier versions and asks for your password."),
 }
 
 
@@ -549,6 +551,26 @@ def system_job(delete):
     return size, 0
 
 
+def history_job(delete):
+    """File History's versions, measured now. The last number can be a day old, from before something big was deleted."""
+    try:
+        known = json.loads(read(HISTORY) or "{}")
+        if not known.get("available") or not known.get("versions"):
+            return 0, 0
+    except (ValueError, AttributeError, RecursionError):
+        raise Refused("Couldn't check the earlier versions.")
+    code, out = run(["kizz-history", "space", "--json"], 120)
+    try:
+        size = json.loads(out)["used_bytes"] if code == 0 else None
+    except (ValueError, KeyError, TypeError, RecursionError):
+        size = None
+    if type(size) is not int:
+        raise Refused("Couldn't measure the earlier versions.")
+    if delete and size and run(["kizz-history", "clear"], 900)[0] != 0:
+        return 0, 1
+    return size, 0
+
+
 # ---------- storage ----------
 
 def drive_space():
@@ -606,7 +628,7 @@ def measure(item, before):
         return cache_job(APPS, False)[0], "", ""
     if item == "runtimes":
         return runtimes_job(False)[1], "", ""
-    return system_job(False)[0], "", ""
+    return (history_job if item == "history" else system_job)(False)[0], "", ""
 
 
 def storage():
@@ -643,6 +665,9 @@ def clean_one(item, before):
     if item == "system":
         size, failed = system_job(True)
         return size, "The old system downloads couldn't be removed." if failed else ""
+    if item == "history":
+        size, failed = history_job(True)
+        return size, "The earlier versions are still there." if failed else ""
     if item == "browser":
         folders = brave_folders()
         if folders and brave_is_open():

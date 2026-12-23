@@ -11,4 +11,6 @@ Type=oneshot
 TimeoutStartSec=6h
 Nice=19
 IOSchedulingClass=idle
+# Right after waking up, Wi-Fi needs a moment. Without a connection it goes on and says so
+ExecStartPre=-/usr/bin/nm-online -q -t 30
 ExecStart=/usr/bin/bootc upgrade --quiet

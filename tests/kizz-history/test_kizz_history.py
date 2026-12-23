@@ -359,6 +359,14 @@ class Space(Machine):
         self.assertEqual(self.names(), [])
         self.assertEqual((self.status()["versions"], self.status()["used_bytes"]), (0, 0))
 
+    def test_clear_waits_for_the_space(self):
+        h.tick(T0)
+        for slow in (None, h.Trouble("The drive took too long to answer.")):
+            self.fs.fail = {"sync": slow} if slow else {}
+            self.fs.calls.clear()
+            self.assertEqual(h.main(["clear"]), 0)
+            self.assertEqual(self.fs.calls[-1][:2], ("subvolume", "sync"))
+
     def test_clear_goes_on_past_a_stranger(self):
         stranger = os.path.join(self.fs.store, "00000000-20200101T000000Z")
         h.tick(T0)
