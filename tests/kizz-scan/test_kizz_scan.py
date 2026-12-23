@@ -232,6 +232,29 @@ class Scan(unittest.TestCase):
         self.assertTrue(bad.exists())
         self.assertIn("You put this one back yourself", self.ask("page")[0]["items"][0]["why"])
 
+    def test_status_says_what_is_true_now(self):
+        for name in ("one.bin", "two.bin"):
+            self.put("Downloads/" + name, MARK + name.encode())
+        self.ask("scan", "downloads")
+        status = self.k.status_text(self.db)
+        self.assertEqual([status.count(w) for w in ("one.bin", "two.bin", "Set aside, so")], [1, 1, 2])
+        one, two = (i["id"] for i in sorted(self.k.list_aside(), key=lambda i: i["path"]))
+        self.ask("delete", one)
+        self.ask("restore", two)
+        status = self.k.status_text(self.db)
+        self.assertNotIn("one.bin", status)
+        self.assertNotIn("et aside", status)
+        self.assertNotIn("Dangerous", status)
+        self.assertIn("Be careful: two.bin (in Home/Downloads)", status)
+        # Control Center: the heading and the line of the window, and no files
+        short, page = self.k.status_text(self.db, short=True), self.ask("page")[0]
+        self.assertEqual(short.splitlines(), [page["heading"], page["text"], *page["notes"]])
+        self.assertNotIn(".bin", short)
+
+    def test_status_before_the_first_scan(self):
+        self.assertEqual(self.k.status_text(self.db, short=True).splitlines()[0], "Nothing has been scanned yet")
+        self.assertNotIn("\n\n\n", self.k.status_text(self.db))
+
     def test_restore_copies_without_links(self):
         bad = self.put("Downloads/bad.bin", MARK)
         self.ask("scan", "downloads")

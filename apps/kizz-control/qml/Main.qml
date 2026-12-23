@@ -229,7 +229,8 @@ ApplicationWindow {
 
             Card {
                 title: "Kizz Scan"
-                Note { text: root.s.scan ?? "Reading the last results." }
+                // Short on purpose, so it never pushes the health warnings above out of sight. The files are in its own window
+                Note { text: root.s.scan ?? "Reading the last results."; maximumLineCount: 7; elide: Text.ElideRight }
                 PushButton { text: "Open"; onClicked: Backend.open("scan") }
             }
 

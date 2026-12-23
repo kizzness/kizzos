@@ -3,7 +3,8 @@
 
   kizz-scan now PATH...    check these files or folders
   kizz-scan auto           check new and changed files at home (started when idle)
-  kizz-scan status         last results
+  kizz-scan status         what was found and is still there, and the last scan
+  kizz-scan status --short the same without the files
   kizz-scan aside          files that were set aside
   kizz-scan restore ID     put one back
   kizz-scan window [PATH]  the same things with windows
@@ -486,26 +487,17 @@ def list_age():
     return f"Threat list: {'updated today' if days < 1 else f'{days} day(s) old'}."
 
 
-def status_text(db):
-    last, skipped = read_note(db, "last"), read_note(db, "skipped")
-    lines = []
-    if last:
-        lines += [f"Last scan: {time.strftime('%d %b %H:%M', time.localtime(last['started']))}", summary(last)]
-    else:
-        lines.append("Nothing has been scanned yet.")
-    if skipped and (not last or skipped["at"] > last["started"]):
-        lines.append(f"\nThe last automatic scan was skipped: {skipped['why']}")
-    old = old_finds(db)
-    if old:
-        lines.append("\nStill on this computer:")
-        lines += [f"  {WORDS[r]}: {shown(p)}" for p, r, _ in old[:20]]
-        if len(old) > 20:
-            lines.append(f"  ...and {len(old) - 20} more.")
-    n = len(list_aside())
-    if n:
-        lines.append(f"\nSet aside: {n} file(s).")
-    lines.append("\n" + list_age())
-    return "\n".join(lines)
+def status_text(db, short=False):
+    """What is true now, with the same words as our window. Short is for Control Center: no names of files"""
+    now = page(db)
+    lines = [now["heading"], now["text"]]
+    if not short:
+        for i in now["items"][:20]:
+            lines.append(f"\n{i['word']}: {i['name']}" + (f" (in {i['place']})" if i["place"] else "") + f"\n  {i['why']} {i['done']}".rstrip())
+        if len(now["items"]) > 20:
+            lines.append("\n...and more. Open Kizz Scan to see them.")
+        lines.append("")
+    return "\n".join(line for line in lines + now["notes"] if line or not short).replace("\n\n\n", "\n\n")
 
 
 # ---------- our window ----------
@@ -808,8 +800,8 @@ def main(args):
             result = scan_now(db, rest)
             print(summary(result))
             return 1 if result["count"][DANGER] else 0
-        elif what == "status":
-            print(status_text(db))
+        elif what == "status" and rest in ([], ["--short"]):
+            print(status_text(db, short=bool(rest)))
         elif what == "aside":
             for i in list_aside():
                 print(f"{i['id']}  {shown(i['path'])}\n          {i['why']}")

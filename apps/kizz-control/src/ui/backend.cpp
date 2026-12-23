@@ -169,7 +169,7 @@ void Backend::refreshSystem()
         [this](int, const QByteArray &out) {
             put(u"checked"_s, QString::fromUtf8(out.trimmed()));
         });
-    run(u"kizz-scan"_s, {u"status"_s}, [this](int code, const QByteArray &out) {
+    run(u"kizz-scan"_s, {u"status"_s, u"--short"_s}, [this](int code, const QByteArray &out) {
         put(u"scan"_s, code == 0 ? QString::fromUtf8(out.trimmed()) : u"Kizz Scan isn't available."_s);
     });
     refreshLooks();
@@ -438,7 +438,7 @@ void Backend::fillDemo()
         {u"wifiPresent"_s, true}, {u"wifi"_s, true}, {u"network"_s, u"Home Wi-Fi"_s}, {u"bluetoothPresent"_s, true},
         {u"bluetooth"_s, false}, {u"vpn"_s, QString()}, {u"nightPresent"_s, true}, {u"night"_s, true}, {u"soundPresent"_s, true},
         {u"volume"_s, 62}, {u"muted"_s, false}, {u"brightPresent"_s, true}, {u"brightness"_s, 80}, {u"paused"_s, false},
-        {u"checked"_s, u"Today 18:20"_s}, {u"scan"_s, u"Last scan: 22 Dec 17:05\nLooks clean. Nothing bad found in 1204 files."_s},
+        {u"checked"_s, u"Today 18:20"_s}, {u"scan"_s, u"Nothing bad was found\nLast scan: 22 Dec 17:05. Looks clean. Nothing bad found in 1204 files.\nThreat list: updated today."_s},
         {u"system"_s, QVariantMap{{u"known"_s, true}, {u"version"_s, u"0.2"_s}, {u"restart"_s, false}, {u"canUndo"_s, true}, {u"undoTo"_s, u"0.1"_s}}},
     };
     QVariantList looks;
