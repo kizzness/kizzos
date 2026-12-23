@@ -26,6 +26,15 @@ private Q_SLOTS:
         QCOMPARE(kizz::setPowerArgs(u"balanced"_s).last(), u"balanced"_s);
     }
 
+    void powerNote()
+    {
+        const QString all = kizz::powerNote({u"power-saver"_s, u"balanced"_s, u"performance"_s});
+        QVERIFY(all.contains(u"more heat"_s) && !all.contains(u"doesn't offer"_s));
+        const QString two = kizz::powerNote({u"power-saver"_s, u"balanced"_s});
+        QVERIFY(two.contains(u"doesn't offer Full speed"_s) && !two.contains(u"more heat"_s));
+        QVERIFY(kizz::powerNote({}).contains(u"no power settings"_s));
+    }
+
     void clipState()
     {
         const auto idle = kizz::parseClipState(0, "idle\n");

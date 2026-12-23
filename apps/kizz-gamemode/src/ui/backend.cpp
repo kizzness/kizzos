@@ -89,7 +89,9 @@ void Backend::refresh()
 void Backend::readPower()
 {
     m_runner.run(u"busctl"_s, kizz::getPowerArgs(u"Profiles"_s), [this](int, const QByteArray &out) {
-        put(u"profiles"_s, profileButtons(kizz::parseProfiles(out)));
+        const QStringList profiles = kizz::parseProfiles(out);
+        put(u"profiles"_s, profileButtons(profiles));
+        put(u"powerNote"_s, kizz::powerNote(profiles));
     });
     m_runner.run(u"busctl"_s, kizz::getPowerArgs(u"ActiveProfile"_s), [this](int, const QByteArray &out) {
         put(u"profile"_s, kizz::parseActiveProfile(out));
@@ -242,8 +244,9 @@ void Backend::saveReplay()
 
 void Backend::fillDemo()
 {
+    const QStringList profiles{u"power-saver"_s, u"balanced"_s, u"performance"_s};
     m_state = {
-        {u"profiles"_s, profileButtons({u"power-saver"_s, u"balanced"_s, u"performance"_s})},
+        {u"profiles"_s, profileButtons(profiles)}, {u"powerNote"_s, kizz::powerNote(profiles)},
         {u"profile"_s, u"performance"_s}, {u"checked"_s, true}, {u"clips"_s, true}, {u"clipsRunning"_s, true},
         {u"replay"_s, true}, {u"record"_s, false}, {u"hudNative"_s, true}, {u"hudFlatpak"_s, true}, {u"steamFlatpak"_s, true},
         {u"hudReady"_s, true}, {u"hud"_s, true}, {u"cap"_s, 60},

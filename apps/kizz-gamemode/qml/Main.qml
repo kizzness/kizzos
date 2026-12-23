@@ -71,10 +71,7 @@ ApplicationWindow {
                         }
                     }
                 }
-                Note {
-                    text: root.profiles.length > 0 ? "Stays like this until you change it. Full speed uses more battery and makes more heat."
-                        : "This computer reports no power settings."
-                }
+                Note { text: root.s.powerNote ?? "" }
             }
 
             Card {

@@ -16,6 +16,9 @@ QString parseActiveProfile(const QByteArray &json);
 // What the button says. Names we don't know are shown as they are
 QString profileName(const QString &id);
 
+// The sentence below the buttons. Not every computer offers "performance"
+QString powerNote(const QStringList &profiles);
+
 QStringList getPowerArgs(const QString &property);
 QStringList setPowerArgs(const QString &profile);
 

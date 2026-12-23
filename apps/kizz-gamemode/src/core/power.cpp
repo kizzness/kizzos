@@ -52,6 +52,15 @@ QString profileName(const QString &id)
     return id;
 }
 
+QString powerNote(const QStringList &profiles)
+{
+    if (profiles.isEmpty())
+        return u"This computer reports no power settings."_s;
+    if (!profiles.contains(u"performance"_s))
+        return u"Stays like this until you change it. This computer doesn't offer Full speed."_s;
+    return u"Stays like this until you change it. Full speed uses more battery and makes more heat."_s;
+}
+
 QStringList getPowerArgs(const QString &property)
 {
     return {u"--system"_s, u"--json=short"_s, u"get-property"_s, kPower, kPowerPath, kPower, property};
