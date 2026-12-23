@@ -68,6 +68,13 @@ if [ "$gone" != $'tuned\ntuned-ppd' ]; then echo "Only tuned and tuned-ppd shoul
 systemctl enable power-profiles-daemon.service
 systemctl is-enabled power-profiles-daemon.service
 
+# Off, but still installed: mobile internet (81-kizzos-modem.rules starts it when a modem is there), sign-in for company
+# network drives, and systemd's own kind of home folders. Our setup screen makes normal accounts with useradd
+systemctl disable ModemManager.service gssproxy.service systemd-homed.service systemd-homed-activate.service
+for unit in ModemManager gssproxy systemd-homed; do
+  if systemctl is-enabled "$unit.service"; then echo "$unit still starts with the computer"; exit 1; fi
+done
+
 # Things nobody asked for: Fedora's welcome tour and remote desktop sharing
 for pkg in plasma-welcome krfb krdp; do
   if rpm -q "$pkg"; then dnf5 remove -y --setopt=clean_requirements_on_remove=False "$pkg"; fi

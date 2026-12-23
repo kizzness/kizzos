@@ -153,10 +153,23 @@ s.write("kizz"); keys("ret"); time.sleep(120)
 s.edge(0.5); time.sleep(3); shot("20-broken-start-taskbar")
 keys("meta_l"); time.sleep(4); shot("20b-broken-start-menu"); keys("esc")
 
+# Something that can be a modem is plugged in: only now ModemManager may start
+early = "modem: started" in log.read_text(errors="replace")
+s.cmd("chardev-add", id="modem", backend={"type": "null", "data": {}})
+s.cmd("device_add", driver="usb-serial", id="modem-stick", chardev="modem")
+for _ in range(30):
+    time.sleep(1)
+    modem = "modem: started" in log.read_text(errors="replace")
+    if modem:
+        break
+print("modem:", "started too early" if early else "started when plugged in" if modem else "didn't start", flush=True)
+
 report = text.partition("KIZZ-REPORT-START")[2].partition("KIZZ-REPORT-END")[0]
 print(report)
 if "desktop: running" not in report:
     sys.exit("The desktop did not start")
+if "services: FAIL" in report or early or not modem:
+    sys.exit("A service that should be off is running, or ModemManager didn't start for a modem. See services: and modem: above")
 if "power: FAIL" in report or "power: ok" not in report:
     sys.exit("The power modes didn't pass, see the lines with power: above")
 if "history: FAIL" in report or not re.search(r"^history: \d+ passed, 0 failed", report, re.M):
