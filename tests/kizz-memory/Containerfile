@@ -5,5 +5,9 @@ COPY test-user.sh /tmp/test-user.sh
 RUN bash /tmp/test-user.sh && rm /tmp/test-user.sh
 COPY kizz-memory/measure.py /usr/libexec/kizz-test-memory
 COPY kizz-memory/measure.service /usr/lib/systemd/system/kizz-test-memory.service
+# Our background without its pictures
+RUN cd /usr/share/plasma/wallpapers && cp -r org.kizzos.flow org.kizzos.flowtest && cd org.kizzos.flowtest && \
+    sed -i 's/org\.kizzos\.flow/org.kizzos.flowtest/' metadata.json && sed -i '/source: "..\/images\//d' contents/ui/main.qml && \
+    grep -q flowtest metadata.json && ! grep -q images/ contents/ui/main.qml
 # Installing the starter apps and updating would disturb the numbers
 RUN systemctl enable kizz-test-memory.service && systemctl mask kizzos-first-boot.service kizzos-update.timer

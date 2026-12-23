@@ -43,6 +43,16 @@ WallpaperItem {
         onTriggered: root.t += 0.04
     }
 
+    // The pictures only have the part of the drawing that isn't empty: 'high900' of its 900 lines, starting at 'top900'
+    component Wave: Image {
+        required property real top900
+        required property real high900
+        required property real drift
+        width: root.width * 1.25
+        height: root.height * 1.25 * high900 / 900
+        y: drift + root.height * 1.25 * top900 / 900
+    }
+
     Item {
         anchors.fill: parent
         clip: true
@@ -52,18 +62,18 @@ WallpaperItem {
             source: "../images/back.png"
             fillMode: Image.PreserveAspectCrop
         }
-        Image {
-            width: parent.width * 1.25
-            height: parent.height * 1.25
+        Wave {
+            top900: 155
+            high900: 685
             x: -parent.width * (0.125 + 0.055 * Math.sin(root.t * 0.21))
-            y: -parent.height * (0.125 + 0.03 * Math.cos(root.t * 0.17))
+            drift: -parent.height * (0.125 + 0.03 * Math.cos(root.t * 0.17))
             source: "../images/wave1.png"
         }
-        Image {
-            width: parent.width * 1.25
-            height: parent.height * 1.25
+        Wave {
+            top900: 355
+            high900: 345
             x: -parent.width * (0.125 - 0.05 * Math.sin(root.t * 0.16 + 1))
-            y: -parent.height * (0.125 + 0.035 * Math.sin(root.t * 0.19))
+            drift: -parent.height * (0.125 + 0.035 * Math.sin(root.t * 0.19))
             source: "../images/wave2.png"
         }
         Repeater {

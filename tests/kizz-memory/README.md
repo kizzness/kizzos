@@ -12,6 +12,9 @@ sudo bash tests/boot.sh localhost/kizz-memory memory memory
 It takes about half an hour. The table is at the end of the output, and `shots/` has a picture of each version. Without a machine:
 `python3 tests/kizz-memory/test_measure.py`.
 
+For our background, compare `ours` with `plain-colour` from the same run. In 0.5 that was 55 MB. `flow-no-pictures` shows how much of it
+isn't the pictures.
+
 ## Limits
 - The test machine has no graphics card, so it draws with the processor and keeps pictures in normal memory. The laptop's numbers differ.
 - The Start menu is never opened here. Opening it uses more, with ours and with KDE's.

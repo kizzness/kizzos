@@ -63,6 +63,7 @@ jobs:
         run: |
           python3 tests/kizz-shortcuts/test_shortcuts.py
           python3 tests/kizz-trim/test_trim.py
+          python3 tests/kizz-flow/test_flow.py
           python3 tests/kizz-studio/test_studio.py
           node tests/kizz-shortcuts/test_windows.js
           node apps/kizz-guard/tests/test_windows.js

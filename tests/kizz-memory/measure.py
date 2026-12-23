@@ -13,6 +13,8 @@ APPLETS, THEME = FILES[0], FILES[2]
 KDE_START = (APPLETS, r"^plugin=org\.kizzos\.start$", "plugin=org.kde.plasma.kickoff")
 KDE_PICTURE = (APPLETS, r"^wallpaperplugin=org\.kizzos\.\w+$", "wallpaperplugin=org.kde.image")
 PLAIN_COLOUR = (APPLETS, r"^wallpaperplugin=org\.kizzos\.\w+$", "wallpaperplugin=org.kde.color")
+# A copy without any pictures, made by the Containerfile: shows what the rest of our background needs
+NO_PICTURES = (APPLETS, r"^wallpaperplugin=org\.kizzos\.\w+$", "wallpaperplugin=org.kizzos.flowtest")
 NO_POP = (APPLETS, r"^plugin=org\.kizzos\.taskbarpop$", "plugin=org.kde.plasma.marginsseparator")
 # Ours can be in this file or in KDE's own defaults. This file wins, so the whole of it is written
 KDE_THEME = (THEME, r"(?s)\A.*\Z", "[Theme]\nname=default\n")
@@ -22,6 +24,7 @@ VERSIONS = {
     "kde-start": ([KDE_START], ["org.kizzos.start"]),
     "kde-picture": ([KDE_PICTURE], ["org.kizzos.flow", "org.kizzos.scene"]),
     "plain-colour": ([PLAIN_COLOUR], ["org.kizzos.flow", "org.kizzos.scene"]),
+    "flow-no-pictures": ([NO_PICTURES], ["org.kizzos.scene"]),
     "no-taskbar-pop": ([NO_POP], ["org.kizzos.taskbarpop"]),
     "kde-theme": ([KDE_THEME], ["theme:kizz"]),
     "all-kde": ([KDE_START, KDE_PICTURE, NO_POP, KDE_THEME], ["org.kizzos", "theme:kizz"]),
@@ -121,6 +124,7 @@ def main():
             time.sleep(SETTLE)
             used = as_user("qdbus-qt6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", IN_USE).stdout.strip()
             wrong = [word for word in unwanted if word in used]
+            wrong += [new for file, _, new in changes if file == APPLETS and new.partition("=")[2] not in used.split()]
             if not used or wrong or (name == "ours" and "org.kizzos.start" not in used):
                 sys.exit(f"memory: FAIL {name} isn't what is running: {used or 'no answer'}")
             shell, kwin = memory("plasmashell"), memory("kwin_wayland")
