@@ -1,0 +1,43 @@
+name: Updates that go wrong
+# Damaged download, full drive and power cuts, from the released version to a tested image. Uploads no image
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: The new image, sha256:...
+        required: true
+  push:
+    branches: ["break-update*"]
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DIGEST: ${{ inputs.digest || 'sha256:ad7f178b815408cee8c5fef57e8c3d105080744a6665ef493473c2c08db9ae24' }}
+jobs:
+  break:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: The test's own tests
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "That isn't a digest"; exit 1; }
+          python3 tests/kizz-upgrade/test_breaking.py
+      - name: Free up disk space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - name: Get the test tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 ovmf
+      - name: Break the update in every way
+        run: sudo BREAK=1 bash tests/kizz-upgrade/upgrade.sh "ghcr.io/kizzness/kizzos@$DIGEST" released
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-break
+          path: shots/
+          if-no-files-found: ignore

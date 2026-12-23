@@ -2,7 +2,7 @@
 # Updates a machine from the released kizzOS to a new image. Needs root, KVM, podman, skopeo, QEMU and OVMF.
 # Usage: upgrade.sh NEW ROUTE     ROUTE is released (the kizzOS that computers have now) or fedora (plain Kinoite, like the laptop)
 # NEW is NAME@sha256:... in a registry, or the name of an image on this machine
-# Settings: ROLLBACK=0 leaves out going back, ALLOW_FAILED="a.service b.service", MIN_FREE_GB
+# Settings: BREAK=1 lets the update go wrong in several ways instead (breaking.py), ROLLBACK=0 leaves out going back, ALLOW_FAILED="a.service b.service", MIN_FREE_GB
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../machine.sh"
@@ -76,7 +76,9 @@ start_machine "$name" "$out" \
   -smbios "$(printf '[Unit]\nWants=kizz-test-helper.service\n' | credential systemd.unit-dropin.multi-user.target)"
 
 more=(); [ "${ROLLBACK:-1}" = 1 ] || more+=(--no-rollback)
+script=upgrade.py
+if [ "${BREAK:-0}" = 1 ]; then script=breaking.py; more+=(--minutes 125 --damage "python3 '$here/damage.py' '$store' $old $new_digest"); fi
 # shellcheck disable=SC2086
-python3 "$here/upgrade.py" --folder "$PWD" --name "$name" --route "$route" --out "$out" --old "$old" --new "$new_digest" \
+python3 "$here/$script" --folder "$PWD" --name "$name" --route "$route" --out "$out" --old "$old" --new "$new_digest" \
   --registry "10.0.2.2:$port/kizzos" "${more[@]}" --allow-failed ${ALLOW_FAILED:-} \
   --offer "skopeo copy --preserve-digests --src-tls-verify=false --dest-tls-verify=false docker://$local_repo:new docker://$local_repo:testing"

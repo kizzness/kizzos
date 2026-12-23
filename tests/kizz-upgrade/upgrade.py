@@ -442,15 +442,8 @@ def own_changes(m, report, args, v, state):
         raise Stop("The user's own settings didn't stay on the released version, so the update can't be judged")
 
 
-def update(m, report, args, v, state):
-    power(m, report, state, "in the released version", "any leave")
-    m.offer()
-    repo_tag = "docker://" + v["tag"]
-    seen = must(m, "Asking the registry what is new", f"skopeo inspect --no-tags --format '{{{{.Digest}}}}' {repo_tag}", limit=2 * MINUTE)
-    report.check("The tag now gives the new image", compare.value_problem(args.new, seen))
-    if seen != args.new:
-        raise Stop("The machine would get a different image than the one to test")
-
+def start_update(m):
+    """Starts the quiet update like the timer does. Returns a function that gives its result, or None while it runs"""
     def service():
         shown = m.run("systemctl show kizzos-update.service -p ConditionTimestampMonotonic -p ConditionResult -p ActiveState -p Result")[1]
         return dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
@@ -464,7 +457,19 @@ def update(m, report, args, v, state):
         if now.get("ConditionResult") == "no":
             raise Stop("kizzos-update.service refused to run: one of its conditions isn't met")
         return now.get("Result") if now.get("ActiveState") in ("inactive", "failed") else None
-    result = wait(m, "kizzos-update.service finishes", finished, 25 * MINUTE, 10)
+    return finished
+
+
+def update(m, report, args, v, state):
+    power(m, report, state, "in the released version", "any leave")
+    m.offer()
+    repo_tag = "docker://" + v["tag"]
+    seen = must(m, "Asking the registry what is new", f"skopeo inspect --no-tags --format '{{{{.Digest}}}}' {repo_tag}", limit=2 * MINUTE)
+    report.check("The tag now gives the new image", compare.value_problem(args.new, seen))
+    if seen != args.new:
+        raise Stop("The machine would get a different image than the one to test")
+
+    result = wait(m, "kizzos-update.service finishes", start_update(m), 25 * MINUTE, 10)
     report.check("kizzos-update.service", "" if result == "success" else f"ended with {result}")
     staged = system(m)["staged"]
     report.check("The new version waits for the restart", compare.value_problem(args.new, staged))
@@ -730,11 +735,13 @@ def forward_again(m, report, args, v, state):
     power(m, report, state, "in kizzOS again")
 
 
-def run(m, args, v):
+def run(m, args, v, plan=None):
     """Runs all stages. Whatever wasn't reached is reported as not checked"""
     report, state = compare.Report(), {}
     v = {**v, "from": v["from"][args.route]}
-    if args.route == "fedora":
+    if plan:
+        stages, steps = plan
+    elif args.route == "fedora":
         stages, steps = FEDORA_STAGES, [plain_fedora, switch_over, without_typing, fedora_second_login, back_to_fedora, forward_again]
     else:
         stages, steps = STAGES, [released, own_changes, update, after_update, second_login, go_back, other_look, keeps_failing]
@@ -759,7 +766,7 @@ def run(m, args, v):
     return report
 
 
-def main():
+def main(plan=None):
     p = argparse.ArgumentParser()
     p.add_argument("--folder", required=True)
     p.add_argument("--name", default="upgrade")
@@ -772,13 +779,14 @@ def main():
     p.add_argument("--minutes", type=int, default=95, help="time limit for everything together")
     p.add_argument("--no-rollback", dest="rollback", action="store_false")
     p.add_argument("--allow-failed", nargs="*", default=[], help="services that may fail, by full name")
+    p.add_argument("--damage", help="for breaking.py: command that damages the new image in the registry, and repairs it the next time")
     args = p.parse_args()
     versions = json.loads((HERE / "versions.json").read_text(encoding="utf-8"))
     heading = f"Released image: {args.old}\nNew image:      {args.new}\n"
     if args.old == args.new:
         sys.exit(heading + "FAILED: both images are the same, so this would test nothing")
     print(heading, flush=True)
-    report = run(Machine(args.folder, args.name, args.out, args.offer, args.minutes), args, versions)
+    report = run(Machine(args.folder, args.name, args.out, args.offer, args.minutes), args, versions, plan)
     text = heading + "\n" + report.text()
     (args.out / "upgrade-result.txt").write_text(text, encoding="utf-8", newline="\n")
     print("\n" + text)
