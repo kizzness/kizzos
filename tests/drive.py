@@ -162,6 +162,13 @@ keys("tab"); time.sleep(0.5); keys("spc"); pressed("restore", "scan"); time.slee
 start("kizz-test-long"); pressed("running", "scan"); time.sleep(5); shot("17u-scan-long"); keys("spc"); pressed("stop", "scan"); time.sleep(3); shot("17v-scan-stopped")
 keys("esc"); time.sleep(3)
 
+# Backup to a USB stick, then a file that was deleted comes back. Every window starts on the button or line that goes on
+start("kizz-test-stick"); pressed("stick", "backup"); shot("17w-backup"); keys("home"); time.sleep(0.5); keys("ret"); time.sleep(12); shot("17w2-backup-plan")
+keys("ret"); time.sleep(1.5); shot("17w3-backup-copying"); pressed("saved", "backup"); time.sleep(4); shot("17w4-backup-finished"); keys("ret"); time.sleep(4)
+shot("17x-backup-again"); keys("home"); time.sleep(0.5); keys("down"); time.sleep(0.5); keys("ret"); time.sleep(4); shot("17x2-backup-which-day")
+keys("home"); time.sleep(0.5); keys("ret"); time.sleep(4); shot("17x3-backup-what"); keys("home"); time.sleep(0.5); keys("ret"); time.sleep(4); shot("17x4-backup-asks")
+keys("ret"); pressed("back", "backup"); time.sleep(4); shot("17x5-backup-back"); keys("ret"); time.sleep(3); shot("17x6-backup-end"); keys("esc"); time.sleep(2)
+
 # Lock, unlock with the password, log out, log in again
 keys("meta_l", "l"); time.sleep(5); shot("18-lock")
 mouse(0.4, 0.4); time.sleep(0.3); mouse(0.5, 0.45); time.sleep(2); shot("18b-lock-password")
@@ -221,6 +228,10 @@ print(*re.findall(r"scan: [^\r\n]*", whole), sep="\n")
 missing = [name for name in ("found", "delete", "restore", "running", "stop") if f"scan: {name} done" not in whole]
 if missing or "scan: FAIL" in whole:
     sys.exit(f"The Kizz Scan window didn't pass. No answer: {', '.join(missing) or 'none'}. See 17m to 17v")
+print(*re.findall(r"backup: [^\r\n]*", whole), sep="\n")
+missing = [name for name in ("stick", "saved", "back") if f"backup: {name} done" not in whole]
+if missing or "backup: FAIL" in whole:
+    sys.exit(f"The Backup windows didn't pass. No answer: {', '.join(missing) or 'none'}. See 17w to 17x6")
 print(*re.findall(r"screens: [^\r\n]*", whole), sep="\n")
 missing = [name for name in ("lock", "unlocked", "signin", "broken", "lock-fallback", "unlocked-again", "signin-fallback", "back") if f"screens: {name} done" not in whole]
 if missing or "screens: FAIL" in whole:

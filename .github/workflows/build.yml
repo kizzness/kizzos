@@ -84,6 +84,7 @@ jobs:
           python3 tests/kizz-startcheck/test_startcheck.py
           python3 tests/kizz-app-icons/test_app_icons.py
           bash tests/kizz-update/test_when.sh
+          python3 tests/kizz-net/test_contacts.py
           sudo bash tests/kizz-update/test_retry.sh
           python3 tests/kizz-boot/test_boot.py
           bash tests/kizz-boot/test_bootmenu.sh
@@ -222,7 +223,7 @@ jobs:
           # These two fetch both images themselves
           pull=; [[ "${{ matrix.test }}" =~ ^(update|fedora)$ ]] || { sudo podman pull -q "$TESTED" & pull=$!; }
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-system-x86 ovmf
+          sudo apt-get install -y -q qemu-system-x86 ovmf dosfstools
           wait $pull
 
       - name: Start it with a test user and take screenshots

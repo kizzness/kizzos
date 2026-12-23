@@ -1,0 +1,6 @@
+[Unit]
+Description=Test only: checks what the Backup windows did
+
+[Service]
+ExecStart=/usr/bin/bash /usr/libexec/kizz-test-backup
+StandardOutput=file:/dev/ttyS0

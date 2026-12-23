@@ -22,7 +22,7 @@ start_machine() {
     -drive if=pflash,format=raw,file="$name-vars.fd" \
     -drive file="$PWD/$name.raw",format=raw,if=virtio,cache=unsafe \
     -device virtio-vga,xres=1366,yres=768 -device qemu-xhci -device usb-tablet -device usb-kbd \
-    -nic user,model=virtio-net-pci -display none -serial "file:$out/$name-serial.log" \
+    -nic user,id=net0,model=virtio-net-pci -display none -serial "file:$out/$name-serial.log" \
     -qmp "unix:$PWD/$name.sock,server=on,wait=off" -daemonize -pidfile "$name.pid" "$@"
 }
 
