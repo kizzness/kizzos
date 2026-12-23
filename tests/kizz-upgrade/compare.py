@@ -106,7 +106,10 @@ def value_problem(before, after):
 
 
 def widgets_problem(before, after, new=()):
-    """Every widget has to keep its place and its number. A new number means the taskbar was rebuilt"""
+    """Every widget has to keep its place and its number. A new number means the taskbar was rebuilt.
+
+    'new' lists the types that may be added. As a dictionary it also says which old type each one takes over from
+    (None: nothing). That one may go, if the new one is exactly where it was"""
     old, now = panels(before), panels(after)
     bad = unreadable(old, now)
     if bad:
@@ -117,6 +120,9 @@ def widgets_problem(before, after, new=()):
         return f"there were {len(old)} panels, now {len(now)}"
     parts = []
     for a, b in zip(old, now):
+        for kind, old_kind in (new.items() if isinstance(new, dict) else ()):
+            a = [next((n for n in b[i:i + 1] if n[1] == kind and n not in a), w) if w[1] == old_kind and w not in b else w
+                 for i, w in enumerate(a)]
         lost = [w for w in a if w not in b]
         extra = [w[1] for w in b if w not in a and w[1] not in new]
         if lost:

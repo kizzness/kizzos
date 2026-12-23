@@ -26,9 +26,16 @@ bar.height = 60;
 bar.floating = true;
 bar.hiding = "autohide";
 
-var start = bar.addWidget("org.kde.plasma.kickoff");
+// Our Start menu, or KDE's if ours didn't work on this computer (see /usr/share/kizzos/taskbar-start.js)
+var ours = kept.readEntry("start") !== "kickoff";
+var start = bar.addWidget(ours ? "org.kizzos.start" : "org.kde.plasma.kickoff");
 start.currentConfigGroup = ["General"];
 start.writeConfig("icon", "kizz-start");
+if (ours && kept.readEntry("order")) {
+    start.writeConfig("favoritesClient", String(kept.readEntry("order")));
+    start.writeConfig("favoritesPortedToKAstats", true);
+}
+kept.writeEntry("order", "");
 start.currentConfigGroup = ["Shortcuts"];
 start.writeConfig("global", "Alt+F1");
 

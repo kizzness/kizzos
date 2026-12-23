@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// A long list of apps. Only the lines that can be seen are made
+import QtQuick
+import org.kde.plasma.components as PC3
+import org.kde.plasma.extras as PlasmaExtras
+
+PC3.ScrollView {
+    id: scroll
+
+    property alias model: list.model
+    property alias count: list.count
+    property alias currentIndex: list.currentIndex
+    readonly property alias list: list
+    property bool letters: false
+    property bool notes: false
+    // The keyboard stays in the search field while this list shows the results
+    property bool alwaysSelected: false
+
+    signal launched(int row)
+    signal menuWanted(Item item, int row, point at)
+
+    PC3.ScrollBar.horizontal.policy: PC3.ScrollBar.AlwaysOff
+
+    ListView {
+        id: list
+
+        clip: true
+        focus: true
+        activeFocusOnTab: true
+        reuseItems: true
+        boundsBehavior: Flickable.StopAtBounds
+        highlightMoveDuration: 0
+        currentIndex: 0
+        onCountChanged: {
+            if (count > 0 && currentIndex < 0) {
+                currentIndex = 0;
+            }
+        }
+
+        section.property: scroll.letters ? "group" : ""
+        section.delegate: PlasmaExtras.ListSectionHeader {
+            required property string section
+
+            width: list.width
+            text: section === "#" ? "0 – 9" : section === "&" ? "Other" : section
+        }
+
+        delegate: AppRow {
+            id: line
+
+            width: ListView.view?.width ?? 0
+            note: scroll.notes ? (line.model.group ?? "") : ""
+            selected: scroll.alwaysSelected && ListView.isCurrentItem
+            onLaunched: scroll.launched(line.index)
+            onMenuWanted: at => scroll.menuWanted(line, line.index, at)
+        }
+    }
+}

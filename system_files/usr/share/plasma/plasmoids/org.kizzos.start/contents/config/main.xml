@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name=""/>
+
+    <group name="General">
+        <entry name="icon" type="String">
+            <label>Picture on the Start button</label>
+            <default>kizz-start</default>
+        </entry>
+        <entry name="favorites" type="StringList">
+            <label>Pinned apps of a new user. What is pinned after that is kept by KDE, shared by every start menu</label>
+            <default>preferred://browser,org.kde.dolphin.desktop,org.kde.discover.desktop,org.kizzos.Control.desktop,systemsettings.desktop,org.kizzos.TaskManager.desktop,org.kde.gwenview.desktop,org.kizzos.GameMode.desktop,org.kde.spectacle.desktop,org.kizzos.help.desktop</default>
+        </entry>
+        <entry name="favoritesPortedToKAstats" type="Bool">
+            <label>The pinned apps of a new user were set up. KDE's Start menu calls it the same</label>
+            <default>false</default>
+        </entry>
+        <entry name="favoritesClient" type="String">
+            <label>The name KDE keeps the order of the pinned apps under</label>
+            <default>org.kizzos.start.favorites.instance-0</default>
+        </entry>
+        <entry name="replaces" type="String">
+            <label>Number of the KDE Start menu this one takes over from, until it has proved that it works</label>
+            <default></default>
+        </entry>
+        <entry name="ask" type="String">
+            <label>Written by kizzos-look at every login</label>
+            <default></default>
+        </entry>
+        <entry name="answer" type="String">
+            <label>The menu copies "ask" here once it has loaded. If it can't, KDE's Start menu comes back</label>
+            <default></default>
+        </entry>
+    </group>
+</kcfg>

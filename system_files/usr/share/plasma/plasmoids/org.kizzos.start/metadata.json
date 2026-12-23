@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Id": "org.kizzos.start",
+        "Name": "Start",
+        "Description": "Opens your apps, your recent files and the power buttons",
+        "Icon": "kizz-start",
+        "Category": "Application Launchers",
+        "Version": "0.1",
+        "License": "GPL-2.0-or-later",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

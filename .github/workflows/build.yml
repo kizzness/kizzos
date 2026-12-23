@@ -37,6 +37,7 @@ jobs:
           mkdir kde
           for part in plasma-desktop plasma-workspace libplasma; do git clone -q --depth 1 -b "v$v" "https://github.com/KDE/$part" "kde/$part"; done
           python3 tests/kizz-taskbar/test_upstream.py kde
+          python3 tests/kizz-start/test_upstream.py kde
       - name: Pop an icon with the real Qt
         run: |
           cp -r system_files/usr/share/plasma/plasmoids/org.kizzos.taskbarpop/contents/ui tests/kizz-taskbar/ui
@@ -85,6 +86,7 @@ jobs:
           python3 tests/kizz-history/test_kizz_history.py
           sudo apt-get update -q; sudo apt-get install -y -q btrfs-progs
           sudo bash tests/kizz-history/real.sh
+          python3 tests/kizz-start/test_start.py
 
       - name: Free up disk space
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
