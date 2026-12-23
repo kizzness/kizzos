@@ -11,12 +11,14 @@
   kizz-history space [--json]        measure how much of the drive it uses
   kizz-history on | off              off keeps the versions there already are
   kizz-history clear                 remove all earlier versions
+  kizz-history for-window …          the questions of the window, see apps/kizz-history
 
 The versions are on the same drive as the files. If the drive breaks, they're gone too: it isn't a backup.
 """
-import datetime, json, os, subprocess, sys, time
+import datetime, json, os, select, subprocess, sys, time, urllib.parse
 
 HELPER = "/usr/libexec/kizz-history-helper"
+WINDOW = "/usr/bin/kizz-history-window"
 STATUS = "/var/lib/kizz-history/status.json"
 OFF = "/var/lib/kizz-history/off"
 TITLE = "File History"
@@ -136,7 +138,70 @@ def space_text(s):
     return f"Earlier versions use about {amount(s['used_bytes'] or 0)} of this drive."
 
 
-# ---------- windows (kdialog, already part of the system) ----------
+# ---------- our own window ----------
+
+def quoted(path):
+    """Survives JSON and Qt, also when a name isn't valid text"""
+    return urllib.parse.quote(os.fsencode(os.path.abspath(path)))
+
+
+def own_window(what, path):
+    """True if our window opened. It writes a word as soon as it can be seen"""
+    try:
+        run = subprocess.Popen([WINDOW, what, quoted(path)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL)
+    except OSError:
+        return False
+    with run:
+        if select.select([run.stdout], [], [], 20)[0] and run.stdout.readline():
+            run.wait()
+            return True
+        run.kill()
+    return False
+
+
+def item(path, name, version):
+    size = "Folder" if version.get("kind") == "folder" else amount(version["size"])
+    return {"file": quoted(path), "id": version["id"], "name": shown(name), "when": when(version["time"]), "size": size}
+
+
+def page_earlier(path):
+    name = os.path.basename(path)
+    found = ask("browse", {"do": "versions", "path": within(path)})
+    if not found["versions"] and found["unreadable"]:
+        raise Trouble(f"There are earlier versions of “{short(name)}”, but they can't be read.")
+    notes = [SAME_DRIVE]
+    if not found["compared"]:
+        notes.append("Not everything could be compared, so some of these may be the same as now.")
+    return {"heading": shown(name), "text": "How it was before.", "notes": notes, "exists": os.path.lexists(path), "byName": False,
+            "items": [item(path, name, v) for v in found["versions"]],
+            "empty": "" if found["versions"] else why_nothing(f"There is no other version of “{short(name)}”.")}
+
+
+def page_deleted(folder):
+    found = ask("browse", {"do": "deleted", "path": within(folder, folder_itself=True)})
+    items, notes = found["deleted"], [SAME_DRIVE]
+    if found["more"]:
+        notes.append(f"Only the newest {len(items)} are shown.")
+    return {"heading": shown(os.path.basename(folder)), "text": "Deleted, moved or renamed. The time is when it was last seen here.",
+            "notes": notes, "exists": False, "byName": True,
+            "items": [item(os.path.join(folder, i["name"]), i["name"], i) for i in items],
+            "empty": "" if items else why_nothing("Nothing is missing from this folder that File History knows of.")}
+
+
+def for_window(what, path, version=None):
+    """One answer for the window, with every sentence ready"""
+    path = os.fsdecode(urllib.parse.unquote_to_bytes(path))
+    if what in ("earlier", "deleted") and version is None:
+        return page_earlier(path) if what == "earlier" else page_deleted(path)
+    if what not in ("open", "restore") or version is None:
+        raise Trouble("File History doesn't know this question.")
+    question = {"path": within(path), "id": version}
+    text, more = open_copy(question) if what == "open" else restored(path, question)
+    return {"text": "\n".join(t for t in (text, more) if t), "trouble": bool(more)}
+
+
+# ---------- plain windows (kdialog, already part of the system), if ours can't open ----------
 
 def dialog(*args):
     try:
@@ -171,27 +236,23 @@ def pick(text, items):
     return int(out) if not code and out.isdigit() and int(out) < len(items) else None
 
 
-def view(path, question):
+def open_copy(question, waiting=None):
     """Makes a copy and opens it with the usual program."""
-    made = ask("browse", {**question, "do": "copy"}, Waiting)
+    made = ask("browse", {**question, "do": "copy"}, waiting)
     # Not kept waiting: some programs only return when they are closed
     subprocess.Popen(["xdg-open", made["copy"]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
-    if made["skipped"]:
-        dialog("--msgbox", words(f"{made['skipped']} thing(s) inside couldn't be read, so they aren't in this copy."))
+    return "", f"{made['skipped']} thing(s) inside couldn't be read, so they aren't in this copy." if made["skipped"] else ""
 
 
-def put_back(path, question):
-    done = ask("browse", {**question, "do": "restore"}, Waiting)
+def restored(path, question, waiting=None):
+    """Puts it back. What to say about it, and what went wrong"""
+    done = ask("browse", {**question, "do": "restore"}, waiting)
     relabel(done["restored"])
     text = f"“{short(os.path.basename(path))}” is back."
     if done["kept"]:
         text += f"\nWhat you had is still there as “{shown(os.path.basename(done['kept']))}”."
-    if done["skipped"]:
-        dialog("--sorry", words(f"{text}\n\n{done['skipped']} thing(s) inside couldn't be brought back."))
-    else:
-        dialog("--passivepopup", words(text), "8")
-    return done
+    return text, f"{done['skipped']} thing(s) inside couldn't be brought back." if done["skipped"] else ""
 
 
 def relabel(path):
@@ -202,7 +263,7 @@ def relabel(path):
         pass
 
 
-def nothing_yet(sentence):
+def why_nothing(sentence):
     s = status()
     text = sentence + "\n\n"
     if s["available"] is False or not s["on"] or s["space"] == "very low":
@@ -211,7 +272,11 @@ def nothing_yet(sentence):
         text += f"File History last looked {when(s['newest'])}, and only keeps what it sees about once an hour."
     else:
         text += "File History has only just started. It keeps your files about once an hour."
-    dialog("--msgbox", words(text))
+    return text
+
+
+def nothing_yet(sentence):
+    dialog("--msgbox", words(why_nothing(sentence)))
 
 
 def window_earlier(path):
@@ -240,9 +305,15 @@ def act(path, question, about, exists):
     code, _ = dialog("--yesnocancel", words(text), "--yes-label", "Open a copy", "--no-label", "Restore",
                      "--cancel-label", "Back")
     if code == 0:
-        view(path, question)
+        more = open_copy(question, Waiting)[1]
+        if more:
+            dialog("--msgbox", words(more))
     elif code == 1:
-        put_back(path, question)
+        text, more = restored(path, question, Waiting)
+        if more:
+            dialog("--sorry", words(f"{text}\n\n{more}"))
+        else:
+            dialog("--passivepopup", words(text), "8")
         return True
     return False
 
@@ -277,11 +348,15 @@ def main(args):
     if as_json:
         rest.remove("--json")
     windows = what in ("earlier", "deleted")
+    if windows and len(rest) == 1 and own_window(what, rest[0]):
+        return 0
     try:
         if what == "earlier" and len(rest) == 1:
             window_earlier(rest[0])
         elif what == "deleted" and len(rest) == 1:
             window_deleted(rest[0])
+        elif what == "for-window" and len(rest) in (2, 3):
+            print(json.dumps(for_window(*rest)))
         elif what == "list" and len(rest) == 1:
             print(json.dumps(ask("browse", {"do": "versions", "path": within(rest[0])})))
         elif what == "list-deleted" and len(rest) == 1:
@@ -310,7 +385,7 @@ def main(args):
                 dialog("--sorry", words(str(e)))
             except Trouble:
                 pass
-        if as_json:
+        if as_json or what == "for-window":
             print(json.dumps({"error": str(e)}))
         else:
             print(e, file=sys.stderr)

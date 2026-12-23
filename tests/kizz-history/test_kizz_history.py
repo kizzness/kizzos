@@ -755,6 +755,9 @@ class Windows(unittest.TestCase):
             p = mock.patch.object(c, name, value)
             p.start()
             self.addCleanup(p.stop)
+        p = mock.patch.object(c, "WINDOW", str(self.home / "no-window"))  # so the plain ones are used
+        p.start()
+        self.addCleanup(p.stop)
         p = mock.patch.object(c.os.path, "expanduser", lambda _: str(self.home))
         p.start()
         self.addCleanup(p.stop)
@@ -804,6 +807,66 @@ class Windows(unittest.TestCase):
         self.replies = {"versions": c.Trouble("Busy.")}
         self.assertEqual(c.main(["earlier", str(self.home / "a")]), 3)
         self.assertEqual(self.shown[-1], ("--sorry", "Busy."))
+
+    def for_window(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = c.main(["for-window", *args])
+        return code, json.loads(out.getvalue())
+
+    def test_page_of_our_window(self):
+        path = self.home / "a b%.txt"
+        path.write_text("x")
+        now = time.time()
+        self.replies = {"versions": {"versions": [{"id": "v2", "time": now, "kind": "file", "size": 1500, "certain": True}],
+                                     "compared": False, "unreadable": 0},
+                        "restore": {"restored": "/x", "kept": "/x/a b% (before restore).txt", "skipped": 0}}
+        code, page = self.for_window("earlier", c.quoted(path))
+        self.assertEqual((code, page["heading"], page["exists"], page["empty"], len(page["notes"])), (0, "a b%.txt", True, "", 2))
+        self.assertEqual(self.asked[-1], ("browse", {"do": "versions", "path": "a b%.txt"}))
+        entry = page["items"][0]
+        self.assertTrue(entry["when"].startswith("Today") and entry["size"] == "1.5 KB")
+        code, done = self.for_window("restore", entry["file"], entry["id"])
+        self.assertEqual(self.asked[-1], ("browse", {"path": "a b%.txt", "id": "v2", "do": "restore"}))
+        self.assertEqual((code, done["trouble"]), (0, False))
+        self.assertIn("before restore", done["text"])
+        self.replies["restore"]["skipped"] = 2
+        self.assertTrue(self.for_window("restore", entry["file"], entry["id"])[1]["trouble"])
+        self.assertEqual(self.shown, [])
+
+    def test_deleted_page_of_our_window(self):
+        name = os.fsdecode("ü<b>".encode()) if os.name == "nt" else os.fsdecode(b"\xff<b>")  # not valid text
+        self.replies = {"deleted": {"deleted": [{"name": name, "id": "v1", "time": 1, "kind": "folder", "size": None}], "more": 3},
+                        "restore": {"restored": "/x", "kept": None, "skipped": 0}}
+        page = self.for_window("deleted", c.quoted(self.home))[1]
+        entry = page["items"][0]
+        self.assertEqual((entry["size"], page["byName"], page["exists"], len(page["notes"])), ("Folder", True, False, 2))
+        self.assertNotIn("<", entry["name"])
+        json.dumps(page, ensure_ascii=False).encode()
+        self.for_window("restore", entry["file"], "v1")
+        self.assertEqual(self.asked[-1][1]["path"], name)
+
+    def test_page_with_nothing_or_trouble(self):
+        self.replies = {"versions": {"versions": [], "compared": True, "unreadable": 0}}
+        with mock.patch.object(c, "STATUS", str(self.home / "none")):
+            page = self.for_window("earlier", c.quoted(self.home / "a"))[1]
+        self.assertIn("no other version", page["empty"])
+        self.replies = {"versions": c.Trouble("Busy.")}
+        self.assertEqual(self.for_window("earlier", c.quoted(self.home / "a")), (3, {"error": "Busy."}))
+        for args in (("earlier", c.quoted(self.home / "a"), "v1"), ("restore", c.quoted(self.home / "a")), ("clear", "/")):
+            self.assertEqual(self.for_window(*args)[0], 3)
+
+    @unittest.skipIf(os.name == "nt", "needs Linux")
+    def test_plain_windows_only_if_ours_does_not_open(self):
+        self.replies = {"versions": {"versions": [], "compared": True, "unreadable": 0}}
+        ours = self.home / "ours"
+        for script, plain in (("echo open; exit 1", False), ("exit 1", True), ("kill -SEGV $$", True), ("exit 0", True)):
+            ours.write_text(f"#!/bin/sh\n{script}\n")
+            ours.chmod(0o755)
+            self.shown.clear()
+            with mock.patch.object(c, "WINDOW", str(ours)), mock.patch.object(c, "STATUS", str(self.home / "none")):
+                self.assertEqual(c.main(["earlier", str(self.home / "a")]), 0)
+            self.assertEqual(bool(self.shown), plain, script)
 
     def test_only_inside_home(self):
         for path in (self.home, self.home.parent / "other", self.home / ".." / "x", str(self.home) + "-two/x"):

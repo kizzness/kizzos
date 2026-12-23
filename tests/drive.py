@@ -113,7 +113,7 @@ start("kizz-style set mix"); time.sleep(8); s.edge(0.5); time.sleep(3); shot("16
 start("kizz-test-open"); shot("17b-history-files"); keys("compose"); time.sleep(2); shot("17c-history-file-menu"); keys("esc"); time.sleep(1)
 keys("esc"); time.sleep(1); keys("alt", "up"); time.sleep(3); keys("compose"); time.sleep(2); shot("17d-history-folder-menu"); keys("esc"); time.sleep(1)
 keys("alt", "f4"); time.sleep(2)
-start("kizz-test-window"); shot("17e-history-versions"); keys("ret"); time.sleep(3); shot("17f-history-buttons"); keys("esc"); time.sleep(2); keys("esc"); time.sleep(2)
+start("kizz-test-window"); shot("17e-history-versions"); keys("down"); time.sleep(2); shot("17f-history-older"); keys("esc"); time.sleep(2)
 start("kizz-test-missing"); shot("17g-history-deleted"); keys("esc"); time.sleep(2)
 
 # Lock, unlock with the password, log out, log in again

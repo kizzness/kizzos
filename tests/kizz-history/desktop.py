@@ -10,7 +10,7 @@
 
 One line per check, and at the end "history: N passed, N failed".
 """
-import configparser, importlib.machinery, importlib.util, json, os, pathlib, re, stat, subprocess, sys, time
+import configparser, importlib.machinery, importlib.util, json, os, pathlib, re, stat, subprocess, sys, time, urllib.parse
 
 USER = "tester"
 HOME, STORE = "/var/home", "/var/home/.kizz-history"
@@ -248,6 +248,12 @@ def main_check():
     # For the pictures: something to find in both windows
     write(letter, "four")
     user("/usr/bin/rm", "--", str(gone))
+    # The window itself. How it looks is on the pictures
+    page = history("for-window", "earlier", urllib.parse.quote(str(letter)))
+    check("the window gets its list", page.get("heading") == LETTER and len(page.get("items", [])) == 2, page)
+    code, out, err = user("/usr/bin/env", "QT_QPA_PLATFORM=offscreen", "/usr/bin/kizz-history-window", "--demo", "--screenshot",
+                          f"/run/user/{number}/kizz-window.png", "earlier")
+    check("the window opens without a warning", code == 0, out + err)
 
 
 def main(what):
