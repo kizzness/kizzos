@@ -138,6 +138,19 @@ def package():
     return bad
 
 
+def enter():
+    """Qt moves the marked line when results come in above it, so what Enter opens can't come from currentIndex"""
+    menu, rows = (strip((UI / f).read_text(encoding="utf-8")) for f in ("StartMenu.qml", "AppList.qml"))
+    bad = ["StartMenu.qml reads results.currentIndex"] if re.search(r"results\.currentIndex(?!\s*=[^=])", menu) else []
+    if menu.count("launch(results.model, results.row)") != 2:
+        bad.append("Enter doesn't open results.row")
+    if "line.index === scroll.row" not in rows:
+        bad.append("the marked line isn't the one Enter opens")
+    if "results.chosen = false" not in menu:
+        bad.append("a new search keeps the line chosen before")
+    return bad
+
+
 def plain(file):
     data = file.read_bytes()
     bad = ["has Windows line ends"] if b"\r" in data else []
@@ -177,7 +190,7 @@ def scripts():
 
 
 def main():
-    results = [("the package", package())]
+    results = [("the package", package()), ("what Enter opens", enter())]
     for file in sorted(p for p in APPLET.rglob("*") if p.is_file()):
         results.append((file.relative_to(APPLET).as_posix(), plain(file) + (qml(file) if file.suffix == ".qml" else [])))
     for name in ("libexec/kizzos-look", "share/kizzos/taskbar-start.js", "share/kizzos/taskbar-keep-pins.js"):

@@ -44,7 +44,11 @@ MouseArea {
     DropArea {
         id: drop
         anchors.fill: parent
-        onEntered: hold.start()
+        onEntered: drag => {
+            if (drag.hasUrls) {
+                hold.start();
+            }
+        }
         onExited: hold.stop()
     }
     Timer {
