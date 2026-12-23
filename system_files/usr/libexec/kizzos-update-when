@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+# The daily update check starts here. A phone hotspot, a game or no internet makes it wait, and systemd asks again half an
+# hour later (exit code 75). "Check now" in Control Center doesn't come through here: someone who asks for it gets it.
+note=${KIZZ_NOTE:-/run/kizzos-update-waiting} # kizz-care shows it
+proc=${KIZZ_PROC:-/proc}
+
+wait_for() { echo "$1" > "$note"; chmod 0644 "$note"; echo "Updates wait: $1"; exit 75; }
+
+[ ! -e "${KIZZ_PAUSED:-/var/lib/kizzos/updates-paused}" ] || { rm -f "$note"; echo "Updates are paused."; exit 0; }
+nm-online -q -t 30 || wait_for "there is no internet connection."
+# 1 is yes, 3 is NetworkManager's guess, which it makes for phones. Without an answer the update goes ahead
+metered=$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered 2>/dev/null)
+case $metered in "u 1" | "u 3") wait_for "this connection may cost extra or have a limit, like a phone hotspot." ;; esac
+# The same games as in kizz-history-helper. Roblox Studio isn't one of them
+for line in "$proc"/[0-9]*/cmdline; do
+  if tr '\0' ' ' 2>/dev/null < "$line" | grep -qiE 'steamapps/common/|org\.vinegarhq\.sober'; then wait_for "a game is open."; fi
+done
+rm -f "$note"
+exec systemctl start kizzos-update.service

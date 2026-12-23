@@ -1,0 +1,13 @@
+[Unit]
+Description=Download kizzOS updates at a good moment
+ConditionPathExists=/run/ostree-booted
+
+[Service]
+# Not oneshot: with that, systemd may refuse RestartForceExitStatus, and then no update would ever come
+Type=exec
+ExecStart=/usr/libexec/kizzos-update-when
+# 75: not a good moment. Nothing runs until the next try
+SuccessExitStatus=75
+RestartForceExitStatus=75
+RestartSec=30min
+Nice=19

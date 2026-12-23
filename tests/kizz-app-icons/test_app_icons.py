@@ -52,6 +52,22 @@ class Icons(unittest.TestCase):
             self.assertEqual(data[-1], 128)  # big enough, but not the huge one
         self.assertIn("0 files changed", self.run_tool())
 
+    def test_a_link_to_somewhere_else_is_not_read(self):
+        self.app("a.b.C", sizes=(128,)); self.app("d.e.F", sizes=(128,))
+        secret = self.root / "etc/secret"
+        secret.parent.mkdir(); secret.write_bytes(b"secret")
+        real = self.root / "var/lib/flatpak/app/d.e.F/logo.png"
+        real.parent.mkdir(parents=True); real.write_bytes(PNG)
+        for name, target in (("a.b.C", secret), ("d.e.F", real)):
+            file = self.flatpak / f"icons/hicolor/128x128/apps/{name}.png"
+            file.unlink()
+            try:
+                file.symlink_to(target)
+            except OSError:
+                self.skipTest("links need admin rights on Windows")
+        self.run_tool()
+        self.assertEqual(set(self.made()), {"d.e.F"})
+
     def test_removed_app_loses_its_icon(self):
         self.app("a.b.C"); self.app("d.e.F")
         self.run_tool()

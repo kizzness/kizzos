@@ -3,7 +3,7 @@ set -ouex pipefail
 
 # Our files
 cp -rvf /ctx/system_files/. /
-chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look /usr/libexec/kizzos-shortcuts /usr/bin/kizz-bios /usr/bin/kizz-studio /usr/bin/kizz-style /usr/libexec/kizzos-keep-looks /usr/libexec/kizzos-startcheck /usr/libexec/kizzos-bootmenu /usr/libexec/kizzos-startscreen-end
+chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look /usr/libexec/kizzos-shortcuts /usr/bin/kizz-bios /usr/bin/kizz-studio /usr/bin/kizz-style /usr/libexec/kizzos-keep-looks /usr/libexec/kizzos-update-when /usr/libexec/kizzos-startcheck /usr/libexec/kizzos-bootmenu /usr/libexec/kizzos-startscreen-end
 
 # Approved basics: photo viewer, video player, camera, snipping, account setup on first start
 dnf5 install -y gwenview haruna kamoso spectacle plasma-setup librsvg2-tools

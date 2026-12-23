@@ -28,6 +28,7 @@ PROC = "/proc"
 POWER, HWMON = pathlib.Path("/sys/class/power_supply"), pathlib.Path("/sys/class/hwmon")
 PRESSURE, MEMINFO = pathlib.Path("/proc/pressure/memory"), pathlib.Path("/proc/meminfo")
 PAUSED, WENT_BACK = "/var/lib/kizzos/updates-paused", "/var/lib/kizzos/went-back"
+WAITING = "/run/kizzos-update-waiting"  # written by kizzos-update-when
 SINCE = "/var/lib/kizzos/last-update"  # in which start this version first ran, from kizzos-startcheck
 SYSTEM_CACHE = "/var/cache/rpm-ostree"
 HISTORY = "/var/lib/kizz-history/status.json"  # written by kizz-history-helper, everybody may read it
@@ -828,6 +829,11 @@ def check_updates():
         return "ok", "Updates are paused."  # the system version says why
     if os.path.lexists(PAUSED):
         return "notice", "Updates are paused because you went back a version. Turn them on again when you're ready."
+    try:
+        with open(WAITING, encoding="utf-8") as f:
+            return "ok", f"The next update check waits: {plain(f.read().strip(), 120)} It tries again by itself."
+    except (OSError, ValueError):
+        pass
     code, out = run(["systemctl", "show", "kizzos-update.service", "--timestamp=unix", "-p", "LoadState", "-p", "ActiveState",
                      "-p", "Result", "-p", "ExecMainExitTimestamp"])
     state = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)

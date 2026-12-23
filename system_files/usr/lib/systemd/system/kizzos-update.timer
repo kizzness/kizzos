@@ -2,6 +2,7 @@
 Description=Check for kizzOS updates once a day
 
 [Timer]
+Unit=kizzos-update-when.service
 OnBootSec=30min
 # Not OnUnitActiveSec: that clock stands still while a laptop sleeps, so a day could take weeks.
 # One that passed during sleep runs right after waking up

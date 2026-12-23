@@ -83,6 +83,8 @@ jobs:
           python3 tests/kizz-upgrade/test_upgrade.py
           python3 tests/kizz-startcheck/test_startcheck.py
           python3 tests/kizz-app-icons/test_app_icons.py
+          bash tests/kizz-update/test_when.sh
+          sudo bash tests/kizz-update/test_retry.sh
           python3 tests/kizz-boot/test_boot.py
           bash tests/kizz-boot/test_bootmenu.sh
           python3 tests/kizz-upgrade/test_breaking.py

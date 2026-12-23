@@ -33,26 +33,34 @@ def wanted(folder):
     return names
 
 
+def ours_to_read(file, folder):
+    """An app's logo has to be in the apps' own folder. A link to anything else would copy it to where everyone can read it"""
+    home = FLATPAK.parents[1] if folder == FLATPAK else ROOT
+    return file.is_file() and file.resolve().is_relative_to(home.resolve())
+
+
 def picture(name, folder):
     """The logo as PNG data, or None"""
     found = {}
     for size in (folder / "icons/hicolor").glob("*x*"):
         file = size / "apps" / f"{name}.png"
-        if size.name.split("x")[0].isdigit() and "@" not in size.name and file.is_file():
+        if size.name.split("x")[0].isdigit() and "@" not in size.name and ours_to_read(file, folder):
             found[int(size.name.split("x")[0])] = file
     big = [s for s in sorted(found) if s >= 96]
     drawn = [folder / f"icons/hicolor/scalable/apps/{name}.svg", *(folder / f"icons/breeze/apps/{s}/{name}.svg" for s in (64, 48))]
     if big:
         return found[big[0]].read_bytes()
     for file in drawn:
-        if file.is_file():
-            made = subprocess.run(["rsvg-convert", "-w", "128", "-h", "128", str(file)], capture_output=True, timeout=30)
+        if ours_to_read(file, folder):
+            # The drawing comes from whoever made the app, so it isn't opened with admin rights
+            limits = dict(user="nobody", group="nobody", extra_groups=[]) if hasattr(os, "geteuid") and os.geteuid() == 0 else {}
+            made = subprocess.run(["rsvg-convert", "-w", "128", "-h", "128"], input=file.read_bytes(), capture_output=True, timeout=30, cwd="/", **limits)
             if made.returncode == 0 and made.stdout.startswith(b"\x89PNG"):
                 return made.stdout
     if found:
         return found[max(found)].read_bytes()
     file = folder / f"pixmaps/{name}.png"
-    return file.read_bytes() if file.is_file() else None
+    return file.read_bytes() if ours_to_read(file, folder) else None
 
 
 def on_disc(model, png):

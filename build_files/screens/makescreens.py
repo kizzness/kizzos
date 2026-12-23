@@ -39,7 +39,7 @@ LOADER = """    Loader {
             console.warn("kizzos-screens: our lock screen failed, KDE's takes over");
             source = Qt.resolvedUrl("LockScreenUi.qml");
         }
-        // Asked here and not in onStatusChanged: Qt sends no such signal if a local file fails right at the start
+        // Don't look for "/kizz/" in source to see which one failed: Qt keeps it the way it's written above, without a folder in front
         Component.onCompleted: if (status === Loader.Error) rescue()
         // For everything else that leaves the screen without a password field
         Timer { interval: 5000; running: true; onTriggered: face.rescue() }

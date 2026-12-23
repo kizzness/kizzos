@@ -44,6 +44,7 @@ class Base(unittest.TestCase):
         self.k.SYSTEM_CACHE = str(self.root / "system")
         self.k.HISTORY = str(self.root / "history.json")
         self.k.PAUSED, self.k.WENT_BACK = str(self.root / "paused"), str(self.root / "went-back")
+        self.k.WAITING = str(self.root / "waiting")
         self.k.SINCE = str(self.root / "last-update")
 
     def run_pretend(self, cmd, timeout=20):
@@ -579,6 +580,9 @@ class Health(Base):
         self.assertEqual(self.show(Result="exit-code")[0], "notice")
         self.assertEqual(self.show(LoadState="not-found")[0], "unknown")
         self.assertIn("No update check yet", self.show(ExecMainExitTimestamp="")[1])
+        self.put("waiting", b"a game is open.\n", top=self.root)
+        self.assertEqual(self.show()[0], "ok")
+        self.assertIn("waits: a game is open. It tries", self.show()[1])
         self.put("paused", b"", top=self.root)
         self.assertIn("paused", self.show()[1])
 
