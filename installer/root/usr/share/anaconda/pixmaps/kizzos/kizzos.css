@@ -1,0 +1,24 @@
+/* kizzOS in Fedora's installer. The class names are the installer's */
+@define-color product_bg_color #160a0d;
+
+.logo-sidebar {
+  background-image: url('/usr/share/anaconda/pixmaps/kizzos/side.png');
+  background-color: @product_bg_color;
+  background-repeat: no-repeat;
+}
+.logo {
+  background-image: url('/usr/share/anaconda/pixmaps/kizzos/logo.png');
+  background-position: 50% 20px;
+  background-repeat: no-repeat;
+  background-color: transparent;
+}
+AnacondaSpokeWindow #nav-box {
+  background-color: @product_bg_color;
+  background-image: url('/usr/share/anaconda/pixmaps/kizzos/top.png');
+  background-repeat: no-repeat;
+  color: white;
+}
+button.suggested-action { background-image: none; background-color: #b81d2e; border-color: #8d1522; color: white; }
+button.suggested-action:hover { background-color: #cc2438; }
+button.suggested-action:disabled { background-color: #d9c6c9; border-color: #c9b3b7; color: #7a6a6d; }
+row:selected, treeview.view:selected, list row:selected { background-color: #b81d2e; color: white; }

@@ -1,0 +1,9 @@
+[Main]
+Product=kizzOS
+Version=
+BugURL=https://github.com/kizzness/kizzos/issues
+IsFinal=True
+UUID=kizzos.x86_64
+Variant=
+[Compose]
+Lorax=kizzos

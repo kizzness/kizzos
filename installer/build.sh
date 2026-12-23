@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes the installer: Fedora's small network installer, told to install kizzOS. Runs in a fedora:45 container with the repo at /w
 set -euo pipefail
-dnf5 install -y -q lorax xorriso cpio gzip gnupg2
+dnf5 install -y -q lorax xorriso cpio gzip gnupg2 librsvg2-tools google-noto-sans-vf-fonts
 work=/w/installer-work; mkdir -p "$work"; cd "$work"
 # Only what Fedora signed. Fedora's key comes from Fedora's own package, which dnf checked
 rpm -q fedora-gpg-keys || dnf5 install -y -q fedora-gpg-keys
@@ -18,7 +18,10 @@ curl -fsSL --retry 3 -o sums "$from$sums"; curl -fsSL --retry 3 -o "$iso" "$from
 gpgv --keyring "$work/fedora.gpg" --output signed-sums sums
 grep -F "($iso)" signed-sums | sha256sum -c -
 
-(cd /w/installer/root && find . | cpio -o -H newc -R 0:0 --quiet | gzip -9n) > updates.img
+cp -r /w/installer/root root; bash /w/installer/look.sh "$work/root"
+# What Fedora's own look is made of, for comparison
+(mkdir logos; cd logos; dnf5 download -q fedora-logos; rpm2cpio fedora-logos*.rpm | cpio -idm --quiet; find . -path '*anaconda*'; find . -name '*.css' -exec cat {} +) || true
+(cd root && find . | cpio -o -H newc -R 0:0 --quiet | gzip -9n) > updates.img
 mkksiso -V KIZZOS -u updates.img -c "inst.profile=kizzos" -R "Install Fedora 45" "Install kizzOS" -R "install Fedora 45" "install kizzOS" "$iso" /w/kizzos-installer.iso
 ls -l /w/kizzos-installer.iso
 # No answers on it, so it can't start by itself
