@@ -165,7 +165,7 @@ class Files(unittest.TestCase):
         for name in re.findall(r'<b class="app">([^<]*)</b>', page):
             known = {app[0] for app in names.APPS.values()} | {
                 "Control Center", "Task Manager", "Kizz Scan", "Kizz Audio", "Game Mode", "Brave", "Set up Roblox Studio",
-                "Restart to BIOS", "Proton VPN", "Obsidian", "Help"}
+                "Restart to BIOS", "Proton VPN", "Obsidian", "Help", "Backup"}
             self.assertIn(name, known)
 
     def test_app_list_script(self):
