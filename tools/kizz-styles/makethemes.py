@@ -523,7 +523,8 @@ def decoration(key, p):
         rows = {
             "BorderLeft": d["border"], "BorderRight": d["border"], "BorderBottom": d["border"], "BorderTop": 0,
             "TitleHeight": h, "TitleEdgeTop": edge, "TitleEdgeBottom": d["title"] - h - edge, "TitleEdgeLeft": 12, "TitleEdgeRight": 12,
-            "TitleEdgeTopMaximized": 4, "TitleEdgeBottomMaximized": 4, "TitleEdgeLeftMaximized": 8, "TitleEdgeRightMaximized": 8,
+            # Nothing above or right of the close button, so a click in the very corner of the screen closes the window
+            "TitleEdgeTopMaximized": 0, "TitleEdgeBottomMaximized": 4, "TitleEdgeLeftMaximized": 8, "TitleEdgeRightMaximized": 0,
             "TitleBorderLeft": 8, "TitleBorderRight": 8, "ButtonWidth": w, "ButtonHeight": h, "ButtonWidthMenu": 20, "ButtonSpacing": d["gap"],
             "ButtonMarginTop": 0, "ButtonMarginTopMaximized": 0, "ExplicitButtonSpacer": 8,
             "PaddingLeft": pad[0], "PaddingTop": pad[1], "PaddingRight": pad[2], "PaddingBottom": pad[3]}

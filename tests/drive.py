@@ -59,6 +59,17 @@ def start(app):
     keys("ret"); time.sleep(12)
 
 
+def corner(look):
+    """Maximizes a window and clicks the very corner of the screen. It has to close, like in Windows"""
+    keys("meta_l", "e"); time.sleep(6)
+    keys("meta_l", "up"); time.sleep(3)
+    shot(f"17-{look}-maximized")
+    mouse(1, 0); time.sleep(1)
+    click(); time.sleep(2)
+    mouse(0.5, 0.5); time.sleep(1)
+    shot(f"17-{look}-closed")
+
+
 cmd("qmp_capabilities")
 if mode == "setup":
     # Fresh machine: the account setup screen has to appear
@@ -125,8 +136,10 @@ start("kizz scan"); shot("13-scan"); keys("esc"); time.sleep(2)
 start("set up roblox"); shot("14-studio-setup"); keys("ret"); time.sleep(2)
 # Another look and back. The taskbar has to keep its apps
 start("kizz-style set aqua"); time.sleep(8); mouse(0.5, 0.999); time.sleep(3); shot("15-aqua")
-keys("meta_l", "e"); time.sleep(6); shot("15b-aqua-files")
-start("kizz-style set mix"); time.sleep(8); mouse(0.5, 0.999); time.sleep(3); shot("16-mix-again")
+keys("meta_l", "e"); time.sleep(6); shot("15b-aqua-files"); keys("alt", "f4"); time.sleep(2)
+corner("aqua")
+start("kizz-style set bare"); time.sleep(8); corner("bare")
+start("kizz-style set mix"); time.sleep(8); mouse(0.5, 0.999); time.sleep(3); shot("16-mix-again"); corner("mix")
 
 report = text.partition("KIZZ-REPORT-START")[2].partition("KIZZ-REPORT-END")[0]
 print(report)

@@ -215,6 +215,8 @@ class Files(unittest.TestCase):
             base = SHARE / f"aurorae/themes/Kizz{name}"
             layout = ini(base / f"Kizz{name}rc")["Layout"]
             size = (float(layout["ButtonWidth"]), float(layout["ButtonHeight"]))
+            for edge in ("TitleEdgeTopMaximized", "TitleEdgeRightMaximized", "ButtonMarginTopMaximized"):
+                self.assertEqual(int(layout[edge]), 0, f"{name}: a click in the corner of a maximized window has to hit close")
             for button in BUTTONS:
                 d = Drawing(base / f"{button}.svg")
                 states = ["active", "hover", "pressed", "inactive", "hover-inactive"]
