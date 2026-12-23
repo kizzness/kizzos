@@ -236,12 +236,15 @@ def main_check():
         there = menu.has_section(f"Desktop Action {action}") and menu.get(f"Desktop Action {action}", "Name", fallback="") == text
         program = menu.get(f"Desktop Action {action}", "Exec", fallback="").split(" ")[0] if there else ""
         check(f"right-click entry “{text}” is installed and its program too", there and os.access(program, os.X_OK), program)
+        # KDE splits this one at commas. With "file;" the entry never shows up
+        places = menu.get("Desktop Entry", "X-KDE-Protocols", fallback="file").split(",")
+        check(f"right-click entry “{text}” is meant for normal files", "file" in places, places)
         shown = user("/usr/bin/kreadconfig6", "--file", "kservicemenurc", "--group", "Show", "--key", action, "--default", "true")
         check(f"right-click entry “{text}” isn't switched off", shown[0] == 0 and shown[1].strip() == "true", shown)
 
     code, out, err = user(TOOL, "space")
     check("the user can measure its space", code == 0, out + err)
-    run("systemctl", "start", "kizz-history.timer")
+    # The timer stays off: for the real clock the second version is from tomorrow, so it would tidy up between the pictures
     # For the pictures: something to find in both windows
     write(letter, "four")
     user("/usr/bin/rm", "--", str(gone))

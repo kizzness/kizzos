@@ -3,7 +3,7 @@ Type=Service
 MimeType=application/octet-stream;inode/directory;
 Actions=earlier;
 X-KDE-Priority=TopLevel
-X-KDE-Protocols=file;
+X-KDE-Protocols=file
 X-KDE-RequiredNumberOfUrls=1
 
 [Desktop Action earlier]
