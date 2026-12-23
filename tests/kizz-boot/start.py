@@ -50,7 +50,7 @@ try:
         look("-asks")
         s.keys("esc"); time.sleep(2); look("-escape")
         s.keys("esc"); time.sleep(2); look("-escape-again")
-        s.write("wrong"); time.sleep(1); look("-typed-wrong"); s.keys("ret"); time.sleep(6); look("-after-wrong")
+        s.write("wrong"); time.sleep(1); look("-typed-wrong"); s.keys("ret"); watch(25); look("-after-wrong")
         s.write("kizzdrive"); time.sleep(1); look("-typed"); s.keys("ret")
     if name == "signin":
         watch(80)  # the test computer can take almost a minute to get there
