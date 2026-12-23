@@ -456,6 +456,14 @@ class Comparison(unittest.TestCase):
     def test_accepted_reasons_are_narrow(self):
         ro, cpu, end = "Creating tmpfile failed: Read-only file system\n", "CPU is unsupported\n", "Failed with result 'exit-code'.\n"
         reason = lambda name, log, boot="/dev/vda3": compare.vm_reason(name + ".service", log, boot, "/dev/vda3")
+        # From the log of everything only what was said between the start and the failure counts
+        grub = "grub-boot-success.service"
+        begin, fail = f"Starting {grub} - Mark boot as successful...\n", f"{grub}: Failed with result 'exit-code'.\n"
+        whole = lambda log: reason("grub-boot-success", compare.own_part(grub, log))
+        self.assertTrue(whole("other\n" + begin + "other\n" + ro + fail + "other\n"))
+        for wrong in ("", ro + begin + fail, begin + fail + ro, begin + ro + fail + begin + fail, ro + fail, begin + ro,
+                      begin + ro + fail.replace("grub-boot-success", "other")):
+            self.assertEqual(whole(wrong), "", wrong)
         self.assertTrue(reason("grub-boot-success", ro + end))
         self.assertTrue(reason("mcelog", cpu + end + cpu + end))
         for wrong in (reason("grub-boot-success", ro + end, "/dev/vda2"), reason("grub-boot-success", ro + end, ""),
