@@ -11,7 +11,8 @@ ApplicationWindow {
     readonly property bool hudInstalled: (s.hudNative ?? false) || (s.hudFlatpak ?? false)
 
     width: 440
-    height: 720
+    // Leaves room for the title bar and the taskbar on small screens
+    height: Math.min(720, Math.max(420, Screen.height - 130))
     minimumWidth: 380
     minimumHeight: 420
     visible: true
