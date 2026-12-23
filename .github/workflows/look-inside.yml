@@ -8,35 +8,23 @@ permissions:
   contents: read
 
 jobs:
-  taskmanager:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    container: registry.fedoraproject.org/fedora:45
-    steps:
-      - run: >
-          dnf5 install -y git-core cmake ninja-build gcc-c++ extra-cmake-modules qt6-qtbase-devel qt6-qtdeclarative-devel
-          kf6-kio-devel kf6-kcoreaddons-devel kf6-kdbusaddons-devel dbus-daemon google-noto-sans-fonts
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: later
-      - run: |
-          cmake -S apps/kizz-taskmanager -B b -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build b -- -k 0
-          ctest --test-dir b --output-on-failure
-
-  pins:
+  mcelog:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: later
-      - name: What the real settings reader makes of our list, on the released system
+      - name: The service, and the condition on Intel and AMD
         run: |
-          sudo podman run --rm -v "$PWD/system_files/etc/xdg/kicker-extra-favoritesrc:/ours:ro,z" ghcr.io/kizzness/kizzos:testing bash -c '
-            f=/usr/share/kde-settings/kde-profile/default/xdg
-            echo "== Fedora: "; cat $f/kicker-extra-favoritesrc; ls -l /etc/xdg/kicker-extra-favoritesrc || true
-            cp /ours /etc/xdg/kicker-extra-favoritesrc
-            export XDG_CONFIG_DIRS=/etc/xdg:$f HOME=/tmp
-            for k in Prepend Append IgnoreDefaults; do echo "$k=[$(kreadconfig6 --file kicker-extra-favoritesrc --group General --key $k --default nothing)]"; done
-            grep -rn XDG_CONFIG_DIRS /etc/xdg/plasma-workspace/env /etc/profile.d /usr/lib/environment.d 2>/dev/null || true'
+          grep -m1 vendor_id /proc/cpuinfo
+          sudo podman run --rm ghcr.io/kizzness/kizzos:testing bash -c '
+            systemctl cat mcelog.service; ls -l /usr/bin/grep
+            mkdir -p /usr/lib/systemd/system/mcelog.service.d
+            printf "[Service]\nExecCondition=/usr/bin/grep -qm1 GenuineIntel /proc/cpuinfo\n" > /usr/lib/systemd/system/mcelog.service.d/10-kizzos.conf
+            systemd-analyze verify mcelog.service && echo "VERIFY: fine"'
+      - name: What systemd really does with such a condition
+        run: |
+          for v in GenuineIntel AuthenticAMD; do
+            printf "vendor_id : $v\n" > /tmp/$v
+            printf "[Service]\nExecCondition=/usr/bin/grep -qm1 GenuineIntel /tmp/$v\nExecStart=/bin/echo it ran\nType=oneshot\n" | sudo tee /run/systemd/system/try-$v.service > /dev/null
+            sudo systemctl daemon-reload; sudo systemctl start try-$v.service; echo "$v: $? $(systemctl show -P Result try-$v.service) failed=$(systemctl is-failed try-$v.service)"
+            sudo journalctl -u try-$v.service -o cat --no-pager
+          done
