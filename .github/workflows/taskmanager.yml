@@ -1,0 +1,109 @@
+name: Task Manager
+
+on:
+  push:
+    branches: [task-manager]
+  pull_request:
+    paths: ["apps/kizz-taskmanager/**", ".github/workflows/taskmanager.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    container: fedora:45
+    steps:
+      - name: Install build tools
+        run: >
+          dnf -y install --setopt=install_weak_deps=False
+          git-core cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel
+          desktop-file-utils
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build
+        run: |
+          cmake -S apps/kizz-taskmanager -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build build
+
+      - name: Tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Collector on the real /proc
+        run: build/smoke_real
+
+      - name: Install
+        run: |
+          DESTDIR="$PWD/root" cmake --install build --strip
+          find root -type f -exec ls -l {} +
+          desktop-file-validate root/usr/share/applications/org.kizzos.TaskManager.desktop
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: root
+          path: root
+          retention-days: 7
+
+  # A clean system with only the runtime packages, so a missing one shows up.
+  look:
+    needs: build
+    runs-on: ubuntu-26.04
+    container: fedora:45
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Install runtime packages
+        run: >
+          dnf -y install --setopt=install_weak_deps=False
+          qt6-qtbase-gui qt6-qtdeclarative qt6-qtsvg
+          google-noto-sans-vf-fonts breeze-icon-theme procps-ng
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: root
+          path: root
+
+      - name: Nothing missing
+        run: |
+          cp -r root/usr/. /usr/
+          chmod +x /usr/bin/kizz-taskmanager
+          ! ldd /usr/bin/kizz-taskmanager | grep "not found"
+          ldd /usr/bin/kizz-taskmanager | awk '/=> \//{print $3}' | xargs -r rpm -qf --qf '%{NAME}\n' | sort -u
+
+      - name: Screenshots
+        run: |
+          mkdir shots
+          for tab in apps guard startup history; do
+            kizz-taskmanager --demo --tab "$tab" --size 960x600 --screenshot "shots/$tab.png"
+          done
+          kizz-taskmanager --demo --scene calm --screenshot shots/apps-calm.png
+          kizz-taskmanager --demo --scene calm --tab guard --screenshot shots/guard-calm.png
+          kizz-taskmanager --demo --dialog close --screenshot shots/dialog-close.png
+          kizz-taskmanager --demo --dialog force --screenshot shots/dialog-force.png
+          kizz-taskmanager --demo --size 760x460 --screenshot shots/apps-small.png
+          kizz-taskmanager --demo --size 1500x900 --screenshot shots/apps-large.png
+          kizz-taskmanager --screenshot shots/apps-real.png
+
+      - name: Memory and processor use
+        run: |
+          kizz-taskmanager & pid=$!
+          sleep 20
+          grep -E '^(Rss|Pss|Private_Dirty)' "/proc/$pid/smaps_rollup"
+          ps -o rss,time,etimes,cputimes -p "$pid"
+          awk '{print "cpu ticks after 20 s:", $14+$15}' "/proc/$pid/stat"
+          pss=$(awk '/^Pss:/{print $2}' "/proc/$pid/smaps_rollup")
+          kill "$pid"
+          test "$pss" -lt $((120 * 1024))
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7
