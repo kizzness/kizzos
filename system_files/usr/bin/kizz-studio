@@ -391,7 +391,7 @@ def next_steps():
   3. Make a new, empty place. Don't open your real game until everything has worked for a while.
   4. In Studio: Assistant > ... > Manage MCP Servers > turn on "Enable Studio as MCP server".
      Skip Quick connect there. Help: {STUDIO_HELP}
-  5. Open Konsole, type claude and sign in to Claude in the browser. With Studio open, type /mcp to see the link.
+  5. Open Terminal, type claude and sign in to Claude in the browser. With Studio open, type /mcp to see the link.
 This tool never needs your password, a code or a key. Don't type one here.
 """)
 

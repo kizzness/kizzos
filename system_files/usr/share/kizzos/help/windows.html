@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Coming from Windows</title>
+<style>
+:root {
+  --back: #f6f3f2; --card: #ffffff; --line: #e4dcda; --text: #2b2224; --soft: #6a5c5f; --red: #b81a2b;
+  --key: #f3eeed; --key-line: #cfc3c1;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #1a1315; --card: #251c1f; --line: #3a2d31; --text: #f1eaeb; --soft: #b7a6aa; --red: #ff6b78;
+    --key: #35292d; --key-line: #55444a;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--back); color: var(--text); font: 16px/1.55 "Noto Sans", "Segoe UI", sans-serif; }
+main { max-width: 880px; margin: 0 auto; padding: 48px 24px 72px; }
+h1 { font-size: 38px; line-height: 1.15; margin: 0 0 10px; letter-spacing: -.02em; }
+h1::before { content: ""; display: block; width: 52px; height: 7px; margin-bottom: 20px; background: var(--red); transform: skewX(-24deg); border-radius: 2px; }
+.lead { color: var(--soft); font-size: 18px; margin: 0; max-width: 60ch; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 0; }
+nav a { color: var(--text); text-decoration: none; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; }
+nav a:hover { border-color: var(--red); }
+a:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+section { margin-top: 44px; scroll-margin-top: 20px; }
+h2 { font-size: 25px; margin: 0 0 14px; letter-spacing: -.01em; }
+h3 { font-size: 16px; margin: 0 0 8px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 24px; margin-top: 14px; }
+.card p { margin: 0 0 10px; }
+.card p:last-child, .card ol:last-child, .card ul:last-child { margin-bottom: 0; }
+ol, ul { margin: 0 0 10px; padding-left: 22px; }
+li { margin: 4px 0; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; color: var(--soft); font-weight: 500; font-size: 14px; padding: 0 12px 8px 0; }
+td { border-top: 1px solid var(--line); padding: 9px 12px 9px 0; vertical-align: top; }
+td:last-child, th:last-child { padding-right: 0; }
+.app { font-weight: 650; }
+kbd { display: inline-block; font: 600 13px/1.5 "Noto Sans", "Segoe UI", sans-serif; background: var(--key); border: 1px solid var(--key-line); border-bottom-width: 2px; border-radius: 6px; padding: 0 7px; white-space: nowrap; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.two .card { margin: 0; }
+.keys td:first-child { width: 46%; }
+.soft { color: var(--soft); }
+@media (max-width: 680px) {
+  main { padding: 28px 16px 48px; }
+  h1 { font-size: 31px; }
+  .two { grid-template-columns: 1fr; }
+  .card { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Coming from Windows</h1>
+  <p class="lead">kizzOS isn't Windows, but most things are where you expect them. This page also works without internet.</p>
+  <nav aria-label="On this page">
+    <a href="#where">Where things are</a>
+    <a href="#apps">Get apps</a>
+    <a href="#updates">Updates and going back</a>
+    <a href="#keys">Shortcuts</a>
+    <a href="#more">Good to know</a>
+  </nav>
+</header>
+
+<section id="where">
+  <h2>Where things are</h2>
+  <div class="card">
+    <p>Press <kbd>Win</kbd> and type the name of what you want. That finds almost everything.</p>
+    <p>The taskbar hides at the bottom. Move the mouse to the bottom edge and it comes up.</p>
+  </div>
+  <div class="card">
+    <table>
+      <thead><tr><th>On Windows</th><th>Here</th><th>Quick way</th></tr></thead>
+      <tbody>
+        <tr><td>File Explorer</td><td><b class="app">Files</b></td><td><kbd>Win</kbd> <kbd>E</kbd></td></tr>
+        <tr><td>Microsoft Store</td><td><b class="app">App Store</b></td><td>Start</td></tr>
+        <tr><td>Settings, Control Panel</td><td><b class="app">Settings</b></td><td><kbd>Win</kbd> <kbd>I</kbd></td></tr>
+        <tr><td>Wi-Fi, volume and other quick settings</td><td><b class="app">Control Center</b></td><td><kbd>Win</kbd> <kbd>A</kbd></td></tr>
+        <tr><td>Task Manager</td><td><b class="app">Task Manager</b></td><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Esc</kbd></td></tr>
+        <tr><td>Edge or Chrome</td><td><b class="app">Brave</b></td><td>Taskbar</td></tr>
+        <tr><td>Snipping Tool</td><td><b class="app">Snipping Tool</b></td><td><kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd></td></tr>
+        <tr><td>Photos</td><td><b class="app">Photos</b></td><td>Start</td></tr>
+        <tr><td>Media Player</td><td><b class="app">Video Player</b></td><td>Start</td></tr>
+        <tr><td>Notepad</td><td><b class="app">Notepad</b></td><td>Start</td></tr>
+        <tr><td>Volume of each app</td><td><b class="app">Kizz Audio</b></td><td>Start</td></tr>
+        <tr><td>Windows Security</td><td><b class="app">Kizz Scan</b></td><td>Start</td></tr>
+        <tr><td>Xbox Game Bar</td><td><b class="app">Game Mode</b></td><td><kbd>Win</kbd> <kbd>G</kbd></td></tr>
+        <tr><td>Command Prompt</td><td><b class="app">Terminal</b></td><td>Start</td></tr>
+        <tr><td>System information</td><td><b class="app">About this PC</b></td><td><kbd>Win</kbd> <kbd>Pause</kbd></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h3>Your files</h3>
+    <p>There is no C: drive. Your own files are in <b>Home</b>, in folders like Documents, Downloads and Pictures. USB sticks and other drives show up on the left side of Files. So does the <b>Trash</b>, which is the Recycle Bin.</p>
+  </div>
+</section>
+
+<section id="apps">
+  <h2>Get apps</h2>
+  <div class="two">
+    <div class="card">
+      <h3>Install an app</h3>
+      <ol>
+        <li>Open <b class="app">App Store</b>.</li>
+        <li>Search for the app.</li>
+        <li>Click <b>Install</b>. Later it is in Start.</li>
+      </ol>
+      <p>To get rid of an app, open its page there and click <b>Remove</b>. Apps from the App Store update by themselves.</p>
+    </div>
+    <div class="card">
+      <h3>Programs made for Windows</h3>
+      <p>Files that end in .exe or .msi are made for Windows and don't run here by themselves. You don't need to look for downloads on websites.</p>
+      <p>Double-click one anyway, and kizzOS tells you where to get the app instead.</p>
+    </div>
+    <div class="card">
+      <h3>Roblox</h3>
+      <p>To make games, open <b class="app">Set up Roblox Studio</b> in Start. It asks before every step.</p>
+      <p>To play, get Sober from the App Store. It is made by volunteers, not by Roblox.</p>
+    </div>
+    <div class="card">
+      <h3>Games</h3>
+      <p>Get Steam from the App Store. Many Windows games work with it.</p>
+      <p>Some online games only allow Windows. Apex Legends and Rainbow Six Siege are two of them.</p>
+    </div>
+  </div>
+</section>
+
+<section id="updates">
+  <h2>Updates and going back</h2>
+  <div class="two">
+    <div class="card">
+      <h3>Updates</h3>
+      <p>kizzOS looks for updates once a day and downloads them quietly. A new version starts the next time you restart. It never restarts by itself.</p>
+      <p>To look right now, press <kbd>Win</kbd> <kbd>A</kbd>, go to <b>Updates</b> and click <b>Check now</b>.</p>
+    </div>
+    <div class="card">
+      <h3>Something broke after an update?</h3>
+      <ol>
+        <li>Press <kbd>Win</kbd> <kbd>A</kbd> and go to <b>Updates</b>.</li>
+        <li>Click <b>Undo last update</b> and type your password.</li>
+        <li>Restart.</li>
+      </ol>
+      <p>Your files and apps stay. System settings you changed since that update go back too. Updates then wait until you click <b>Turn updates on</b>.</p>
+      <p>No such button? Then there is no older version to go back to.</p>
+    </div>
+  </div>
+</section>
+
+<section id="keys">
+  <h2>Shortcuts</h2>
+  <p class="soft">Copy, paste, undo and the other usual <kbd>Ctrl</kbd> keys work like on Windows.</p>
+  <div class="two">
+    <div class="card">
+      <h3>Windows on the screen</h3>
+      <table class="keys"><tbody>
+        <tr><td><kbd>Alt</kbd> <kbd>Tab</kbd></td><td>Switch to another window</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>Tab</kbd></td><td>See all open windows</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>&larr;</kbd> or <kbd>&rarr;</kbd></td><td>Fill the left or right half</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>&uarr;</kbd></td><td>Make it as big as the screen</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>&darr;</kbd></td><td>Make it smaller, then hide it</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>D</kbd></td><td>Show the desktop</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>M</kbd></td><td>Hide all windows</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>Ctrl</kbd> <kbd>T</kbd></td><td>Keep a window on top</td></tr>
+        <tr><td><kbd>Alt</kbd> <kbd>F4</kbd></td><td>Close the window</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>1</kbd> to <kbd>9</kbd></td><td>Open that app on the taskbar</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h3>Open things</h3>
+      <table class="keys"><tbody>
+        <tr><td><kbd>Win</kbd></td><td>Start</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>S</kbd> or <kbd>R</kbd></td><td>Search, or run something</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>E</kbd></td><td>Files</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>I</kbd></td><td>Settings</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>A</kbd></td><td>Control Center</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>K</kbd></td><td>Connect Bluetooth devices</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>P</kbd></td><td>Choose which screen to use</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>L</kbd></td><td>Lock the PC</td></tr>
+        <tr><td><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Del</kbd></td><td>Sign out, restart or shut down</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h3>Pictures of the screen</h3>
+      <table class="keys"><tbody>
+        <tr><td><kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd></td><td>Snip a part of the screen</td></tr>
+        <tr><td><kbd>PrtScn</kbd></td><td>Copy the whole screen</td></tr>
+        <tr><td><kbd>Alt</kbd> <kbd>PrtScn</kbd></td><td>Copy just this window</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>PrtScn</kbd></td><td>Save the whole screen as a picture</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>Alt</kbd> <kbd>R</kbd></td><td>Start or stop a video of the screen</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h3>Typing and files</h3>
+      <table class="keys"><tbody>
+        <tr><td><kbd>Win</kbd> <kbd>V</kbd></td><td>Things you copied before</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>.</kbd></td><td>Emoji</td></tr>
+        <tr><td><kbd>F2</kbd></td><td>Rename a file</td></tr>
+        <tr><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd></td><td>New folder</td></tr>
+        <tr><td><kbd>Del</kbd></td><td>Move to the trash</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>+</kbd> or <kbd>-</kbd></td><td>Zoom the screen</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section id="more">
+  <h2>Good to know</h2>
+  <div class="card">
+    <h3>Some windows show an app's other name</h3>
+    <p>The name at the top of a window comes from the app, and kizzOS can't change it. Searching for either name works.</p>
+    <table>
+      <thead><tr><th>In Start</th><th>In the window</th></tr></thead>
+      <tbody>
+        <tr><td><b class="app">Files</b></td><td>Dolphin</td></tr>
+        <tr><td><b class="app">App Store</b></td><td>Discover</td></tr>
+        <tr><td><b class="app">Settings</b></td><td>System Settings</td></tr>
+        <tr><td><b class="app">Terminal</b></td><td>Konsole</td></tr>
+        <tr><td><b class="app">Snipping Tool</b></td><td>Spectacle</td></tr>
+        <tr><td><b class="app">Photos</b></td><td>Gwenview</td></tr>
+        <tr><td><b class="app">Video Player</b></td><td>Haruna</td></tr>
+        <tr><td><b class="app">Camera</b></td><td>Kamoso</td></tr>
+        <tr><td><b class="app">Notepad</b></td><td>KWrite</td></tr>
+        <tr><td><b class="app">Zip Files</b></td><td>Ark</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="two">
+    <div class="card">
+      <h3>Change how it looks</h3>
+      <p>Press <kbd>Win</kbd> <kbd>A</kbd>, go to <b>Look</b> and click <b>Change look</b>. If you don't like it, click <b>Undo look change</b>.</p>
+    </div>
+    <div class="card">
+      <h3>Viruses</h3>
+      <p><b class="app">Kizz Scan</b> checks new and changed files while you aren't using the PC. You can also right-click a file and pick <b>Scan this</b>. No scanner finds everything.</p>
+    </div>
+    <div class="card">
+      <h3>When it asks for a password</h3>
+      <p>Some changes to the system need the password you use to sign in. If you didn't start anything, click Cancel.</p>
+    </div>
+    <div class="card">
+      <h3>BIOS</h3>
+      <p>Open <b class="app">Restart to BIOS</b> in Start. It asks before it restarts.</p>
+    </div>
+  </div>
+</section>
+</main>
+</body>
+</html>

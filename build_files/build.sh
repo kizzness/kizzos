@@ -81,6 +81,10 @@ chmod 0755 /usr/libexec/kizzos-app-icons
 # Fewer programs starting with the desktop. All of them can be turned back on
 python3 /ctx/trim.py
 
+# Plain names, and an explanation when someone opens a Windows program. After the last app and the browser's defaults
+python3 /ctx/names.py
+bash /ctx/windows.sh
+
 # Name. ID stays "fedora" so apps and drivers still recognise the system
 sed -i \
   -e 's|^NAME=.*|NAME="kizzOS"|' \

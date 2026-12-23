@@ -1,0 +1,336 @@
+#!/usr/bin/python3 -I
+"""Opened by a double-click on a Windows program. Says in plain words what it is and where to get the app for kizzOS.
+
+It never runs the file and never downloads anything. It reads a little of the file to find the program's name, and
+treats that name as text from a stranger.
+"""
+import os, re, stat, struct, subprocess, sys, unicodedata
+
+TITLE = "Windows program"
+BOTTLES = "com.usebottles.bottles"
+
+# ---------- programs we know ----------
+
+# name, what to do, target, the sentence after "is a Windows program", names it goes by (without spaces and versions)
+#   store: a page in the App Store. Every id was looked up on Flathub on 2026-12-23
+#   web:   a website    studio: our own setup    have: nothing to do, only the sentence
+STORE = "There is a version for kizzOS in the App Store."
+KNOWN = [
+    ("Roblox Studio", "studio", "", "kizzOS has its own way to set up Roblox Studio. It asks before every step.",
+     "robloxstudio robloxstudiobeta"),
+    ("Roblox", "store", "org.vinegarhq.Sober",
+     "To play Roblox here, get Sober from the App Store. It is made by volunteers, not by Roblox.", "roblox robloxplayer robloxplayerbeta"),
+    ("Steam", "store", "com.valvesoftware.Steam", STORE, "steam"),
+    ("Discord", "store", "com.discordapp.Discord", STORE, "discord"),
+    ("Google Chrome", "store", "com.google.Chrome", STORE, "chrome googlechrome googlechromeenterprise googlechromeenterprise64"),
+    ("Firefox", "store", "org.mozilla.firefox", STORE, "firefox mozillafirefox"),
+    ("Brave", "have", "", "Brave is already on this PC. You find it in Start.", "brave bravebrowser bravebrowserorigin braveorigin"),
+    ("Microsoft Edge", "store", "com.microsoft.Edge", STORE, "edge microsoftedge"),
+    ("Opera", "store", "com.opera.Opera", STORE, "opera operabrowser"),
+    ("Vivaldi", "store", "com.vivaldi.Vivaldi", STORE, "vivaldi"),
+    ("Spotify", "store", "com.spotify.Client", STORE, "spotify"),
+    ("OBS Studio", "store", "com.obsproject.Studio", STORE, "obs obsstudio"),
+    ("VLC", "store", "org.videolan.VLC", STORE, "vlc vlcmediaplayer"),
+    ("7-Zip", "have", "", "You don't need it here. Double-click a zip, 7z or rar file and it opens.", "7z 7zip"),
+    ("WinRAR", "have", "", "You don't need it here. Double-click a zip, 7z or rar file and it opens.", "winrar wrar rarlab"),
+    ("Epic Games", "store", "com.heroicgameslauncher.hgl", "To play your Epic games here, get Heroic from the App Store.",
+     "epic epicgames epicgameslauncher"),
+    ("GOG Galaxy", "store", "com.heroicgameslauncher.hgl", "To play your GOG games here, get Heroic from the App Store.",
+     "gog goggalaxy galaxy"),
+    ("Minecraft", "store", "com.mojang.Minecraft", STORE + " It plays the Java Edition.", "minecraft minecraftlauncher"),
+    ("Prism Launcher", "store", "org.prismlauncher.PrismLauncher", STORE, "prism prismlauncher"),
+    ("Modrinth", "store", "com.modrinth.ModrinthApp", STORE, "modrinth"),
+    ("Blender", "store", "org.blender.Blender", STORE, "blender"),
+    ("Obsidian", "store", "md.obsidian.Obsidian", STORE, "obsidian"),
+    ("Visual Studio Code", "store", "com.visualstudio.code", STORE, "vscode visualstudiocode microsoftvisualstudiocode"),
+    ("Claude", "web", "https://claude.ai", "Claude works in your browser.", "claude claudedesktop"),
+    ("CapCut", "web", "https://www.capcut.com", "CapCut also works in your browser.", "capcut*"),
+    ("WhatsApp", "web", "https://web.whatsapp.com", "WhatsApp works in your browser.", "whatsapp whatsappdesktop"),
+    ("Microsoft Teams", "web", "https://teams.microsoft.com", "Teams works in your browser.", "teams msteams microsoftteams"),
+    ("Microsoft Office", "store", "org.libreoffice.LibreOffice",
+     "LibreOffice from the App Store opens Word, Excel and PowerPoint files.", "office microsoftoffice microsoft365"),
+    ("LibreOffice", "store", "org.libreoffice.LibreOffice", STORE, "libreoffice"),
+    ("Notepad++", "store", "com.github.dail8859.NotepadNext", "Notepad Next in the App Store is very close to it.",
+     "npp notepadplusplus notepad++"),
+    ("Medal", "have", "", "kizzOS can save clips by itself. Press Win+G.", "medal medaltv"),
+    ("GIMP", "store", "org.gimp.GIMP", STORE, "gimp"),
+    ("Krita", "store", "org.kde.krita", STORE, "krita"),
+    ("Inkscape", "store", "org.inkscape.Inkscape", STORE, "inkscape"),
+    ("Audacity", "store", "org.audacityteam.Audacity", STORE, "audacity"),
+    ("Kdenlive", "store", "org.kde.kdenlive", STORE, "kdenlive"),
+    ("HandBrake", "store", "fr.handbrake.ghb", STORE, "handbrake"),
+    ("Godot", "store", "org.godotengine.Godot", STORE, "godot godotengine"),
+    ("Unity Hub", "store", "com.unity.UnityHub", STORE, "unityhub"),
+    ("Telegram", "store", "org.telegram.desktop", STORE, "telegram telegramdesktop tsetup tportable"),
+    ("Signal", "store", "org.signal.Signal", STORE, "signal signaldesktop"),
+    ("Slack", "store", "com.slack.Slack", STORE, "slack"),
+    ("Zoom", "store", "us.zoom.Zoom", STORE, "zoom zoommeetings zoomworkplace"),
+    ("Thunderbird", "store", "org.mozilla.thunderbird", STORE, "thunderbird mozillathunderbird"),
+    ("qBittorrent", "store", "org.qbittorrent.qBittorrent", STORE, "qbittorrent"),
+    ("Bitwarden", "store", "com.bitwarden.desktop", STORE, "bitwarden"),
+    ("KeePassXC", "store", "org.keepassxc.KeePassXC", STORE, "keepassxc"),
+    ("FileZilla", "store", "org.filezillaproject.Filezilla", STORE, "filezilla"),
+    ("AnyDesk", "store", "com.anydesk.Anydesk", STORE, "anydesk"),
+    ("Parsec", "store", "com.parsecgaming.parsec", STORE, "parsec"),
+    ("Plex", "store", "tv.plex.PlexDesktop", STORE, "plex"),
+    ("OpenRGB", "store", "org.openrgb.OpenRGB", STORE, "openrgb"),
+    ("Proton VPN", "have", "", "Proton VPN is already on this PC. You find it in Start.", "protonvpn"),
+    ("AMD Software", "have", "", "It is for graphics drivers, and kizzOS already has the ones for AMD.",
+     "amdsoftware* whqlamdsoftware* amdcatalyst* radeonsoftware*"),
+    ("this", "have", "", "It is a helper that only Windows programs need.",
+     "vcredist* microsoftvisualc++*redistributable* dotnet* ndp* windowsdesktopruntime* dxwebsetup directx*"),
+]
+# Tools that wrap other programs leave their own name in the file. That says nothing about what is inside
+WRAPPERS = {"7zip", "winrar", "wrar", "nsis", "nullsoft", "innosetup", "installshield", "microsoftwindowsoperating", "internetexplorer",
+            "electron", "installforge", "advanced", "wix"}
+# Parts of file names that aren't the program's name
+NOISE = set("setup install installs installer installers installation uninstall uninstaller bootstrapper stub win windows winx"
+            " x86 x64 amd64 arm64 bit user system full online offline web latest stable release final version ver"
+            " application client launcher desktop portable standalone minimalsetup copy download gui bin exe msi msix appx"
+            " inc ltd llc corp corporation gmbh for the en us new".split())
+
+
+# ---------- names ----------
+
+def clean(text, longest=60):
+    """Text from a file, safe to show: one line, no invisible characters, nothing kdialog reads as formatting."""
+    text = unicodedata.normalize("NFKC", text[:1000])
+    text = "".join(" " if c.isspace() else c for c in text if c.isspace() or unicodedata.category(c)[0] != "C")
+    text = " ".join(re.sub(r"[<>&\\\"]", " ", text).split())
+    if len(text) > longest:
+        text = text[:longest - 10].rstrip() + "..." + text[-7:].lstrip()
+    return text
+
+
+def parts(text):
+    """The words of a name without versions and words like Setup. Words that were written as one stay together."""
+    text = re.sub(r"[®™©]|\((R|TM|C)\)", " ", text, flags=re.I)
+    text = re.sub(r"\b7-zip", "7zip", text, flags=re.I)
+    kept = []
+    for word in re.split(r"[^\w+]+|_+", text):
+        glued = ""
+        # RobloxStudioInstaller: Roblox, Studio, Installer
+        for i, bit in enumerate(re.findall(r"[A-Z]+(?![a-z])[\d+]*|[A-Z]?[^A-Z]+", word)):
+            first = not kept and not glued
+            if bit.lower() in NOISE or (re.search(r"\d", bit) and not first):
+                continue
+            if first and i == 0:
+                bit = re.sub(r"(?<=[^\W\d])\d+$", "", bit)  # 7z2409 is 7z
+                if bit.isdigit():
+                    continue
+            glued += bit
+        if glued and glued.lower() not in NOISE:
+            kept.append(glued)
+    return kept
+
+
+def key(text):
+    return "".join(parts(text)).lower()
+
+
+def known(name):
+    if name:
+        for app in KNOWN:
+            for alias in app[4].split():
+                pattern = ".*".join(re.escape(p) for p in alias.split("*"))
+                if re.fullmatch(pattern, name):
+                    return app
+    return None
+
+
+def recognize(filename, product):
+    """(program we know or None, words to search the App Store for)"""
+    stem = os.path.splitext(filename)[0]
+    from_file, from_product = key(stem), key(product)
+    if from_product in WRAPPERS:
+        from_product = ""
+    app = known(from_file) or known(from_product)
+    search = " ".join(parts(product)[:4]) if from_product else " ".join(parts(stem)[:4])
+    return app, clean(re.sub(r"^\W+", "", search), 40)
+
+
+# ---------- reading the file ----------
+
+class Broken(Exception):
+    """Not a program, or one that is damaged or made to confuse us."""
+
+
+ODD = (OSError, ValueError, OverflowError, struct.error, Broken)
+
+
+def product_name(path):
+    """ProductName from the version information of a Windows program, or "". Reads a few small pieces at most."""
+    try:
+        # NONBLOCK: a pipe with the name of a program must not make us wait for ever
+        handle = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+        with os.fdopen(handle, "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                return ""
+            return find_product(f)
+    except ODD:
+        return ""
+
+
+def piece(f, at, size):
+    if at < 0 or not 0 <= size <= 65536:
+        raise Broken
+    f.seek(at)
+    data = f.read(size)
+    if len(data) != size:
+        raise Broken
+    return data
+
+
+def find_product(f):
+    if piece(f, 0, 2) != b"MZ":
+        return ""
+    head = struct.unpack("<I", piece(f, 60, 4))[0]
+    signature, _, sections, _, _, _, optional, _ = struct.unpack("<4sHHIIIHH", piece(f, head, 24))
+    if signature != b"PE\0\0" or sections > 96:
+        raise Broken
+    header = piece(f, head + 24, optional)
+    table = {0x10B: 96, 0x20B: 112}.get(struct.unpack_from("<H", header)[0])  # 32 and 64 bit
+    if table is None or struct.unpack_from("<I", header, table - 4)[0] < 3:
+        return ""
+    resources = struct.unpack_from("<I", header, table + 16)[0]  # third entry: resources
+    if not resources:
+        return ""
+    spans = []
+    rows = piece(f, head + 24 + optional, 40 * sections)
+    for i in range(sections):
+        in_memory, start, size, at = struct.unpack_from("<4I", rows, 40 * i + 8)
+        spans.append((start, min(size, in_memory or size), at))
+
+    def place(address):
+        for start, size, at in spans:
+            if start <= address < start + size:
+                return at + address - start
+        raise Broken
+
+    base = place(resources)
+
+    def entries(offset):
+        named, numbered = struct.unpack("<HH", piece(f, base + offset + 12, 4))
+        count = min(named + numbered, 256)
+        data = piece(f, base + offset + 16, 8 * count)
+        return [struct.unpack_from("<II", data, 8 * i) for i in range(count)]
+
+    # Three levels: kind of thing (16 is version information), number, language. Always the first one
+    offset = next((to for kind, to in entries(0) if kind == 16), None)
+    if offset is None:
+        return ""
+    for _ in range(2):
+        if not offset & 0x80000000:
+            raise Broken
+        inside = entries(offset & 0x7FFFFFFF)
+        if not inside:
+            return ""
+        offset = inside[0][1]
+    if offset & 0x80000000:
+        raise Broken
+    address, size = struct.unpack("<II", piece(f, base + offset, 8))
+    data = piece(f, place(address), min(size, 65536))
+
+    # Entry: length, value length in characters, kind, name, empty space up to a multiple of 4, value
+    name = "ProductName\0".encode("utf-16-le")
+    at = data.find(name)
+    while at >= 0 and at % 2:
+        at = data.find(name, at + 1)
+    if at < 6:
+        return ""
+    length = struct.unpack_from("<H", data, at - 4)[0]
+    start = (at + len(name) + 3) & ~3
+    value = data[start:start + 2 * min(length, 200)]
+    return clean(value.decode("utf-16-le", "ignore").split("\0")[0])
+
+
+# ---------- windows ----------
+
+def dialog(*args):
+    """The number of the button: 0, 1 or 2. Anything unexpected counts as closing the window."""
+    try:
+        code = subprocess.run(["kdialog", "--title", TITLE, *args], stdin=subprocess.DEVNULL).returncode
+    except OSError as e:
+        print(f"kizzos-windows-program: {e}", file=sys.stderr)
+        return 2
+    return code if code in (0, 1) else 2
+
+
+def start(*command):
+    try:
+        subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError:
+        dialog("--sorry", "That didn't open. Try it from Start instead.")
+
+
+def store_page(app_id):
+    start("xdg-open", f"appstream://{app_id}")
+
+
+def store_search(words):
+    start("plasma-discover", *(["--search", words] if words else []))
+
+
+def has_bottles():
+    try:
+        return subprocess.run(["flatpak", "info", BOTTLES], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=15).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def bottles():
+    text = ("Bottles is an extra app that can run some Windows programs. It may not work, and most online games with "
+            "anti-cheat refuse it. Only try programs you trust.\n\n")
+    if has_bottles():
+        text += "In Bottles, make a bottle and open it. Then click Run Executable and pick your file."
+        if dialog("--warningcontinuecancel", text, "--continue-label", "Open Bottles", "--cancel-label", "Close") == 0:
+            start("flatpak", "run", BOTTLES)
+    else:
+        text += "You don't have Bottles yet. The next step only shows it in the App Store. You decide there."
+        if dialog("--warningcontinuecancel", text, "--continue-label", "Show Bottles", "--cancel-label", "Close") == 0:
+            store_page(BOTTLES)
+
+
+def explain(path):
+    filename = os.path.basename(path)
+    shown = clean(filename) or "This file"
+    ending = os.path.splitext(filename)[1].lower()
+    if ending in (".dll", ".sys", ".drv", ".ocx", ".cpl", ".efi", ".386", ".vxd"):
+        dialog("--msgbox", f"{shown} is a part of a Windows program. It can't be opened by itself.")
+        return
+    app, search = recognize(filename, product_name(path))
+    intro = f"{shown} is a Windows program, so it can't run here by itself."
+    if app and app[1] == "have":
+        dialog("--msgbox", f"{intro}\n\n{app[3]}")
+        return
+    if app:
+        text = f"{intro}\n\n{app[3]}"
+        button = {"store": "Open App Store", "web": "Open website", "studio": "Set up Studio"}[app[1]]
+    else:
+        text = f"{intro}\n\nThe App Store may have the same app, or one that does the same job."
+        button = "Search App Store" if search else "Open App Store"
+    pick = dialog("--yesnocancel", text, "--yes-label", button, "--no-label", "Try another way", "--cancel-label", "Close")
+    if pick == 1:
+        bottles()
+    elif pick == 0:
+        if not app:
+            store_search(search)
+        elif app[1] == "store":
+            store_page(app[2])
+        elif app[1] == "web":
+            start("xdg-open", app[2])
+        else:
+            start("konsole", "-e", "/usr/bin/kizz-studio")
+
+
+def main():
+    if len(sys.argv) < 2:
+        dialog("--msgbox", "Double-click a Windows program, and this tells you where to get the app for kizzOS.")
+        return
+    explain(sys.argv[1])  # with several files only the first, instead of one window after another
+
+
+if __name__ == "__main__":
+    main()

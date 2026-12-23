@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Help
+Comment=Coming from Windows: where things are and how they work
+Exec=xdg-open /usr/share/kizzos/help/windows.html
+Icon=help-browser
+Terminal=false
+Categories=Documentation;
+Keywords=help;windows;guide;start;shortcuts;keys;update;undo;install;how;manual;tips;

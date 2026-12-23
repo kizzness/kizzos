@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=About this Windows program
+Comment=Says what a Windows program is and where to get the app for kizzOS. Never runs it
+Exec=/usr/libexec/kizzos-windows-program %F
+Icon=application-x-ms-dos-executable
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+MimeType=application/x-kizzos-windows-program;application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-ms-dos-executable;application/x-dosexec;application/x-ms-ne-executable;application/x-lx-executable;application/x-msi;application/msix;application/appx;

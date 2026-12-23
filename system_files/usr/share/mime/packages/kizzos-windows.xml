@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Why Windows programs get a type of their own: with the normal one, Files treats an .exe like a Linux program. It asks
+     "Would you like to launch this file?" first, and on USB sticks it even tries to run it and shows an error.
+     The weight and the priority have to be higher than those in freedesktop.org.xml (50 and 90 in version 2.5.1). -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-kizzos-windows-program">
+    <comment>Windows program</comment>
+    <icon name="application-x-ms-dos-executable"/>
+    <generic-icon name="application-x-executable"/>
+    <magic priority="95">
+      <match type="string" value="MZ" offset="0"/>
+    </magic>
+    <glob pattern="*.exe" weight="100"/>
+  </mime-type>
+</mime-info>
