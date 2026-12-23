@@ -143,6 +143,26 @@ class Plan(unittest.TestCase):
             breaking.during_download(self.m, self.report, self.args, {}, {})
         self.assertEqual(self.m.cuts, 0)
 
+    def rounds(self, grows):
+        size = [5000]
+
+        def run(command, user=None, limit=60):
+            if command == "bootc rollback":
+                self.versions.update(staged=None, booted="OLD")
+            size[0] += grows
+            return 0, f"{size[0]}M\n", ""
+        self.m.run = run
+        self.swap(breaking.upgrade, "restart", lambda m: self.versions["staged"] and self.versions.update(staged=None, booted="NEW"))
+        breaking.ten_rounds(self.m, self.report, self.args, {}, {})
+        return self.failed()
+
+    def test_ten_rounds(self):
+        self.assertEqual(self.rounds(0), 0)
+        self.assertEqual(self.report.count(breaking.compare.PASSED), 5 * breaking.ROUNDS + 1)
+
+    def test_ten_rounds_that_fill_the_drive(self):
+        self.assertEqual(self.rounds(100), 1)
+
     def test_every_step_is_in_a_part_and_has_a_title(self):
         used = {step for part in breaking.PARTS.values() for step in part}
         self.assertEqual(used, set(breaking.TITLES))

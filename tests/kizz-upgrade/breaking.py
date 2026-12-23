@@ -7,6 +7,7 @@ import compare
 import upgrade
 from upgrade import MINUTE, NOTE, USER, Stop, must, system, wait
 
+ROUNDS = 10
 FILLER = "/var/kizz-test-filler"
 ROOM = 40  # MB left on the full drive. An update shares most files with the version before, 200 were enough for one
 # Seconds after the restart was asked for. After 3 the switch to the new version was already done once, so most come before that
@@ -118,6 +119,24 @@ def during_restart(m, report, args, v, state):
         report.note(f"Cut {seconds} seconds into the restart", "it came back with the " + ("new" if now == args.new else "old") + " version")
 
 
+def ten_rounds(m, report, args, v, state):
+    """Ten updates and ten times back, like the Roadmap asks for. The drive must not fill up on the way"""
+    used = lambda: int(must(m, "Reading the used space", "df --output=used -BM /sysroot | tail -1").strip(" M"))
+    sizes = []
+    for i in range(1, ROUNDS + 1):
+        download(m, report, args, f"in round {i}")
+        upgrade.restart(m)
+        if still_fine(m, report, args, f"after update {i}", [args.new]) != args.new:
+            raise Stop("It didn't start the new version, so the next rounds would show nothing")
+        must(m, "Going back", "bootc rollback", limit=5 * MINUTE)
+        upgrade.restart(m)
+        if still_fine(m, report, args, f"after going back {i}") != args.old:
+            raise Stop("It didn't start the version before, so the next rounds would show nothing")
+        sizes.append(used())
+    grown = sizes[-1] - sizes[0]
+    report.note("Used space after each round, in MB", ", ".join(map(str, sizes)))
+    report.check("The drive doesn't fill up", "" if grown < 500 else f"{grown} MB more than after the first round")
+
 def in_the_end(m, report, args, v, state):
     if system(m)["booted"] != args.new:
         if system(m)["staged"] != args.new:
@@ -140,12 +159,14 @@ TITLES = {
     during_download: "The power goes out during the download",
     while_waiting: "The power goes out when the new version waits for the restart",
     during_restart: "The power goes out during the restart",
+    ten_rounds: "Ten updates, and ten times back",
     in_the_end: "After all that, the update works and nothing is lost",
 }
-# Two machines, so a problem in one part doesn't hide the other
+# A machine for each, so a problem in one part doesn't hide the other
 PARTS = {
     "drive": [start, damaged, full_drive, in_the_end],
     "power": [start, during_download, while_waiting, during_restart, in_the_end],
+    "many": [start, ten_rounds, in_the_end],
 }
 
 if __name__ == "__main__":
