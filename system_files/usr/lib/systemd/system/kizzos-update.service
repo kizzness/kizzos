@@ -3,6 +3,7 @@ Description=Download kizzOS updates quietly (used at the next restart)
 Wants=network-online.target
 After=network-online.target
 ConditionPathExists=/run/ostree-booted
+ConditionPathExists=!/var/lib/kizzos/updates-paused
 
 [Service]
 Type=oneshot
