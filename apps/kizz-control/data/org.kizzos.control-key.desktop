@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Control Center
+Exec=/usr/bin/kizz-control
+X-KDE-Shortcuts=Meta+A
+StartupNotify=false

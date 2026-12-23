@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<policyconfig>
+  <vendor>kizzOS</vendor>
+  <action id="org.kizzos.control.check">
+    <description>Check for kizzOS updates</description>
+    <message>Checking for updates needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/kizz-control-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">check</annotate>
+  </action>
+  <action id="org.kizzos.control.undo">
+    <description>Go back to the previous kizzOS version</description>
+    <message>Going back to the previous version needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/kizz-control-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">undo</annotate>
+  </action>
+  <action id="org.kizzos.control.resume">
+    <description>Turn kizzOS updates on again</description>
+    <message>Turning updates on needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/kizz-control-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">resume</annotate>
+  </action>
+</policyconfig>

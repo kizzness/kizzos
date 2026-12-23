@@ -1,0 +1,329 @@
+#include "backend.h"
+
+#include "parse.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QHash>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QtConcurrentRun>
+#include <algorithm>
+#include <memory>
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+const QString kPaused = u"/var/lib/kizzos/updates-paused"_s;
+const QString kBrightService = u"org.kde.ScreenBrightness"_s;
+const QString kBrightPath = u"/org/kde/ScreenBrightness"_s;
+
+QStringList getProperty(const QString &service, const QString &path, const QString &interface, const QString &name)
+{
+    return {u"--user"_s, u"--json=short"_s, u"get-property"_s, service, path, interface, name};
+}
+
+} // namespace
+
+Backend::Backend(bool demo, QObject *parent)
+    : QObject(parent)
+    , m_demo(demo)
+{
+    if (m_demo) {
+        fillDemo();
+        return;
+    }
+    connect(&m_timer, &QTimer::timeout, this, &Backend::refreshQuick);
+    m_timer.start(5000);
+    refreshQuick();
+    refreshSystem();
+}
+
+void Backend::put(const QString &key, const QVariant &value)
+{
+    if (m_state.value(key) == value && m_state.contains(key))
+        return;
+    m_state.insert(key, value);
+    Q_EMIT stateChanged();
+}
+
+void Backend::say(const QString &message)
+{
+    if (m_message == message)
+        return;
+    m_message = message;
+    Q_EMIT messageChanged();
+}
+
+void Backend::setBusy(const QString &busy)
+{
+    if (m_busy == busy)
+        return;
+    m_busy = busy;
+    Q_EMIT busyChanged();
+}
+
+void Backend::run(const QString &program, const QStringList &args, Done done, int timeoutMs)
+{
+    auto *p = new QProcess(this);
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert(u"LC_ALL"_s, u"C.UTF-8"_s); // the output is read by us, not by people
+    p->setProcessEnvironment(env);
+    p->setStandardErrorFile(QProcess::nullDevice());
+    p->setStandardInputFile(QProcess::nullDevice());
+    auto told = std::make_shared<bool>(false);
+    const auto finish = [p, done = std::move(done), told](int code) {
+        if (*told)
+            return;
+        *told = true;
+        const QByteArray out = code == 0 ? p->readAllStandardOutput() : QByteArray();
+        p->deleteLater();
+        done(code, out);
+    };
+    connect(p, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+        finish(status == QProcess::NormalExit ? code : -1);
+    });
+    connect(p, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart)
+            finish(-1);
+    });
+    if (timeoutMs > 0)
+        QTimer::singleShot(timeoutMs, p, &QProcess::kill);
+    p->start(program, args);
+}
+
+void Backend::change(const QString &program, const QStringList &args, const QString &failed)
+{
+    if (m_demo)
+        return;
+    run(program, args, [this, failed](int code, const QByteArray &) {
+        say(code == 0 ? QString() : failed);
+        refreshQuick();
+    });
+}
+
+void Backend::refreshQuick()
+{
+    run(u"nmcli"_s, {u"-t"_s, u"-f"_s, u"TYPE,STATE,CONNECTION"_s, u"device"_s}, [this](int, const QByteArray &out) {
+        const QVariantMap wifi = kizz::parseWifi(QString::fromUtf8(out));
+        put(u"wifiPresent"_s, wifi.value(u"present"_s));
+        put(u"network"_s, wifi.value(u"network"_s));
+    });
+    run(u"nmcli"_s, {u"-t"_s, u"-f"_s, u"WIFI"_s, u"radio"_s}, [this](int, const QByteArray &out) {
+        put(u"wifi"_s, out.trimmed() == "enabled");
+    });
+    run(u"nmcli"_s, {u"-t"_s, u"-f"_s, u"NAME,TYPE"_s, u"connection"_s, u"show"_s, u"--active"_s}, [this](int, const QByteArray &out) {
+        put(u"vpn"_s, kizz::parseVpn(QString::fromUtf8(out)));
+    });
+    run(u"bluetoothctl"_s, {u"show"_s}, [this](int code, const QByteArray &out) {
+        put(u"bluetoothPresent"_s, code == 0 && out.contains("Powered:"));
+        put(u"bluetooth"_s, out.contains("Powered: yes"));
+    }, 3000);
+    run(u"wpctl"_s, {u"get-volume"_s, u"@DEFAULT_AUDIO_SINK@"_s}, [this](int, const QByteArray &out) {
+        const auto v = kizz::parseVolume(QString::fromUtf8(out));
+        put(u"soundPresent"_s, v.has_value());
+        if (v) {
+            put(u"volume"_s, std::min(v->percent, 100));
+            put(u"muted"_s, v->muted);
+        }
+    });
+    run(u"busctl"_s, getProperty(u"org.kde.KWin"_s, u"/org/kde/KWin/NightLight"_s, u"org.kde.KWin.NightLight"_s, u"enabled"_s),
+        [this](int code, const QByteArray &out) {
+            put(u"nightPresent"_s, code == 0);
+            put(u"night"_s, kizz::parseBusValue(out).toBool());
+        });
+    run(u"busctl"_s, getProperty(kBrightService, kBrightPath, kBrightService, u"DisplaysDBusNames"_s),
+        [this](int, const QByteArray &out) {
+            const QStringList displays = kizz::parseBusValue(out).toStringList();
+            put(u"brightPresent"_s, !displays.isEmpty());
+            if (displays.isEmpty())
+                return;
+            m_display = displays.constFirst();
+            const QString path = kBrightPath + u'/' + m_display, face = kBrightService + u".Display"_s;
+            run(u"busctl"_s, getProperty(kBrightService, path, face, u"MaxBrightness"_s), [this, path, face](int, const QByteArray &most) {
+                m_maxBrightness = kizz::parseBusValue(most).toInt();
+                if (m_maxBrightness <= 0)
+                    return;
+                run(u"busctl"_s, getProperty(kBrightService, path, face, u"Brightness"_s), [this](int code, const QByteArray &now) {
+                    if (code == 0)
+                        put(u"brightness"_s, qRound(100.0 * kizz::parseBusValue(now).toInt() / m_maxBrightness));
+                });
+            });
+        });
+}
+
+void Backend::refreshSystem()
+{
+    put(u"paused"_s, QFileInfo::exists(kPaused));
+    run(u"rpm-ostree"_s, {u"status"_s, u"--json"_s}, [this](int, const QByteArray &out) {
+        put(u"system"_s, kizz::parseSystem(out));
+    }, 20000);
+    run(u"systemctl"_s, {u"show"_s, u"kizzos-update.service"_s, u"--value"_s, u"-p"_s, u"ExecMainExitTimestamp"_s},
+        [this](int, const QByteArray &out) {
+            put(u"checked"_s, QString::fromUtf8(out.trimmed()));
+        });
+    run(u"kizz-scan"_s, {u"status"_s}, [this](int code, const QByteArray &out) {
+        put(u"scan"_s, code == 0 ? QString::fromUtf8(out.trimmed()) : u"Kizz Scan isn't available."_s);
+    });
+}
+
+void Backend::setWifi(bool on)
+{
+    change(u"nmcli"_s, {u"radio"_s, u"wifi"_s, on ? u"on"_s : u"off"_s}, u"Wi-Fi couldn't be changed."_s);
+}
+
+void Backend::setBluetooth(bool on)
+{
+    change(u"bluetoothctl"_s, {u"power"_s, on ? u"on"_s : u"off"_s}, u"Bluetooth couldn't be changed."_s);
+}
+
+void Backend::setNightLight(bool on)
+{
+    change(u"kwriteconfig6"_s,
+           {u"--notify"_s, u"--file"_s, u"kwinrc"_s, u"--group"_s, u"NightColor"_s, u"--key"_s, u"Active"_s, u"--type"_s, u"bool"_s,
+            on ? u"true"_s : u"false"_s},
+           u"Night light couldn't be changed."_s);
+}
+
+void Backend::setVolume(int percent)
+{
+    percent = std::clamp(percent, 0, 100);
+    change(u"wpctl"_s, {u"set-volume"_s, u"@DEFAULT_AUDIO_SINK@"_s, QString::number(percent) + u'%'}, u"The volume couldn't be changed."_s);
+}
+
+void Backend::setMuted(bool muted)
+{
+    change(u"wpctl"_s, {u"set-mute"_s, u"@DEFAULT_AUDIO_SINK@"_s, muted ? u"1"_s : u"0"_s}, u"The sound couldn't be changed."_s);
+}
+
+void Backend::setBrightness(int percent)
+{
+    if (m_display.isEmpty() || m_maxBrightness <= 0)
+        return;
+    // Never fully dark: the user has to be able to find the slider again
+    const int value = std::max(1, qRound(m_maxBrightness * std::clamp(percent, 5, 100) / 100.0));
+    change(u"busctl"_s,
+           {u"--user"_s, u"call"_s, kBrightService, kBrightPath + u'/' + m_display, kBrightService + u".Display"_s, u"SetBrightness"_s,
+            u"iu"_s, QString::number(value), u"0"_s},
+           u"The brightness couldn't be changed."_s);
+}
+
+void Backend::open(const QString &what)
+{
+    static const QHash<QString, QStringList> known = {
+        {u"wifi"_s, {u"systemsettings"_s, u"kcm_networkmanagement"_s}},
+        {u"bluetooth"_s, {u"systemsettings"_s, u"kcm_bluetooth"_s}},
+        {u"sound"_s, {u"systemsettings"_s, u"kcm_pulseaudio"_s}},
+        {u"night"_s, {u"systemsettings"_s, u"kcm_nightlight"_s}},
+        {u"settings"_s, {u"systemsettings"_s}},
+        {u"vpn"_s, {u"protonvpn-app"_s}},
+        {u"startup"_s, {u"kizz-taskmanager"_s, u"--tab"_s, u"startup"_s}},
+        {u"scan"_s, {u"kizz-scan"_s, u"window"_s}},
+        {u"bios"_s, {u"kizz-bios"_s}},
+    };
+    const QStringList cmd = known.value(what);
+    if (m_demo || cmd.isEmpty())
+        return;
+    const bool ok = QProcess::startDetached(cmd.constFirst(), cmd.mid(1));
+    say(ok ? QString() : u"That app isn't installed."_s);
+}
+
+void Backend::helper(const QString &action, const QString &busy, const QString &done, const QString &failed)
+{
+    if (m_demo || !m_busy.isEmpty())
+        return;
+    say({});
+    setBusy(busy);
+    run(u"pkexec"_s, {u"/usr/libexec/kizz-control-helper"_s, action}, [this, done, failed](int code, const QByteArray &) {
+        setBusy({});
+        // 126: the user closed the password window
+        say(code == 0 ? done : code == 126 ? u"Cancelled. Nothing was changed."_s : failed);
+        refreshSystem();
+    }, 0);
+}
+
+void Backend::checkUpdates()
+{
+    helper(u"check"_s, u"Looking for updates. This can take a while."_s, u"Finished checking."_s,
+           u"The check didn't work. Are you online?"_s);
+}
+
+void Backend::undoUpdate()
+{
+    helper(u"undo"_s, u"Going back to the previous version."_s,
+           u"Done. Restart to use the previous version. Updates are paused until you turn them on again."_s,
+           u"Going back didn't work."_s);
+}
+
+void Backend::resumeUpdates()
+{
+    helper(u"resume"_s, u"Turning updates on."_s, u"Updates are on again."_s, u"Updates couldn't be turned on."_s);
+}
+
+void Backend::restart()
+{
+    // Plasma's own restart, so open apps can ask about unsaved work
+    change(u"busctl"_s, {u"--user"_s, u"call"_s, u"org.kde.Shutdown"_s, u"/Shutdown"_s, u"org.kde.Shutdown"_s, u"logoutAndReboot"_s},
+           u"The restart didn't start."_s);
+}
+
+void Backend::measureStorage()
+{
+    if (m_demo || !m_busy.isEmpty())
+        return;
+    setBusy(u"Measuring."_s);
+    QtConcurrent::run([home = QDir::homePath()] {
+        QVariantList list;
+        const auto items = kizz::cleanItems(home);
+        for (const auto &item : items) {
+            qint64 size = 0;
+            for (const QString &folder : item.folders)
+                size += kizz::folderSize(folder);
+            list << QVariantMap{{u"id"_s, item.id}, {u"name"_s, item.name}, {u"note"_s, item.note},
+                                {u"size"_s, kizz::sizeText(size)}, {u"empty"_s, size == 0}};
+        }
+        return list;
+    }).then(this, [this](const QVariantList &list) {
+        m_storage = list;
+        Q_EMIT storageChanged();
+        setBusy({});
+    });
+}
+
+void Backend::clean(const QStringList &ids)
+{
+    if (m_demo || ids.isEmpty() || !m_busy.isEmpty())
+        return;
+    say({});
+    setBusy(u"Cleaning up."_s);
+    QtConcurrent::run([ids, home = QDir::homePath()] {
+        int failed = 0;
+        const auto items = kizz::cleanItems(home);
+        for (const auto &item : items)
+            if (ids.contains(item.id))
+                for (const QString &folder : item.folders)
+                    failed += kizz::emptyFolder(folder);
+        return failed;
+    }).then(this, [this](int failed) {
+        setBusy({});
+        say(failed ? u"Cleaned up, but %1 things were in use and are still there."_s.arg(failed) : u"Cleaned up."_s);
+        measureStorage();
+    });
+}
+
+void Backend::fillDemo()
+{
+    m_state = {
+        {u"wifiPresent"_s, true}, {u"wifi"_s, true}, {u"network"_s, u"Home Wi-Fi"_s}, {u"bluetoothPresent"_s, true},
+        {u"bluetooth"_s, false}, {u"vpn"_s, QString()}, {u"nightPresent"_s, true}, {u"night"_s, true}, {u"soundPresent"_s, true},
+        {u"volume"_s, 62}, {u"muted"_s, false}, {u"brightPresent"_s, true}, {u"brightness"_s, 80}, {u"paused"_s, false},
+        {u"checked"_s, u"Today 18:20"_s}, {u"scan"_s, u"Last scan: 22 Dec 17:05\nLooks clean. Nothing bad found in 1204 files."_s},
+        {u"system"_s, QVariantMap{{u"known"_s, true}, {u"version"_s, u"0.2"_s}, {u"restart"_s, false}, {u"canUndo"_s, true}, {u"undoTo"_s, u"0.1"_s}}},
+    };
+    const auto items = kizz::cleanItems(QString());
+    const QList<qint64> sizes = {1'400'000'000, 86'000'000, 640'000'000, 0};
+    for (qsizetype i = 0; i < items.size(); ++i)
+        m_storage << QVariantMap{{u"id"_s, items[i].id}, {u"name"_s, items[i].name}, {u"note"_s, items[i].note},
+                                 {u"size"_s, kizz::sizeText(sizes[i])}, {u"empty"_s, sizes[i] == 0}};
+}

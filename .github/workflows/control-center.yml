@@ -1,0 +1,40 @@
+name: Control Center
+
+on:
+  push:
+    branches: [control-center]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Get the build tools
+        run: dnf5 install -y cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel google-noto-sans-fonts libxml2 desktop-file-utils
+
+      - name: Build
+        run: |
+          cmake -S apps/kizz-control -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
+
+      - name: Test
+        run: |
+          ctest --test-dir build --output-on-failure
+          xmllint --noout --nonet apps/kizz-control/data/org.kizzos.control.policy
+          desktop-file-validate apps/kizz-control/data/org.kizzos.Control.desktop
+          DESTDIR="$PWD/stage" cmake --install build
+          test -x stage/usr/libexec/kizz-control-helper
+
+      - name: Keep the picture
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: control-center
+          path: build/control.png
+          if-no-files-found: ignore
