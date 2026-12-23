@@ -4,6 +4,8 @@ import QtQuick.Controls.Basic
 Switch {
     id: control
     padding: 4
+    implicitWidth: 54
+    implicitHeight: 34
     indicator: Rectangle {
         implicitWidth: 46
         implicitHeight: 26

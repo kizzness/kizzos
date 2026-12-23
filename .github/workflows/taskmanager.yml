@@ -75,7 +75,8 @@ jobs:
         run: |
           cp -r root/usr/. /usr/
           chmod +x /usr/bin/kizz-taskmanager
-          ! ldd /usr/bin/kizz-taskmanager | grep "not found"
+          if ldd /usr/bin/kizz-taskmanager | grep "not found"; then exit 1; fi
+          ls -d /usr/share/icons/*
           ldd /usr/bin/kizz-taskmanager | awk '/=> \//{print $3}' | xargs -r rpm -qf --qf '%{NAME}\n' | sort -u
 
       - name: Screenshots
@@ -88,20 +89,24 @@ jobs:
           kizz-taskmanager --demo --scene calm --tab guard --screenshot shots/guard-calm.png
           kizz-taskmanager --demo --dialog close --screenshot shots/dialog-close.png
           kizz-taskmanager --demo --dialog force --screenshot shots/dialog-force.png
-          kizz-taskmanager --demo --size 760x460 --screenshot shots/apps-small.png
+          kizz-taskmanager --demo --size 680x460 --screenshot shots/apps-small.png
           kizz-taskmanager --demo --size 1500x900 --screenshot shots/apps-large.png
           kizz-taskmanager --screenshot shots/apps-real.png
 
-      - name: Memory and processor use
+      - name: Memory and processor use, with 300 programs running
         run: |
+          for i in $(seq 300); do sleep 300 & done
           kizz-taskmanager & pid=$!
           sleep 20
           grep -E '^(Rss|Pss|Private_Dirty)' "/proc/$pid/smaps_rollup"
           ps -o rss,time,etimes,cputimes -p "$pid"
-          awk '{print "cpu ticks after 20 s:", $14+$15}' "/proc/$pid/stat"
+          ticks=$(awk '{print $14+$15}' "/proc/$pid/stat")
+          echo "cpu ticks in 20 s: $ticks on $(nproc) processors"
           pss=$(awk '/^Pss:/{print $2}' "/proc/$pid/smaps_rollup")
           kill "$pid"
           test "$pss" -lt $((120 * 1024))
+          # Under 1% of the whole PC. 100 ticks are one second of one processor.
+          test "$ticks" -lt $((20 * $(nproc)))
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

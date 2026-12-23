@@ -354,7 +354,7 @@ QVariantList Backend::segments() const
                                {u"share"_s, mem * scale / total}});
     }
     const double rest = used - shown * scale;
-    out.append(QVariantMap{{u"key"_s, QString()}, {u"name"_s, u"Everything else"_s}, {u"text"_s, qs(formatBytes(rest))}, {u"share"_s, rest / total}});
+    out.append(QVariantMap{{u"key"_s, QString()}, {u"name"_s, u"Other"_s}, {u"text"_s, qs(formatBytes(rest))}, {u"share"_s, rest / total}});
     out.append(QVariantMap{{u"key"_s, u"free"_s}, {u"name"_s, u"Free"_s}, {u"text"_s, qs(formatBytes(free))}, {u"share"_s, free / total}});
     return out;
 }

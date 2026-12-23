@@ -11,18 +11,23 @@ ColumnLayout {
 
     readonly property var verdict: Backend.verdict
     readonly property var detail: Backend.detail
-    readonly property var columns: [
+    // Half a small laptop screen has no room for every number. The rest is
+    // still one resize away, and the whole-PC line above always shows all.
+    readonly property bool narrow: width < 700
+    readonly property var allColumns: [
         { key: "cpu", title: "CPU", width: 52 },
         { key: "mem", title: "Memory", width: 76 },
         { key: "gpu", title: "GPU", width: 52 },
         { key: "disk", title: "Disk", width: 86 }
     ]
+    readonly property var columns: narrow ? allColumns.slice(0, 2) : allColumns
 
     spacing: 0
 
     // What is going on
     RowLayout {
         Layout.fillWidth: true
+        Layout.fillHeight: false
         Layout.margins: 18
         Layout.topMargin: 14
         Layout.bottomMargin: 12
@@ -110,10 +115,10 @@ ColumnLayout {
                     Accessible.onPressAction: Backend.select(info.key)
 
                     Column {
-                        visible: seg.width > 62
+                        visible: seg.width > 56
                         anchors.verticalCenter: parent.verticalCenter
                         x: 10
-                        width: seg.width - 16
+                        width: seg.width - 13
                         Text {
                             width: parent.width
                             text: seg.info.name
@@ -147,7 +152,7 @@ ColumnLayout {
         Layout.rightMargin: 18
         Layout.topMargin: 9
         Layout.bottomMargin: 9
-        spacing: 24
+        spacing: page.narrow ? 16 : 24
         Repeater {
             model: Backend.meters.length
             Row {
@@ -190,7 +195,7 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 8
-                Layout.rightMargin: 18
+                Layout.rightMargin: 24
                 spacing: 0
                 Text {
                     Layout.fillWidth: true
@@ -242,6 +247,11 @@ ColumnLayout {
                 keyNavigationEnabled: false
                 boundsBehavior: Flickable.StopAtBounds
                 reuseItems: true
+                // The ring appears once the keyboard is used, not on a click.
+                property bool keyed: false
+                onActiveFocusChanged: if (activeFocus) keyed = true
+                Component.onCompleted: { forceActiveFocus(); keyed = false }
+                Keys.onPressed: event => { keyed = true; event.accepted = false }
                 Accessible.role: Accessible.List
                 Accessible.name: "Apps"
 
@@ -263,7 +273,8 @@ ColumnLayout {
                 delegate: AppRow {
                     width: list.width - 10
                     columns: page.columns
-                    focusShown: list.activeFocus
+                    focusShown: list.activeFocus && list.keyed
+                    onClicked: { list.forceActiveFocus(); list.keyed = false }
                 }
             }
         }
@@ -273,9 +284,10 @@ ColumnLayout {
         // The chosen app
         Flickable {
             id: side
-            Layout.preferredWidth: 280
-            Layout.minimumWidth: 280
-            Layout.maximumWidth: 280
+            readonly property int wide: page.narrow ? 236 : 280
+            Layout.preferredWidth: wide
+            Layout.minimumWidth: wide
+            Layout.maximumWidth: wide
             Layout.fillHeight: true
             contentHeight: info.implicitHeight + 28
             clip: true

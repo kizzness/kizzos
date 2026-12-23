@@ -8,6 +8,7 @@
 #include <QQuickImageProvider>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStandardPaths>
 
 using namespace Qt::StringLiterals;
 
@@ -45,8 +46,14 @@ int main(int argc, char *argv[])
     app.setApplicationDisplayName(u"Task Manager"_s);
     app.setApplicationVersion(QStringLiteral(KIZZ_VERSION));
     app.setDesktopFileName(u"org.kizzos.TaskManager"_s);
-    app.setWindowIcon(QIcon::fromTheme(u"utilities-system-monitor"_s));
+    // Plasma sets both of these. Without it, icons would silently be missing.
+    QStringList iconDirs = QIcon::themeSearchPaths();
+    for (const QString &dir : QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, u"icons"_s, QStandardPaths::LocateDirectory))
+        if (!iconDirs.contains(dir))
+            iconDirs.append(dir);
+    QIcon::setThemeSearchPaths(iconDirs);
     QIcon::setFallbackThemeName(u"breeze-dark"_s);
+    app.setWindowIcon(QIcon::fromTheme(u"utilities-system-monitor"_s));
     QQuickStyle::setStyle(u"Basic"_s);
 
     QCommandLineParser parser;

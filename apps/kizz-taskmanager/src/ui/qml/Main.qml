@@ -10,7 +10,7 @@ ApplicationWindow {
 
     width: 960
     height: 600
-    minimumWidth: 760
+    minimumWidth: 680
     minimumHeight: 460
     visible: true
     title: "Task Manager"

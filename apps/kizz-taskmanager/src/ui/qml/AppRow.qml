@@ -23,6 +23,7 @@ Rectangle {
     required property string spoken
     property var columns
     property bool focusShown: false
+    signal clicked()
     readonly property bool picked: isApp && Backend.selected === key
 
     height: isApp ? 46 : 28
@@ -38,13 +39,13 @@ Rectangle {
 
     HoverHandler { id: hover }
     TapHandler {
-        onTapped: Backend.select(row.app)
+        onTapped: { Backend.select(row.app); row.clicked() }
         onDoubleTapped: if (row.isApp) Backend.toggle(row.key)
     }
 
     RowLayout {
         anchors.fill: parent
-        anchors.rightMargin: 4
+        anchors.rightMargin: 10
         spacing: 0
 
         Item {
@@ -100,7 +101,7 @@ Rectangle {
                 text: row[modelData.key]
                 color: heavy ? Theme.accentText : row.isApp ? Theme.text : Theme.muted
                 font.pixelSize: row.isApp ? 14 : 13
-                font.weight: heavy ? Font.Bold : Font.Normal
+                font.weight: heavy ? Font.DemiBold : Font.Normal
                 horizontalAlignment: Text.AlignRight
             }
         }
