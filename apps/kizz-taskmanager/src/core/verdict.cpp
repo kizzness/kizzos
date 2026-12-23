@@ -50,7 +50,8 @@ std::string clockTime(const App &app, const SystemSample &sys)
         return {};
     char buf[64];
     const bool today = a.tm_yday == b.tm_yday && a.tm_year == b.tm_year;
-    std::strftime(buf, sizeof buf, today ? "at %l:%M %p" : "on %A at %l:%M %p", &a);
+    const std::string clock = twelveHours() ? "at %l:%M %p" : "at %H:%M";
+    std::strftime(buf, sizeof buf, (today ? clock : "on %A " + clock).c_str(), &a);
     std::string s = buf;
     // %l pads with a space.
     for (size_t at; (at = s.find("  ")) != std::string::npos;)

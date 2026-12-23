@@ -487,7 +487,7 @@ QVariantList Backend::history() const
 {
     QVariantList out;
     for (const HistoryMinute &m : m_history.minutes(QDateTime::currentSecsSinceEpoch())) {
-        const QString time = QDateTime::fromSecsSinceEpoch(m.minute * 60).toString(u"h:mm AP"_s);
+        const QString time = QDateTime::fromSecsSinceEpoch(m.minute * 60).toString(twelveHours() ? u"h:mm AP"_s : u"HH:mm"_s);
         out.append(QVariantMap{{u"time"_s, time}, {u"seen"_s, m.seen}, {u"mem"_s, m.memPercent / 100.0}, {u"cpu"_s, m.cpuPercent.value_or(0) / 100.0},
                                {u"slow"_s, History::wasSlow(m)}, {u"text"_s, sentence(History::describe(m))}});
     }

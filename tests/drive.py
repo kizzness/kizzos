@@ -56,16 +56,19 @@ if mode == "memory":
 
 if mode == "slow":
     # Another test image, see kizz-slow. It answers in the log; the moving mouse keeps the screen from locking
-    for i in range(300):
+    for i in range(480):
         time.sleep(5)
         text = log.read_text(errors="replace") if log.exists() else ""
-        if i % 12 == 0:
-            mouse(0.5, 0.45); mouse(0.5, 0.5)
-        if "slow: done" in text or "slow: FAIL" in text:
+        mouse(0.5, 0.4 + i % 4 * 0.02)
+        if i == 60:
+            shot("slow-5-minutes")
+        if "all: finished" in text:
             break
     shot("slow-end")
-    print(*re.findall(r"slow: [^\r\n]*", text), sep="\n")
-    sys.exit(0 if "slow: done" in text else "Task Manager didn't explain enough slowdowns, see the lines with WRONG above")
+    print(*re.findall(r"(?:slow|guard): [^\r\n]*", text), sep="\n")
+    if "slow: done" not in text:
+        sys.exit("Task Manager didn't explain enough slowdowns, see the lines with WRONG above")
+    sys.exit(0 if "guard: done" in text and "guard: FAIL" not in text else "Background Guard didn't pass, see the lines with guard: above")
 
 text = ""
 for i in range(1, 15):  # what someone sees while the computer starts

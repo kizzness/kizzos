@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdio>
 
+#include <langinfo.h>
+
 namespace kizz {
 
 std::string lower(std::string_view s)
@@ -54,6 +56,14 @@ std::string formatPercent(std::optional<double> percent)
     return buf;
 }
 
+bool twelveHours()
+{
+    const std::string format = nl_langinfo(T_FMT);
+    for (const char *part : {"%r", "%I", "%l", "%p"})
+        if (format.find(part) != std::string::npos)
+            return true;
+    return false;
+}
 std::string formatRate(std::optional<double> bytesPerSecond)
 {
     if (!bytesPerSecond)

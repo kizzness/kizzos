@@ -7,6 +7,7 @@
 #include "verdict.h"
 
 #include <array>
+#include <clocale>
 
 using namespace kizz;
 using namespace test;
@@ -342,6 +343,15 @@ TEST("guard: heavy apps that start with the PC")
     const auto notes = guardNotes(pc.step(5));
     EQUAL(notes.size(), 1u);
     EQUAL(notes[0].would, "Would ask you once");
+}
+
+TEST("times follow the region")
+{
+    // The test runs without a region, and that means 24 hours
+    CHECK(!twelveHours());
+    if (std::setlocale(LC_TIME, "en_US.UTF-8")) // only where it is installed
+        CHECK(twelveHours());
+    std::setlocale(LC_TIME, "C");
 }
 
 TEST("explanations: honest about what is not known")

@@ -210,7 +210,7 @@ jobs:
   startup:
     needs: build
     runs-on: ubuntu-26.04
-    timeout-minutes: ${{ (matrix.test == 'update' || matrix.test == 'fedora') && 130 || 45 }}
+    timeout-minutes: ${{ (matrix.test == 'update' || matrix.test == 'fedora') && 130 || matrix.test == 'slow' && 70 || 45 }}
     permissions:
       contents: read
       packages: read
