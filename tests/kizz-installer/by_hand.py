@@ -26,7 +26,8 @@ time.sleep(60); s.shot("hand-2-summary")
 click(930, 311); time.sleep(20); s.shot("hand-3-drive")  # Installation Destination
 s.keys("f12"); time.sleep(30); s.shot("hand-4-drive-chosen")  # Done
 if used:
-    time.sleep(30); s.shot("hand-5-question"); sys.exit()
+    time.sleep(30); s.shot("hand-5-question")
+    click(905, 507); time.sleep(20); s.shot("hand-6-reclaim"); sys.exit()  # Reclaim space. Nothing is erased before Begin Installation
 click(1285, 714); time.sleep(20); s.shot("hand-5-begin")  # Begin Installation. It moves down when the yellow bar goes
 for i in range(1, 16):
     time.sleep(60); s.shot(f"hand-6-installing-{i:02}")

@@ -19,6 +19,10 @@ gpgv --keyring "$work/fedora.gpg" --output signed-sums sums
 grep -F "($iso)" signed-sums | sha256sum -c -
 
 cp -r /w/installer/root root; bash /w/installer/look.sh "$work/root"
+# The installer thinks every system like ours needs 500 MB. The same file from the release Fedora made the installer with, with our size
+(mkdir core; cd core; dnf5 download -q --repo=fedora anaconda-core; rpm2cpio anaconda-core-*.x86_64.rpm | cpio -idm --quiet
+ file=$(find . -path '*/source/rpm_ostree/rpm_ostree.py'); [ "$(grep -c 'Size("500 MB")' "$file")" = 1 ] || { echo "The needed space isn't where it was"; exit 1; }
+ sed -i 's/Size("500 MB")/Size("25 GB")/' "$file"; mkdir -p "$work/root/$(dirname "$file")"; cp "$file" "$work/root/$file"; rpm -qp anaconda-core-*.rpm)
 # What Fedora's own look is made of, for comparison
 (mkdir logos; cd logos; dnf5 download -q fedora-logos; rpm2cpio fedora-logos*.rpm | cpio -idm --quiet; find . -path '*anaconda*'; find . -name '*.css' -exec cat {} +) || true
 (cd root && find . | cpio -o -H newc -R 0:0 --quiet | gzip -9n) > updates.img
