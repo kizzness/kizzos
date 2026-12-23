@@ -7,6 +7,7 @@
   desktop.py open      as the user: shows the test folder in Files, for a picture of the right-click menu
   desktop.py window    as the user: the window with the earlier versions
   desktop.py missing   as the user: the window with the deleted files
+  desktop.py buttons   as root, after "check": waits until drive.py pressed the buttons of the window, and checks what they did
 
 One line per check, and at the end "history: N passed, N failed".
 """
@@ -21,12 +22,13 @@ FOLDER = "history test"  # with a space on purpose
 LETTER, GONE = "letter ü.txt", "gone.txt"
 DAY = 86400
 passed = failed = 0
+topic = "history"  # what every line starts with
 
 
 def check(what, good, more=""):
     global passed, failed
     passed, failed = passed + bool(good), failed + (not good)
-    print(f"history: {'ok  ' if good else 'FAIL'} {what}" + (f": {str(more).strip()[:400]}" if more and not good else ""), flush=True)
+    print(f"{topic}: {'ok  ' if good else 'FAIL'} {what}" + (f": {str(more).strip()[:400]}" if more and not good else ""), flush=True)
     return bool(good)
 
 
@@ -265,6 +267,50 @@ def main_check():
     check("the window opens without a warning", code == 0, out + err)
 
 
+# ---------- the buttons of the window ----------
+
+def buttons(patience=40 * 60, pause=time.sleep):
+    """drive.py presses the real buttons and waits for "buttons: NAME done". Nothing here can press them itself"""
+    folder = pathlib.Path(HOME, USER, FOLDER)
+    letter, gone, shelf = folder / LETTER, folder / GONE, pathlib.Path(HOME, USER, ".cache/kizz-history")
+    before, copies = set(folder.iterdir()), set(shelf.glob("copy-*/*"))
+    owner = folder.stat().st_uid
+
+    def tidy(path):
+        code, wrong, err = run("restorecon", "-n", "-v", str(path))
+        check(f"{path.name} belongs to the user and has the right label", path.stat().st_uid == owner and code == 0 and not wrong.strip(), wrong + err)
+
+    def after_restore():
+        others = [p for p in folder.iterdir() if p not in before and p != gone]
+        check("Restore: what was there is kept under one other name", [read(p) for p in others] == ["four"], [p.name for p in others])
+        check("Restore: that name says why", all("(before restore" in p.name for p in others), [p.name for p in others])
+        tidy(letter)
+
+    def after_copy():
+        new = [p for p in shelf.glob("copy-*/*") if p not in copies]
+        check("Open a copy: one copy with the old text", [read(p) for p in new] == ["two, longer"], [p.name for p in new])
+        check("Open a copy: it can't be changed", all(stat.S_IMODE(p.stat().st_mode) == 0o400 for p in new))
+        check("Open a copy: the file itself stays", read(letter) == "one", read(letter))
+
+    waiting = {"restore": (lambda: read(letter) == "one", after_restore),
+               "copy": (lambda: any(read(p) for p in shelf.glob("copy-*/*") if p not in copies), after_copy),
+               "deleted": (lambda: read(gone) == "gone", lambda: tidy(gone))}
+    if not check("nothing is pressed yet", read(letter) == "four" and not gone.exists(), read(letter)):
+        return
+    end = time.monotonic() + patience
+    while waiting and time.monotonic() < end:
+        for name, (happened, look) in list(waiting.items()):
+            if happened():
+                del waiting[name]
+                pause(4)  # the label comes right after the file
+                try:
+                    look()
+                except Exception as e:
+                    check(f"{name} could be checked", False, f"{type(e).__name__}: {e}")
+                print(f"buttons: {name} done", flush=True)
+        pause(1)
+
+
 def main(what):
     here = pathlib.Path.home() / FOLDER
     if what == "open":
@@ -273,6 +319,10 @@ def main(what):
         os.execv(TOOL, [TOOL, "earlier", str(here / LETTER)])
     if what == "missing":
         os.execv(TOOL, [TOOL, "deleted", str(here)])
+    if what == "buttons":
+        global topic
+        topic = "buttons"
+        return buttons()
     if what == "before":
         try:
             before()
@@ -291,6 +341,6 @@ def main(what):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("before", "check", "open", "window", "missing"):
+    if len(sys.argv) != 2 or sys.argv[1] not in ("before", "check", "open", "window", "missing", "buttons"):
         sys.exit(__doc__)
     main(sys.argv[1])

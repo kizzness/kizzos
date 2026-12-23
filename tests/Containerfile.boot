@@ -14,6 +14,7 @@ RUN printf '#!/bin/sh\nexec systemd-run --user --unit=bluetooth --description="B
 # File History: its test, and one word for each picture
 COPY kizz-history/desktop.py /usr/libexec/kizz-test-history
 COPY kizz-history/desktop.service /usr/lib/systemd/system/kizz-test-home.service
+COPY kizz-history/buttons.service /usr/lib/systemd/system/kizz-test-buttons.service
 RUN for word in open window missing; do \
       printf '#!/bin/sh\nexec python3 /usr/libexec/kizz-test-history %s\n' "$word" > "/usr/bin/kizz-test-$word" && chmod 0755 "/usr/bin/kizz-test-$word"; \
     done && systemctl enable kizz-test-home.service

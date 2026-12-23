@@ -74,6 +74,8 @@ ApplicationWindow {
                 anchors.centerIn: parent
                 width: Math.min(parent.width - 48, 440)
                 spacing: 18
+                // After the last one was restored, the list is empty. It still has to say that it worked
+                Words { visible: text !== ""; text: Backend.message; font.pixelSize: 14; font.bold: true; horizontalAlignment: Text.AlignHCenter }
                 Words { text: root.instead; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter }
                 PushButton { visible: root.idle; text: "Close"; Layout.alignment: Qt.AlignHCenter; onClicked: root.close() }
             }

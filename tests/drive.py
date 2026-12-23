@@ -20,6 +20,15 @@ def corner(look):
     shot(f"17-{look}-closed")
 
 
+def pressed(name):
+    """Waits until the test machine saw what a button of the File History window did"""
+    for _ in range(60):
+        if f"buttons: {name} done" in log.read_text(errors="replace"):
+            return
+        time.sleep(1)
+    print(f"No answer about the button: {name}", flush=True)
+
+
 if mode == "setup":
     # Fresh machine: the account setup screen has to appear
     for i in range(1, 6):
@@ -115,6 +124,12 @@ keys("esc"); time.sleep(1); keys("alt", "up"); time.sleep(3); keys("compose"); t
 keys("alt", "f4"); time.sleep(2)
 start("kizz-test-window"); shot("17e-history-versions"); keys("down"); time.sleep(2); shot("17f-history-older"); keys("esc"); time.sleep(2)
 start("kizz-test-missing"); shot("17g-history-deleted"); keys("esc"); time.sleep(2)
+# Its real buttons. From the list, Tab goes to "Open a copy" and then to "Restore". First the older version comes back
+start("kizz-test-window"); keys("down"); time.sleep(1); keys("tab"); time.sleep(0.5); keys("tab"); time.sleep(1); shot("17h-history-restore-chosen")
+keys("spc"); pressed("restore"); time.sleep(2); shot("17i-history-restored"); keys("esc"); time.sleep(2)
+start("kizz-test-missing"); keys("tab"); time.sleep(0.5); keys("tab"); time.sleep(1); keys("spc"); pressed("deleted"); time.sleep(2); shot("17j-history-deleted-back"); keys("esc"); time.sleep(2)
+start("kizz-test-window"); keys("tab"); time.sleep(1); keys("spc"); pressed("copy"); time.sleep(10); shot("17k-history-copy-open")
+keys("alt", "f4"); time.sleep(2); keys("alt", "f4"); time.sleep(2); shot("17l-history-closed")
 
 # Lock, unlock with the password, log out, log in again
 keys("meta_l", "l"); time.sleep(5); shot("18-lock")
@@ -144,3 +159,8 @@ if "desktop: running" not in report:
     sys.exit("The desktop did not start")
 if "history: FAIL" in report or not re.search(r"^history: \d+ passed, 0 failed", report, re.M):
     sys.exit("File History didn't pass, see the lines with FAIL above")
+whole = log.read_text(errors="replace")
+print(*re.findall(r"buttons: [^\r\n]*", whole), sep="\n")
+missing = [name for name in ("restore", "deleted", "copy") if f"buttons: {name} done" not in whole]
+if missing or "buttons: FAIL" in whole:
+    sys.exit(f"The buttons of the File History window didn't pass. No answer: {', '.join(missing) or 'none'}. See 17h to 17l")
