@@ -29,10 +29,10 @@ Popup {
 
     Overlay.modal: Rectangle { color: "#a0000000" }
     background: Rectangle {
-        color: "#2a1f22"
+        color: Theme.dialog
         radius: Theme.radius
         border.width: 1
-        border.color: "#40ffffff"
+        border.color: Theme.dialogEdge
     }
     contentItem: ColumnLayout {
         spacing: 8

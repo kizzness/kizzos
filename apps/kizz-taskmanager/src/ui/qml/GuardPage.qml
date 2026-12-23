@@ -66,7 +66,7 @@ ColumnLayout {
             height: 60
             Accessible.role: Accessible.ListItem
             Accessible.name: info.name + ". " + info.text + " " + info.would
-            Rectangle { width: parent.width; height: 1; color: "#1affffff" }
+            Rectangle { width: parent.width; height: 1; color: Theme.line }
             RowLayout {
                 anchors.fill: parent
                 spacing: 12
@@ -144,7 +144,7 @@ ColumnLayout {
             radius: Theme.radius
             color: Theme.button
             border.width: 1
-            border.color: "#40ffffff"
+            border.color: Theme.dialogEdge
         }
         Choice { text: page.names.none; chosen: menu.rule === "none"; onTriggered: Backend.setGuardRule(menu.app, "none") }
         Choice { text: page.names.allow; chosen: menu.rule === "allow"; onTriggered: Backend.setGuardRule(menu.app, "allow") }

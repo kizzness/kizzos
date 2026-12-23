@@ -12,16 +12,16 @@ Switch {
         x: control.leftPadding
         y: (control.height - height) / 2
         radius: 13
-        color: control.checked ? Theme.accent : "#57515a"
+        color: control.checked ? Theme.accent : Theme.quiet
         border.width: control.visualFocus ? 2 : 0
-        border.color: "#ffffff"
+        border.color: Theme.text
         Rectangle {
             width: 18
             height: 18
             radius: 9
             x: control.checked ? 24 : 4
             y: 4
-            color: "#ffffff"
+            color: control.checked ? Theme.accentText : Theme.text
         }
     }
     contentItem: Item {}

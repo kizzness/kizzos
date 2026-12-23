@@ -9,10 +9,10 @@ Rectangle {
     height: 30
     radius: width / 2
     border.width: 1
-    border.color: "#24ffffff"
+    border.color: Theme.edge
     gradient: Gradient {
-        GradientStop { position: 0; color: "#4b4146" }
-        GradientStop { position: 1; color: "#2a2427" }
+        GradientStop { position: 0; color: Theme.buttonHover }
+        GradientStop { position: 1; color: Theme.empty }
     }
     Accessible.ignored: true
 
@@ -28,7 +28,7 @@ Rectangle {
         anchors.centerIn: parent
         visible: disc.iconName === ""
         text: disc.appName.charAt(0).toUpperCase()
-        color: "#ffffff"
+        color: Theme.text
         font.pixelSize: Math.round(disc.width * 0.48)
         font.weight: Font.DemiBold
     }

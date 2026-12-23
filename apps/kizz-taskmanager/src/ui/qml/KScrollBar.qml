@@ -9,7 +9,7 @@ ScrollBar {
         implicitWidth: 6
         implicitHeight: 6
         radius: 3
-        color: control.pressed ? "#90ffffff" : control.hovered ? "#70ffffff" : "#45ffffff"
+        color: Theme.fade(Theme.text, control.pressed ? 0.56 : control.hovered ? 0.44 : 0.27)
     }
     background: Item {}
 }

@@ -37,7 +37,7 @@ ColumnLayout {
             color: "transparent"
             radius: 10
             border.width: 2
-            border.color: "#ffffff"
+            border.color: Theme.text
         }
         Repeater {
             model: [0, 0.5, 1]
@@ -46,7 +46,7 @@ ColumnLayout {
                 y: Math.round((chart.height - 1) * (1 - modelData))
                 width: chart.width - 40
                 height: 1
-                color: "#1affffff"
+                color: Theme.line
                 Text {
                     x: parent.width + 6
                     y: modelData === 1 ? -2 : modelData === 0 ? -height + 2 : -height / 2
@@ -73,9 +73,9 @@ ColumnLayout {
                         width: Math.max(3, parent.width - 3)
                         height: slot.info.seen ? Math.max(3, parent.height * slot.info.mem) : 3
                         radius: 3
-                        color: !slot.info.seen ? "#332c2f" : slot.info.slow ? Theme.accent : "#6a5f64"
+                        color: !slot.info.seen ? Theme.empty : slot.info.slow ? Theme.accent : Theme.quiet
                         border.width: page.picked === slot.index ? 2 : 0
-                        border.color: "#ffffff"
+                        border.color: Theme.text
                     }
                     TapHandler { onTapped: page.picked = slot.index }
                 }

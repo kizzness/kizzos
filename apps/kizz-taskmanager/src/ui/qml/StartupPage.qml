@@ -33,7 +33,7 @@ ColumnLayout {
             readonly property var info: Backend.startup[index] ?? ({ id: "", name: "", icon: "", comment: "", enabled: false, locked: true })
             width: list.width - 14
             height: 58
-            Rectangle { width: parent.width; height: 1; color: "#1affffff" }
+            Rectangle { width: parent.width; height: 1; color: Theme.line }
             RowLayout {
                 anchors.fill: parent
                 spacing: 12

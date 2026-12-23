@@ -66,7 +66,7 @@ ApplicationWindow {
         width: parent.width
         height: 130
         gradient: Gradient {
-            GradientStop { position: 0; color: "#1fffffff" }
+            GradientStop { position: 0; color: Qt.rgba(1, 1, 1, Theme.dark ? 0.12 : 0.5) }
             GradientStop { position: 1; color: "#00ffffff" }
         }
     }
@@ -105,7 +105,7 @@ ApplicationWindow {
                         radius: Theme.radius
                         color: tabButton.current ? Theme.picked : tabButton.hovered ? Theme.hover : "transparent"
                         border.width: tabButton.visualFocus ? 2 : tabButton.current ? 1 : 0
-                        border.color: tabButton.visualFocus ? "#ffffff" : "#26ffffff"
+                        border.color: tabButton.visualFocus ? Theme.text : Theme.edge
                     }
                     contentItem: Text {
                         leftPadding: 12
@@ -134,7 +134,7 @@ ApplicationWindow {
             radius: Theme.radius
             color: Theme.panel
             border.width: 1
-            border.color: "#14ffffff"
+            border.color: Theme.line
 
             // Only the open page exists, which keeps memory low.
             Loader {
@@ -169,9 +169,9 @@ ApplicationWindow {
         width: Math.min(label.implicitWidth + 40, win.width - 40)
         height: label.height + 22
         radius: Theme.radius
-        color: "#3a2b2f"
+        color: Theme.button
         border.width: 1
-        border.color: "#40ffffff"
+        border.color: Theme.dialogEdge
         Accessible.role: Accessible.AlertMessage
         Accessible.name: label.text
         Text {

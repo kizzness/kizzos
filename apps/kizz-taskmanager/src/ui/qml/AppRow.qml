@@ -30,7 +30,7 @@ Rectangle {
     radius: isApp ? Theme.radius - 4 : 8
     color: picked ? Theme.picked : hover.hovered ? Theme.hover : "transparent"
     border.width: picked ? (focusShown ? 2 : 1) : 0
-    border.color: focusShown ? "#ffffff" : "#26ffffff"
+    border.color: focusShown ? Theme.text : Theme.edge
 
     Accessible.role: Accessible.ListItem
     Accessible.name: spoken
@@ -99,7 +99,7 @@ Rectangle {
                                             : modelData.key === "gpu" ? row.gpuHeavy : false
                 Layout.preferredWidth: modelData.width
                 text: row[modelData.key]
-                color: heavy ? Theme.accentText : row.isApp ? Theme.text : Theme.muted
+                color: heavy ? Theme.loud : row.isApp ? Theme.text : Theme.muted
                 font.pixelSize: row.isApp ? 14 : 13
                 font.weight: heavy ? Font.DemiBold : Font.Normal
                 horizontalAlignment: Text.AlignRight

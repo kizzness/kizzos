@@ -39,8 +39,8 @@ ColumnLayout {
             Layout.fillHeight: true
             radius: 2.5
             color: page.verdict.level === "problem" ? Theme.accent
-                 : page.verdict.level === "notice" ? "#e0a34a"
-                 : page.verdict.level === "good" ? "#6fae7d" : Theme.button
+                 : page.verdict.level === "notice" ? Theme.notice
+                 : page.verdict.level === "good" ? Theme.good : Theme.button
         }
         ColumnLayout {
             Layout.fillWidth: true
@@ -106,10 +106,10 @@ ColumnLayout {
                     width: Math.max(4, bar.room * info.share)
                     height: bar.height
                     radius: Math.min(8, width / 2)
-                    color: free ? "#332c2f" : !isApp ? "#40383b"
-                         : ["#c01f2f", "#8f2531", "#6f2a33", "#5b3036", "#523338", "#4b3539"][Math.min(index, 5)]
+                    color: free ? Theme.empty : !isApp ? Theme.button
+                         : Theme.mix(Theme.accent, Theme.button, Math.min(index, 5) * 0.16)
                     border.width: picked ? 2 : 0
-                    border.color: "#ffffff"
+                    border.color: Theme.text
                     Accessible.role: isApp ? Accessible.Button : Accessible.StaticText
                     Accessible.name: info.name + ", " + info.text
                     Accessible.onPressAction: Backend.select(info.key)
@@ -122,7 +122,7 @@ ColumnLayout {
                         Text {
                             width: parent.width
                             text: seg.info.name
-                            color: seg.isApp ? "#ffffff" : Theme.muted
+                            color: seg.isApp ? Theme.readable(seg.color) : Theme.muted
                             font.pixelSize: 13
                             font.weight: seg.isApp ? Font.DemiBold : Font.Normal
                             elide: Text.ElideRight
@@ -130,7 +130,7 @@ ColumnLayout {
                         Text {
                             width: parent.width
                             text: seg.info.text
-                            color: seg.isApp ? "#ffffff" : Theme.muted
+                            color: seg.isApp ? Theme.readable(seg.color) : Theme.muted
                             font.pixelSize: 13
                             elide: Text.ElideRight
                         }
@@ -178,7 +178,7 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#1affffff" }
+    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
 
     RowLayout {
         Layout.fillWidth: true
@@ -228,7 +228,7 @@ ColumnLayout {
                             color: "transparent"
                             radius: 6
                             border.width: head.visualFocus ? 2 : 0
-                            border.color: "#ffffff"
+                            border.color: Theme.text
                         }
                     }
                 }
@@ -279,7 +279,7 @@ ColumnLayout {
             }
         }
 
-        Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: "#1affffff" }
+        Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Theme.line }
 
         // The chosen app
         Flickable {

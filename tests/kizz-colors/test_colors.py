@@ -65,5 +65,42 @@ class Colors(unittest.TestCase):
                     self.assertGreaterEqual(round(contrast(c[front], lighter(c[back], factor)), 2), 4.5)
 
 
+class TaskManager(unittest.TestCase):
+    QML = ROOT / "apps/kizz-taskmanager/src/ui/qml"
+
+    def test_every_color_name_exists_and_none_is_fixed(self):
+        theme_file = (self.QML / "Theme.qml").read_text(encoding="utf-8")
+        known = set(re.findall(r"(?:property \w+|function) (\w+)", theme_file))
+        for path in self.QML.glob("*.qml"):
+            text = path.read_text(encoding="utf-8")
+            self.assertEqual(set(re.findall(r"\bTheme\.(\w+)", text)) - known, set(), path.name)
+            if path.name != "Theme.qml":
+                self.assertEqual(set(re.findall(r'"#[0-9a-fA-F]{6,8}"', text)) - {'"#a0000000"', '"#00ffffff"'}, set(), path.name)
+
+    def test_mixed_colors_can_be_read_in_every_look(self):
+        """The same sums as in Theme.qml"""
+        mix = lambda a, b, part: tuple(x + (y - x) * part for x, y in zip(a, b))
+        light = lambda c: contrast(c, (0, 0, 0)) * 0.05 - 0.05
+        white, black = (1, 1, 1), (0, 0, 0)
+        for scheme in SCHEMES:
+            c = theme(scheme)
+            dark = light(c["window"]) < 0.18
+            loud = mix(c["accent"], white, 0.5) if dark else mix(c["accent"], black, 0.2)
+            hover, picked = (mix(c["panel"], c["text"], part) for part in (0.07, 0.12))
+            button = mix(c["button"], c["text"], 0.08)
+            pairs = [(c[f], b, 4.5) for f in ("text", "muted") for b in (hover, mix(c["window"], c["text"], 0.12), mix(c["window"], c["text"], 0.04))]
+            pairs += [(c["text"], picked, 4.5), (c["muted"], picked, 4.5), (loud, c["panel"], 4.5), (loud, picked, 4.5)]
+            pairs += [(c["text"], lighter(button, 1.12), 4.5), (c["accentText"], lighter(c["accent"], 1.1), 4.5),
+                      (c["muted"], c["button"], 4.5), (c["muted"], mix(c["panel"], c["button"], 0.6), 4.5)]
+            for part in range(6):
+                back = mix(c["accent"], c["button"], part * 0.16)
+                pairs.append((black if light(back) > 0.179 else white, back, 4.5))
+            notice, good = (tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)) for h in (("e0a34a", "6fae7d") if dark else ("a86a10", "3c8050")))
+            pairs += [(notice, c["panel"], 3), (good, c["panel"], 3)]
+            for number, (front, back, least) in enumerate(pairs):
+                with self.subTest(look=scheme.stem, pair=number):
+                    self.assertGreaterEqual(round(contrast(front, back), 2), least)
+
+
 if __name__ == "__main__":
     unittest.main()
