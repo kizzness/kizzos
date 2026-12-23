@@ -5,6 +5,8 @@ count=/var/lib/kizz-test-starts
 n=$(( $(cat $count 2>/dev/null || echo 0) + 1 )); echo $n > $count; sync
 for _ in $(seq 120); do pgrep -u tester -x plasmashell > /dev/null && there=yes && break; sleep 1; done
 sleep 8
+# Only now: the text login on this line hangs up everything that was opened before it
+exec > /dev/ttyS0
 echo
 echo "start: number $n, desktop: ${there:-no}"
 echo "start: arguments: $(cat /proc/cmdline)"

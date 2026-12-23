@@ -8,6 +8,9 @@ COPY build_files/boot /tmp/boot
 RUN sed -i "s/^ModuleName=.*/ModuleName=${MODULE}/" /tmp/boot/kizz.plymouth && python3 /tmp/boot/makeboot.py startup && rm -r /tmp/boot
 COPY tests/test-user.sh /tmp/test-user.sh
 RUN bash /tmp/test-user.sh && rm /tmp/test-user.sh
+# With a password and without signing in by itself, to see what comes between the startup screen and the sign-in screen
+ARG SIGNIN=
+RUN if [ -n "$SIGNIN" ]; then rm /etc/*/zz-test.conf /etc/plasmalogin.conf; echo tester:kizz | chpasswd; fi
 COPY tests/kizz-boot/start-report.sh /usr/libexec/kizz-test-start
 COPY tests/kizz-boot/start-report.service /usr/lib/systemd/system/kizz-test-start.service
 RUN chmod 0755 /usr/libexec/kizz-test-start && systemctl enable kizz-test-start.service

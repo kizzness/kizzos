@@ -2,7 +2,7 @@ name: Startup screen
 # Only on its own branch: puts our startup screen on top of a released image and starts it three ways. Uploads no image
 on:
   push:
-    branches: [boot-screen]
+    branches: ["boot-screen*"]
 permissions:
   contents: read
   packages: read
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [normal, broken, encrypted]
+        test: [normal, broken, encrypted, signin]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Free up disk space
@@ -34,7 +34,8 @@ jobs:
       - name: Add the startup screen
         run: |
           module=two-step; [ "${{ matrix.test }}" != broken ] || module=nothing
-          sudo podman build --layers=false --build-arg IMAGE="$BASE" --build-arg MODULE="$module" -t localhost/kizz-start -f tests/kizz-boot/Containerfile.start .
+          signin=; [ "${{ matrix.test }}" != signin ] || signin=yes
+          sudo podman build --layers=false --build-arg IMAGE="$BASE" --build-arg MODULE="$module" --build-arg SIGNIN="$signin" -t localhost/kizz-start -f tests/kizz-boot/Containerfile.start .
           sudo podman run --rm -v "$PWD/tests/kizz-boot:/t:ro,z" localhost/kizz-start bash /t/check_image.sh startup
       - name: Start it
         run: sudo bash tests/kizz-boot/start.sh localhost/kizz-start "${{ matrix.test }}"
