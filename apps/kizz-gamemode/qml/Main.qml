@@ -157,6 +157,7 @@ ApplicationWindow {
                             text: Backend.launchOption
                             color: Theme.text
                             selectionColor: Theme.accent
+                            selectedTextColor: Theme.accentText
                             font.family: "monospace"
                             font.pixelSize: 13
                             Accessible.name: "Steam launch option"

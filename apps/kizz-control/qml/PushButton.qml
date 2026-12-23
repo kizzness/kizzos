@@ -10,7 +10,7 @@ Button {
     opacity: enabled ? 1 : 0.45
     contentItem: Text {
         text: control.text
-        color: Theme.text
+        color: control.strong ? Theme.accentText : Theme.text
         font.pixelSize: 13
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
@@ -20,8 +20,8 @@ Button {
         radius: 12
         // Soft satin top
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.lighter(control.strong ? Theme.accent : Theme.button, control.hovered ? 1.35 : 1.18) }
-            GradientStop { position: 1; color: Qt.darker(control.strong ? Theme.accent : Theme.button, control.down ? 1.25 : 1.0) }
+            GradientStop { position: 0; color: control.strong ? Qt.lighter(Theme.accent, control.hovered ? 1.1 : 1.0) : Qt.lighter(Theme.button, control.hovered ? 1.25 : 1.18) }
+            GradientStop { position: 1; color: control.strong ? Qt.darker(Theme.accent, control.down ? 1.45 : 1.2) : Qt.darker(Theme.button, control.down ? 1.25 : 1.0) }
         }
         border.width: control.visualFocus ? 2 : 0
         border.color: Theme.text

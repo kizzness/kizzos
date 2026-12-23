@@ -69,6 +69,7 @@ jobs:
           python3 tests/kizz-welcome/test_welcome.py
           python3 tests/kizz-styles/test_style.py
           python3 tests/kizz-styles/test_themes.py
+          python3 tests/kizz-colors/test_colors.py
           python3 tests/kizz-upgrade/test_upgrade.py
 
       - name: Free up disk space

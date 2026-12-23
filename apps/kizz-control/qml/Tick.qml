@@ -20,7 +20,7 @@ CheckBox {
         color: box.checked ? Theme.accent : Theme.button
         border.width: box.visualFocus ? 2 : 0
         border.color: Theme.text
-        Text { anchors.centerIn: parent; visible: box.checked; text: "\u2713"; color: Theme.text; font.pixelSize: 14 }
+        Text { anchors.centerIn: parent; visible: box.checked; text: "\u2713"; color: Theme.accentText; font.pixelSize: 14 }
     }
     contentItem: Column {
         leftPadding: 32

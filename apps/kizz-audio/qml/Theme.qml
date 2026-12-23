@@ -1,12 +1,15 @@
 pragma Singleton
 import QtQuick
 
+// The colors of the chosen look. Plasma fills the system palette from its color scheme, also while the window is open
 QtObject {
-    readonly property color window: "#211719"
-    readonly property color panel: "#1b181a"
-    readonly property color button: "#3a3336"
-    readonly property color text: "#f6f0f2"
-    readonly property color muted: "#b8aaaf"
-    readonly property color accent: "#d02031"
+    readonly property SystemPalette system: SystemPalette {}
+    readonly property color window: system.window
+    readonly property color panel: system.base
+    readonly property color button: system.button
+    readonly property color text: system.windowText
+    readonly property color muted: system.placeholderText
+    readonly property color accent: system.accent
+    readonly property color accentText: system.highlightedText // for text on the accent color
     readonly property int corner: 16
 }

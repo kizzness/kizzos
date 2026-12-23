@@ -22,7 +22,7 @@ AbstractButton {
             color: choice.on ? Theme.accent : Theme.panel
             border.width: choice.on ? 0 : 2
             border.color: Theme.muted
-            Rectangle { anchors.centerIn: parent; visible: choice.on; width: 8; height: 8; radius: 4; color: Theme.text }
+            Rectangle { anchors.centerIn: parent; visible: choice.on; width: 8; height: 8; radius: 4; color: Theme.accentText }
         }
         Text {
             anchors { left: ring.right; leftMargin: 10; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
