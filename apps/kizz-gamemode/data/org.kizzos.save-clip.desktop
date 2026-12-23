@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Save a clip
+Exec=/usr/bin/kizz-gamemode --save-clip
+X-KDE-Shortcuts=Meta+Alt+G
+StartupNotify=false
