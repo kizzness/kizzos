@@ -126,7 +126,6 @@ ApplicationWindow {
                 GridLayout {
                     visible: root.looksOpen
                     columns: 2
-                    uniformCellWidths: true
                     columnSpacing: 6
                     rowSpacing: 6
                     Layout.fillWidth: true
@@ -136,6 +135,7 @@ ApplicationWindow {
                         delegate: Look {
                             required property var modelData
                             Layout.alignment: Qt.AlignTop
+                            Layout.preferredWidth: 1 // both columns get the same share
                             text: modelData.name
                             note: modelData.note
                             preview: modelData.preview

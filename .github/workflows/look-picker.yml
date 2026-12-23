@@ -37,6 +37,12 @@ jobs:
     steps:
       - run: dnf5 install -y git-core qt6-qtdeclarative-devel
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Which grid hangs
+        run: |
+          for f in tests/grid/*.qml; do
+            code=0; QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 10 /usr/lib64/qt6/bin/qml "$f" || code=$?
+            echo "GRID $(basename "$f") ended with $code (124 means it hung)"
+          done
       - name: The old one, then the new one
         run: |
           export QT_QPA_PLATFORM=offscreen
