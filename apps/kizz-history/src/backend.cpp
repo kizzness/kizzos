@@ -32,7 +32,7 @@ QVariantMap demoPage(const QString &what)
     page[u"text"_s] = u"How it was before."_s;
     if (what == u"empty"_s) {
         page[u"items"_s] = QVariantList();
-        page[u"empty"_s] = u"There is no other version of “Game ideas.txt”.\n\nFile History last looked Today 14:00, and only keeps what it sees about once an hour."_s;
+        page[u"empty"_s] = u"There is no other version of “Game ideas.txt”.\n\nFile History last looked today at 14:00, and only keeps what it sees about once an hour."_s;
         return page;
     }
     QVariantList items;

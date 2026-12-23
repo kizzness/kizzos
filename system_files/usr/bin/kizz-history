@@ -112,6 +112,12 @@ def when(at, now=None):
     return f"{then.tm_mday} {time.strftime('%B', then)}{year} {clock}"
 
 
+def when_inside(at, now=None):
+    """The same in the middle of a sentence: "today at 14:00"."""
+    day, clock = when(at, now).rsplit(" ", 1)
+    return f"{day[0].lower() + day[1:] if day in ('Today', 'Yesterday') else day} at {clock}"
+
+
 def amount(size):
     if size is None:
         return ""
@@ -269,7 +275,7 @@ def why_nothing(sentence):
     if s["available"] is False or not s["on"] or s["space"] == "very low":
         text += s["message"]
     elif s["newest"]:
-        text += f"File History last looked {when(s['newest'])}, and only keeps what it sees about once an hour."
+        text += f"File History last looked {when_inside(s['newest'])}, and only keeps what it sees about once an hour."
     else:
         text += "File History has only just started. It keeps your files about once an hour."
     return text
@@ -293,7 +299,7 @@ def window_earlier(path):
     exists = os.path.lexists(path)
     while (chosen := pick(text, lines)) is not None:
         question = {"path": rel, "id": found["versions"][chosen]["id"]}
-        about = f"“{name}” from {when(found['versions'][chosen]['time'])}"
+        about = f"“{name}” from {when_inside(found['versions'][chosen]['time'])}"
         if act(path, question, about, exists):
             return
 
@@ -336,7 +342,7 @@ def window_deleted(folder):
         item = items[chosen]
         path = os.path.join(folder, item["name"])
         if act(path, {"path": f"{rel}/{item['name']}".lstrip("/"), "id": item["id"]},
-               f"“{short(item['name'])}” from {when(item['time'])}", False):
+               f"“{short(item['name'])}” from {when_inside(item['time'])}", False):
             return
 
 

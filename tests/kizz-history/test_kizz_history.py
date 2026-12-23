@@ -883,6 +883,12 @@ class Windows(unittest.TestCase):
                          ((2025, 12, 23, 9, 5), "23 December 2025 09:05"), ((2026, 12, 24, 1, 0), "24 December 01:00")):
             self.assertEqual(c.when(time.mktime((*at, 0, 0, 0, -1)), now), text)
 
+    def test_times_in_a_sentence(self):
+        now = time.mktime((2026, 12, 23, 15, 0, 0, 0, 0, -1))
+        for at, text in (((2026, 12, 23, 14, 0), "today at 14:00"), ((2026, 12, 22, 23, 59), "yesterday at 23:59"),
+                         ((2026, 12, 18, 9, 5), "Friday at 09:05"), ((2025, 12, 23, 9, 5), "23 December 2025 at 09:05")):
+            self.assertEqual(c.when_inside(time.mktime((*at, 0, 0, 0, -1)), now), text)
+
     def test_status_without_anything(self):
         with mock.patch.object(c, "STATUS", str(self.home / "none")):
             out = io.StringIO()

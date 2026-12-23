@@ -119,24 +119,28 @@ ApplicationWindow {
                         Accessible.name: first + ", " + second
                         onClicked: { list.currentIndex = index; list.forceActiveFocus() }
                         onDoubleClicked: copyButton.click()
-                        contentItem: Column {
-                            leftPadding: 4
-                            spacing: 2
-                            Text {
-                                text: row.first
-                                width: row.width - 28
-                                color: row.current ? Theme.accentText : Theme.text
-                                font { pixelSize: 13; bold: true }
-                                elide: Text.ElideMiddle
-                                textFormat: Text.PlainText
-                            }
-                            Text {
-                                text: row.second
-                                width: row.width - 28
-                                color: row.current ? Theme.accentText : Theme.muted
-                                font.pixelSize: 12
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
+                        verticalPadding: 0
+                        contentItem: Item {
+                            Column {
+                                x: 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
+                                Text {
+                                    text: row.first
+                                    width: row.width - 28
+                                    color: row.current ? Theme.accentText : Theme.text
+                                    font { pixelSize: 13; bold: true }
+                                    elide: Text.ElideMiddle
+                                    textFormat: Text.PlainText
+                                }
+                                Text {
+                                    text: row.second
+                                    width: row.width - 28
+                                    color: row.current ? Theme.accentText : Theme.muted
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                }
                             }
                         }
                         background: Rectangle {
@@ -177,6 +181,7 @@ ApplicationWindow {
                     RowLayout {
                         spacing: 8
                         Layout.topMargin: 4
+                        uniformCellSizes: true
                         PushButton {
                             id: copyButton
                             text: "Open a copy"
