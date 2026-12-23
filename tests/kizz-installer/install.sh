@@ -2,6 +2,7 @@
 # Starts the finished installer. install.sh asks: as it is, it has to wait and leave the drive alone.
 # install.sh used: a drive that is full of Windows. It has to ask, and leave it alone until then
 # install.sh clicks: a whole install with the mouse, as a person does it.
+# install.sh erase: the same, after agreeing to erase a drive full of Windows
 # install.sh installs: with answers from a second drive, then the installed kizzOS has to start
 set -euo pipefail
 what=$1; iso=$PWD/kizzos-installer.iso; out=$PWD/shots; here=$(dirname "$0"); mkdir -p "$out"
@@ -9,6 +10,16 @@ what=$1; iso=$PWD/kizzos-installer.iso; out=$PWD/shots; here=$(dirname "$0"); mk
 trap 'stop_machine "$what" 2>/dev/null || true; chmod -R a+rX "$out"' EXIT
 cd=(-drive "file=$iso,media=cdrom,readonly=on" -m 6144)
 watch() { python3 "$here/watch.py" "$PWD/$what.sock" "$out" "$1" "$(cat "$what.pid")" "${@:2}"; }
+
+# windows DRIVE: fills it the way a PC with Windows has it
+windows() {
+  local loop
+  sgdisk -n1:0:+100M -t1:ef00 -n2:0:+16M -t2:0c01 -n3:0:0 -t3:0700 "$1"
+  loop=$(losetup -Pf --show "$1"); mkdir -p look
+  mkfs.vfat -F32 "${loop}p1"; mount "${loop}p1" look; mkdir -p look/EFI/Microsoft/Boot; echo test > look/EFI/Microsoft/Boot/bootmgfw.efi; umount look
+  mkfs.ntfs -Q -L Windows "${loop}p3"; mount -t ntfs-3g "${loop}p3" look; mkdir -p look/Windows look/Users/me; echo "my photos" > look/Users/me/photos.txt; umount look
+  losetup -d "$loop"
+}
 
 truncate -s 40G "$what.raw"
 if [ "$what" = asks ]; then
@@ -19,21 +30,18 @@ if [ "$what" = asks ]; then
   [ "$before" = "$(sha256sum < asks.raw)" ] || { echo "FAILED: the installer wrote to the drive without being asked"; exit 1; }
   echo "The drive is untouched. Look at the pictures: the installer has to be waiting for a choice"
 elif [ "$what" = used ]; then
-  sgdisk -n1:0:+100M -t1:ef00 -n2:0:+16M -t2:0c01 -n3:0:0 -t3:0700 used.raw
-  loop=$(losetup -Pf --show used.raw); mkdir -p look
-  mkfs.vfat -F32 "${loop}p1"; mount "${loop}p1" look; mkdir -p look/EFI/Microsoft/Boot; echo test > look/EFI/Microsoft/Boot/bootmgfw.efi; umount look
-  mkfs.ntfs -Q -L Windows "${loop}p3"; mount -t ntfs-3g "${loop}p3" look; mkdir -p look/Windows look/Users/me; echo "my photos" > look/Users/me/photos.txt; umount look
-  losetup -d "$loop"; before=$(sha256sum < used.raw)
+  windows used.raw; before=$(sha256sum < used.raw)
   start_machine used "$out" "${cd[@]}"; watch used 240
   python3 "$here/by_hand.py" "$PWD/used.sock" "$out" used
   pid=$(cat used.pid); kill "$pid"; while kill -0 "$pid" 2>/dev/null; do sleep 1; done; rm -f used.pid
   [ "$before" = "$(sha256sum < used.raw)" ] || { echo "FAILED: the installer changed a drive with Windows on it before anyone agreed"; exit 1; }
   echo "Windows is untouched. Look at the pictures: it has to say that the drive is full and ask"
-elif [ "$what" = clicks ]; then
-  start_machine clicks "$out" "${cd[@]}" -no-reboot; pid=$(cat clicks.pid)
-  watch clicks 240; python3 "$here/by_hand.py" "$PWD/clicks.sock" "$out" install
+elif [ "$what" = clicks ] || [ "$what" = erase ]; then
+  if [ "$what" = erase ]; then windows erase.raw; how=erase; else how=install; fi
+  start_machine "$what" "$out" "${cd[@]}" -no-reboot; pid=$(cat "$what.pid")
+  watch "$what" 240; python3 "$here/by_hand.py" "$PWD/$what.sock" "$out" "$how"
   if kill -0 "$pid" 2>/dev/null; then echo "FAILED: the restart button at the end didn't work, look at the pictures"; exit 1; fi
-  start_machine clicks "$out"; python3 "$here/watch.py" "$PWD/clicks.sock" "$out" clicks-installed "$(cat clicks.pid)" 150
+  start_machine "$what" "$out"; python3 "$here/watch.py" "$PWD/$what.sock" "$out" "$what-installed" "$(cat "$what.pid")" 150
   echo "It started from the drive. Look at the pictures: the first setup has to be there"
 else
   truncate -s 64M answers.raw; mkfs.vfat -n OEMDRV answers.raw; mcopy -i answers.raw "$here/ks.cfg" ::ks.cfg
