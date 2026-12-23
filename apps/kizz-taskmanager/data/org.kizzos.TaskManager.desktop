@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Task Manager
+GenericName=Task Manager
+Comment=See what is using your PC, and why
+Exec=kizz-taskmanager
+Icon=utilities-system-monitor
+Terminal=false
+Categories=Qt;System;Monitor;
+Keywords=process;processes;memory;cpu;ram;slow;kill;close;startup;performance;
+StartupNotify=true
+StartupWMClass=org.kizzos.TaskManager
+SingleMainWindow=true
