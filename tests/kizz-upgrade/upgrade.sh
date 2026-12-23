@@ -2,7 +2,7 @@
 # Updates a machine from the released kizzOS to a new image. Needs root, KVM, podman, skopeo, QEMU and OVMF.
 # Usage: upgrade.sh NEW ROUTE     ROUTE is released (the kizzOS that computers have now) or fedora (plain Kinoite, like the laptop)
 # NEW is NAME@sha256:... in a registry, or the name of an image on this machine
-# Settings: BREAK=1 lets the update go wrong in several ways instead (breaking.py), ROLLBACK=0 leaves out going back, ALLOW_FAILED="a.service b.service", MIN_FREE_GB
+# Settings: BREAK=1 lets the update go wrong in several ways instead (breaking.py), with PART=drive or PART=power, ROLLBACK=0 leaves out going back, ALLOW_FAILED="a.service b.service", MIN_FREE_GB
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../machine.sh"

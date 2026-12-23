@@ -1,21 +1,14 @@
 #!/usr/bin/env python3
 """Updates that go wrong on purpose. BREAK=1 upgrade.sh calls this instead of upgrade.py. See README.md"""
+import os
 import subprocess
 
 import compare
 import upgrade
 from upgrade import MINUTE, NOTE, USER, Stop, must, system, wait
 
-STAGES = [
-    "1. The released version starts and has its look",
-    "2. The new version arrives damaged",
-    "3. The drive is full",
-    "4. The power goes out during the download",
-    "5. The power goes out when the new version waits for the restart",
-    "6. The power goes out during the restart",
-    "7. After all that, the update works and nothing is lost",
-]
 FILLER = "/var/kizz-test-filler"
+ROOM = 40  # MB left on the full drive. An update shares most files with the version before, 200 were enough for one
 RESTART_CUTS = (3, 8, 15)  # seconds after the restart was asked for
 
 
@@ -75,7 +68,8 @@ def damaged(m, report, args, v, state):
 
 
 def full_drive(m, report, args, v, state):
-    must(m, "Filling the drive", f"free=$(df --output=avail -BM /var | tail -1 | tr -dc 0-9) && fallocate -l $((free - 200))M {FILLER} && sync", limit=5 * MINUTE)
+    must(m, "Filling the drive", f"free=$(df --output=avail -BM /var | tail -1 | tr -dc 0-9) && fallocate -l $((free - {ROOM}))M {FILLER} && sync", limit=5 * MINUTE)
+    report.note("Room on the full drive", m.run("df -BM /var | tail -1; btrfs filesystem usage -m /sysroot | head -12")[1].strip())
     refused(m, report, args, "full drive")
     upgrade.restart(m)
     still_fine(m, report, args, "with a full drive")
@@ -138,5 +132,21 @@ def in_the_end(m, report, args, v, state):
     upgrade.evidence(m, args.out, "7-in-the-end")
 
 
+TITLES = {
+    start: "The released version starts and has its look",
+    damaged: "The new version arrives damaged",
+    full_drive: "The drive is full",
+    during_download: "The power goes out during the download",
+    while_waiting: "The power goes out when the new version waits for the restart",
+    during_restart: "The power goes out during the restart",
+    in_the_end: "After all that, the update works and nothing is lost",
+}
+# Two machines, so a problem in one part doesn't hide the other
+PARTS = {
+    "drive": [start, damaged, full_drive, in_the_end],
+    "power": [start, during_download, while_waiting, during_restart, in_the_end],
+}
+
 if __name__ == "__main__":
-    upgrade.main((STAGES, [start, damaged, full_drive, during_download, while_waiting, during_restart, in_the_end]))
+    chosen = PARTS[os.environ.get("PART", "power")]
+    upgrade.main(([f"{i}. {TITLES[step]}" for i, step in enumerate(chosen, 1)], chosen))

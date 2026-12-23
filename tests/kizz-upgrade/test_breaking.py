@@ -143,10 +143,11 @@ class Plan(unittest.TestCase):
             breaking.during_download(self.m, self.report, self.args, {}, {})
         self.assertEqual(self.m.cuts, 0)
 
-    def test_as_many_titles_as_steps(self):
-        text = pathlib.Path(breaking.__file__).read_text(encoding="utf-8")
-        steps = text.rsplit("(STAGES, [", 1)[1].split("]")[0].split(",")
-        self.assertEqual(len(steps), len(breaking.STAGES))
+    def test_every_step_is_in_a_part_and_has_a_title(self):
+        used = {step for part in breaking.PARTS.values() for step in part}
+        self.assertEqual(used, set(breaking.TITLES))
+        for part in breaking.PARTS.values():
+            self.assertEqual((part[0], part[-1]), (breaking.start, breaking.in_the_end))
 
 
 if __name__ == "__main__":

@@ -93,6 +93,6 @@ newer one's state file. From 0.3 on both sides have the newer one, so going back
 0.3 as the starting version: tested only with the pretend laptop (`test_upgrade.py`). The machine is still not the laptop, see above.
 
 ## Updates that go wrong
-`BREAK=1 upgrade.sh NEW released` runs `breaking.py` instead: a damaged download, a full drive, and power cuts during the download, before the restart and at three moments of the restart. After each one the machine has to start a whole version with a working desktop, and in the end the update has to work. `.github/workflows/break-update.yml` does it for any image that was built.
+`BREAK=1 PART=drive upgrade.sh NEW released` (or `PART=power`) runs `breaking.py` instead: a damaged download, a full drive, and power cuts during the download, before the restart and at three moments of the restart. After each one the machine has to start a whole version with a working desktop, and in the end the update has to work. `.github/workflows/break-update.yml` does it for any image that was built.
 
 Not covered: a drive that lost data it had already confirmed. A power cut here is a reset of the virtual machine, so everything the drive took is kept. A version that starts badly is stage 8 of the normal test.
