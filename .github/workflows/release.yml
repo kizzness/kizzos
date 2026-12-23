@@ -7,6 +7,11 @@ on:
       digest:
         description: "sha256:... of the tested image"
         required: true
+      channel:
+        description: "testing comes first. stable only takes what testing has right now"
+        type: choice
+        options: [testing, stable]
+        default: testing
 
 permissions:
   packages: write
@@ -20,13 +25,39 @@ jobs:
     timeout-minutes: 30
     env:
       DIGEST: ${{ inputs.digest }}
+      CHANNEL: ${{ inputs.channel }}
       TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Both are entered by the owner of the repository. Without them nothing is signed, and this says so
+      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
     steps:
       - name: Copy it to the tag that computers follow
         run: |
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "That isn't a digest"; exit 1; }
+          [[ "$CHANNEL" =~ ^(testing|stable)$ ]] || { echo "There is no channel $CHANNEL"; exit 1; }
           image="docker://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kizzos"
+          digest_of() { skopeo inspect --no-tags --format '{{.Digest}}' "$1"; }
           echo "$TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          skopeo copy --all --preserve-digests "${image}@${DIGEST}" "${image}:45-$(date -u +%Y%m%d)"
-          skopeo copy --all --preserve-digests "${image}@${DIGEST}" "${image}:testing"
-          test "$(skopeo inspect --format '{{.Digest}}' "${image}:testing")" = "$DIGEST"
+          if [ "$CHANNEL" = stable ] && [ "$(digest_of "${image}:testing")" != "$DIGEST" ]; then
+            echo "Computers on testing don't have this image, so it can't go to stable"; exit 1
+          fi
+
+          sign=()
+          if [ -n "$SIGNING_KEY" ]; then
+            keys=$(mktemp -d); trap 'rm -rf "$keys"' EXIT
+            (umask 077; printf '%s\n' "$SIGNING_KEY" > "$keys/key"; printf '%s' "$SIGNING_PASSWORD" > "$keys/password")
+            sudo mkdir -p /etc/containers/registries.d
+            printf 'docker:\n  ghcr.io/%s:\n    use-sigstore-attachments: true\n' "${GITHUB_REPOSITORY_OWNER,,}" | sudo tee /etc/containers/registries.d/kizzos.yaml
+            sign=(--sign-by-sigstore-private-key "$keys/key" --sign-passphrase-file "$keys/password")
+          else
+            echo "::warning::There is no signing key, so this release isn't signed"
+          fi
+
+          version=$(skopeo inspect --no-tags --format '{{index .Labels "org.opencontainers.image.version"}}' "${image}@${DIGEST}")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]{8}\.[0-9]+$ ]] || { echo "This image has a strange version: $version"; exit 1; }
+          # The full version is kept for good, so every release can be found and used again
+          for tag in "$version" "$CHANNEL"; do
+            skopeo copy --all --preserve-digests "${sign[@]}" "${image}@${DIGEST}" "${image}:${tag}"
+            test "$(digest_of "${image}:${tag}")" = "$DIGEST"
+          done
+          echo "$CHANNEL is now kizzOS $version ($DIGEST)" | tee -a "$GITHUB_STEP_SUMMARY"
