@@ -308,7 +308,12 @@ def apply_effects(state, look_id):
 
 
 def refresh_icons():
-    """Programs that reread the icons before the new name was saved kept the old ones, so they are told again"""
+    """Programs that reread the icons before the new name was saved kept the old ones, so they are told again.
+
+    KWin needs one more message first. It opens its settings before it knows its own name, so the later "icons changed"
+    makes it reread a different file, and it takes the old name from the first one. This makes it reread that one too:
+    4 is IconChanged in KHintsSettings::slotNotifyChange (plasma-integration), and any group but 2 updates the name."""
+    run(["busctl", "--user", "emit", "/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange", "ii", "4", "0"])
     for group in range(6):
         run(["busctl", "--user", "emit", "/KIconLoader", "org.kde.KIconLoader", "iconChanged", "i", str(group)])
 

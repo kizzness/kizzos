@@ -180,6 +180,13 @@ class Styles(unittest.TestCase):
         self.assertEqual(got, code, err.getvalue())
         return out.getvalue() + err.getvalue()
 
+    def test_kwin_rereads_its_settings_before_the_icons(self):
+        for command in (["set", "aqua"], ["undo"]):
+            self.p.calls.clear()
+            self.go(*command)
+            said = [next((w for w in ("plasma-apply-lookandfeel", "notifyChange", "iconChanged") if w in call), "") for call in self.p.calls]
+            self.assertEqual([w for w in said if w], ["plasma-apply-lookandfeel", "notifyChange"] + ["iconChanged"] * 6, command)
+
     def picture(self):
         """Everything a switch may change, as programs see it."""
         names = set(ks.REMEMBERED + (ks.PACKAGE, ks.BLUR, ks.MOTION, ks.SHADOWS, ks.CORNERS)) - {ks.DAY_NIGHT, ks.SPLASH}

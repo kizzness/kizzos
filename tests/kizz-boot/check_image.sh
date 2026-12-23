@@ -10,7 +10,7 @@ fail() { echo "FAILED: $*"; exit 1; }
 names() {
   grep -q '^LogoPath=/usr/share/icons/hicolor/scalable/apps/kizzos-logo.svg$' /etc/xdg/kcm-about-distrorc || fail "the About page"
   test -s $S/icons/hicolor/scalable/apps/kizzos-logo.svg || fail "the logo"
-  grep -q '^ID=fedora$' /usr/lib/os-release || fail "ID has to stay fedora"
+  [ "$(. /usr/lib/os-release; echo "$ID")" = fedora ] || fail "ID has to stay fedora, but the file says: $(grep ^ID= /usr/lib/os-release)"
 }
 lock() {
   test "$(XDG_CONFIG_DIRS=/etc/xdg kreadconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image)" \
@@ -41,4 +41,10 @@ startup() {
   for f in kizz.plymouth watermark.png entry.png bullet.png lock.png throbber-0001.png throbber-0060.png; do test -s "$S/plymouth/themes/kizz/$f" || fail "$f"; done
   ls -l "$image"; du -sh $S/plymouth/themes/kizz
 }
-for part; do "$part"; echo "$part: ours"; done
+# Several parts: look at all of them, so one run shows everything that is wrong
+if [ $# -gt 1 ]; then
+  bad=0
+  for part; do bash "$0" "$part" || bad=1; done
+  exit $bad
+fi
+"$1"; echo "$1: ours"
