@@ -18,7 +18,40 @@ AnacondaSpokeWindow #nav-box {
   background-repeat: no-repeat;
   color: white;
 }
-button.suggested-action { background-image: none; background-color: #b81d2e; border-color: #8d1522; color: white; }
+/* Dark, like the windows of kizzOS */
+window, .background, dialog, messagedialog, stack, viewport, scrolledwindow, notebook, notebook stack, popover, menu {
+  background-color: #1e1316;
+  color: #f3eced;
+}
+label, image, checkbutton, radiobutton, expander { color: #f3eced; }
+entry, spinbutton, textview, textview text, treeview.view, list, list row, iconview {
+  background-image: none;
+  background-color: #2a1b1f;
+  color: #f3eced;
+  border-color: #58434a;
+  caret-color: #f3eced;
+}
+treeview.view header button { background-image: none; background-color: #33222a; color: #f3eced; }
+entry:focus, spinbutton:focus { border-color: #e0485a; box-shadow: inset 0 0 0 1px #e0485a; }
+button, combobox button {
+  background-image: none;
+  background-color: #3a2a2f;
+  border-color: #58434a;
+  color: #f3eced;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+  box-shadow: none;
+}
+button:hover { background-color: #4a353b; }
+button:disabled, button:disabled label { background-color: #2a1f22; color: #9a878c; }
+label:disabled { color: #9a878c; }
+button.suggested-action { background-color: #b81d2e; border-color: #d8465a; color: white; }
 button.suggested-action:hover { background-color: #cc2438; }
-button.suggested-action:disabled { background-color: #d9c6c9; border-color: #c9b3b7; color: #7a6a6d; }
-row:selected, treeview.view:selected, list row:selected { background-color: #b81d2e; color: white; }
+button.suggested-action:disabled { background-color: #3d1c22; border-color: #58343b; }
+treeview.view:selected, list row:selected, iconview:selected, selection { background-color: #b81d2e; color: white; }
+/* Warnings at the bottom stay bright, with dark words */
+infobar, infobar box { background-image: none; background-color: #f5a53a; }
+infobar label, infobar image { color: #1b1114; }
+infobar button label { color: #f3eced; }
+progressbar progress { background-image: none; background-color: #cc1f33; border-color: #cc1f33; }
+progressbar trough { background-image: none; background-color: #3a2a2f; border-color: #58434a; }
