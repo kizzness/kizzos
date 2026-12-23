@@ -122,6 +122,9 @@ time.sleep(25); shot("19c-logged-in")
 start("brave"); shot("19d-browser-after-login")
 keys("ctrl", "shift", "esc"); time.sleep(12); shot("19e-task-manager-with-browser"); keys("alt", "f4"); time.sleep(2); keys("alt", "f4"); time.sleep(2)
 
+start("kizz-test-fail"); time.sleep(3); keys("meta_l", "a"); time.sleep(15)
+mouse(0.92, 0.6); time.sleep(0.5); s.wheel(30); time.sleep(2); shot("19f-failed-service"); keys("alt", "f4"); time.sleep(2)
+
 # A mistake in our Start menu, like after a bad update. KDE's has to take its place within about a minute
 start("kizz-test-break-start"); start("kizz-test-leave"); time.sleep(8)
 s.write("kizz"); keys("ret"); time.sleep(120)

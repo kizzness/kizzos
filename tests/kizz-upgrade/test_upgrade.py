@@ -70,9 +70,10 @@ class Laptop:
             tasks.update(iconSpacing=-1, groupedTaskVisualization=1)
             bar["height"], self.bar = 60, "3"
             bar["widgets"].append(self.widget("org.kizzos.taskbarpop"))
-        if new and bar["widgets"][0]["type"] == "org.kde.plasma.kickoff":
+        ours = new or VERSIONS["from"][self.route].get("look") == "4"  # since 0.4
+        if ours and bar["widgets"][0]["type"] == "org.kde.plasma.kickoff":
             bar["widgets"][0] = self.widget("org.kizzos.start")
-        if new:
+        if ours:
             self.bar = "4"
         if new and not self.updated:
             self.updated = True
@@ -159,11 +160,13 @@ class Laptop:
             self.log_in()
             return ""
         if "os-release" in c:
-            return VERSIONS["to"]["name"] if self.booted == NEW else "Fedora Linux 45.20261220.0 (Kinoite)" if self.route == "fedora" else "kizzOS 0.3"
+            return VERSIONS["to"]["name"] if self.booted == NEW else "Fedora Linux 45.20261220.0 (Kinoite)" if self.route == "fedora" else VERSIONS["from"]["released"]["name"]
         if c == "bootc status --json":
             image = lambda d: {"image": {"image": {"image": VERSIONS["tag"]}, "imageDigest": d}, "ostree": {"checksum": "sum of " + d}} if d else None
             other = OLD if self.booted == NEW else NEW
             return json.dumps({"status": {"booted": image(self.booted), "staged": image(self.staged), "rollback": image(other)}})
+        if c == "cat /run/kizzos-version":
+            return "sum of " + (OLD if self.fault == "wrong version noted" else self.booted)
         if c.startswith("cat") and "starts.json" in c:
             if self.fault == "nothing remembered" and not self.broken:
                 return None

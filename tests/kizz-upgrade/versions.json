@@ -2,11 +2,11 @@
   "tag": "ghcr.io/kizzness/kizzos:testing",
   "from": {
     "released": {
-      "name": "kizzOS 0.3",
-      "image": "ghcr.io/kizzness/kizzos@sha256:6df267c10c2eb136295bd59d9ae87381fc2f98f8ba654f0240f5640da3a38255",
+      "name": "kizzOS 0.4",
+      "image": "ghcr.io/kizzness/kizzos@sha256:586fad76f40c4cd98e21b0a42d08c53cb5b34258d5fcfbb513c3fa0c56d29fe6",
       "follows": "ghcr.io/kizzness/kizzos:testing",
-      "commit": "0fddca8",
-      "look": "3",
+      "commit": "8ae5951",
+      "look": "4",
       "look_file": ".config/kizzos-taskbar-version"
     },
     "fedora": {
@@ -21,7 +21,7 @@
     "look": "4",
     "look_file": ".config/kizzos-taskbar-version",
     "widgets": ["org.kizzos.start", "org.kizzos.taskbarpop"],
-    "new_widgets": {"org.kizzos.start": "org.kde.plasma.kickoff"},
+    "new_widgets": {},
     "taskbar": {"height": 60, "iconSpacing": -1, "groupedTaskVisualization": 1},
     "other_look": "aqua",
     "app_names": {"always": "Kizz Scan", "new": "App Store"},

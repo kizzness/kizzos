@@ -7,6 +7,8 @@ ConditionPathExists=!/var/lib/kizzos/updates-paused
 
 [Service]
 Type=oneshot
+# A stuck download would else run until the computer is off, and no other check starts meanwhile. What is done stays
+TimeoutStartSec=6h
 Nice=19
 IOSchedulingClass=idle
 ExecStart=/usr/bin/bootc upgrade --quiet

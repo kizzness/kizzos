@@ -445,6 +445,16 @@ def update(m, report, args, v, state):
         raise Stop("The update wasn't prepared, so there is nothing to restart into")
 
 
+def noted_version(m, report, when):
+    """The start check finds the running version without bootc. A wrong answer could replace a good version"""
+    try:
+        real = as_json(m.run("bootc status --json", limit=2 * MINUTE)[1])["status"]["booted"]["ostree"]["checksum"]
+    except (KeyError, TypeError):
+        real = None
+    noted = m.run("cat /run/kizzos-version")[1].strip() or None
+    report.check(f"The start check knows the running version {when}", compare.value_problem(real, noted))
+
+
 def after_update(m, report, args, v, state):
     restart(m)
     now = system(m)
@@ -453,6 +463,7 @@ def after_update(m, report, args, v, state):
     if now["booted"] != args.new:
         raise Stop("The machine didn't start the new version")
     wait_desktop(m)
+    noted_version(m, report, "after the update")
     want = v["to"]["look"]
     try:
         wait(m, "The look update", lambda: m.run(f"cat /home/{USER}/{v['to']['look_file']}")[1].strip() == want, 5 * MINUTE)
@@ -550,13 +561,14 @@ def keeps_failing(m, report, args, v, state):
     def kept():
         return as_json(m.run(f"cat {notes}")[1]) or {}
     report.check("It remembered that the new version works here", "" if new in kept().get("good", []) else f"it has {kept()}")
+    noted_version(m, report, "after going back and forth")
     # /etc belongs to this version, so the one before keeps its desktop
     must(m, "Breaking the desktop", f"rm -f {notes} /var/lib/kizzos/updates-paused && systemctl --global mask plasma-plasmashell.service")
     for i in (1, 2, 3):
         restart(m)
         m.sleep(80)  # longer than a working desktop needs to count as one
         now, notes_now = system(m)["booted"], kept()
-        fine = now == args.new and notes_now == {"good": [old], "tries": {new: i}} and not shell(m)
+        fine = now == args.new and (notes_now.get("good"), notes_now.get("tries"), notes_now.get("back", {})) == ([old], {new: i}, {}) and not shell(m)
         report.check(f"Failed start {i} is counted, and nothing else happens", "" if fine else f"it runs {now} and has {notes_now}")
         if not fine:
             return
@@ -621,6 +633,7 @@ def without_typing(m, report, args, v, state):
         raise Stop("The machine didn't start kizzOS")
     report.check("It will get its updates from the right place", compare.value_problem(v["tag"], now["booted_from"]))
     wait_desktop(m, 12 * MINUTE)
+    noted_version(m, report, "after the switch")
     look = f"cat /home/{USER}/{v['to']['look_file']}"
     try:
         wait(m, "The kizzOS look", lambda: m.run(look)[1].strip() == v["to"]["look"], 5 * MINUTE)

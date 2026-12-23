@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Plays starts of a pretend computer: a good version, a broken update, a login screen nobody uses"""
 import importlib.machinery, importlib.util, json, pathlib, tempfile, unittest
+from unittest import mock
 
 FILE = pathlib.Path(__file__).resolve().parents[2] / "system_files/usr/libexec/kizzos-startcheck"
 
@@ -18,23 +19,35 @@ class Computer:
         self.m.run = self.run
         self.booted, self.before, self.reboots, self.rollback_works, self.status_works, self.t = "fedora", None, 0, True, True, 0
         self.queued, self.rollbacks = False, 0
+        self.asked, self.link_works, self.rollback_lies, self.stuck_on, self.reboot_works = 0, True, False, None, True
+        self.m.RUNNING = folder / "running"
+        self.m.started_version = lambda: self.booted if self.link_works else None
 
     def run(self, *cmd, timeout=60):
         if cmd[:2] == ("bootc", "status"):
+            self.asked += 1
             part = lambda c: {"ostree": {"checksum": c}} if c else None
             return (0, json.dumps({"status": {"booted": part(self.booted), "rollback": part(self.before), "rollbackQueued": self.queued}})) if self.status_works else (1, "")
         if cmd == ("bootc", "rollback"):
             self.rollbacks += 1
-            if self.rollback_works:
-                self.booted, self.before = self.before, self.booted
+            if self.rollback_works or self.rollback_lies:
+                self.queued = not self.queued
             return (0 if self.rollback_works else 1), ""
         if cmd[:2] == ("systemctl", "reboot"):
+            if not self.reboot_works:
+                return 1, ""
             self.reboots += 1
+            self.next_start()
             return 0, ""
         raise AssertionError(cmd)
 
+    def next_start(self):
+        """Which version the startup menu picks. stuck_on: it always takes that one, whatever was asked"""
+        if self.queued and self.stuck_on != self.booted:
+            self.booted, self.before, self.queued = self.before, self.booted, False
+
     def update(self, version):
-        self.booted, self.before = version, self.booted
+        self.booted, self.before, self.queued = version, self.booted, False
 
     def start(self, desktop=True, off_after=300, greeter=False, login_at=0):
         """One start. desktop: does it stay up. off_after: seconds until the power goes"""
@@ -43,8 +56,13 @@ class Computer:
         begin = self.t
         reboots = self.reboots
         self.starts += 1
-        self.m.BOOT.write_text(f"0000-{self.starts}\n")
-        self.m.count()
+        with open(self.m.BOOT, "w") as f:  # the kernel's, so a full disk doesn't matter
+            f.write(f"0000-{self.starts}\n")
+        self.m.RUNNING.unlink(missing_ok=True)
+        try:
+            self.m.count()
+        except OSError:
+            pass  # the service fails, the start goes on
         if self.reboots > reboots:
             return
 
@@ -64,6 +82,7 @@ class Computer:
         except Off:
             pass
         self.t += 1000
+        self.next_start()
 
 
 class Starts(unittest.TestCase):
@@ -174,6 +193,195 @@ class Starts(unittest.TestCase):
         self.c.queued = True  # A is next already
         self.c.m.count()
         self.assertEqual((self.c.rollbacks, self.c.reboots), (0, 1))
+        self.assertEqual(self.c.booted, "A")
+
+    def full(self):
+        """No file can be written or made, as on a full disk"""
+        no = mock.Mock(side_effect=OSError(28, "No space left on device"))
+        return mock.patch.multiple(self.c.m, save=no), mock.patch.object(pathlib.Path, "write_text", no), mock.patch.object(pathlib.Path, "touch", no)
+
+    def test_never_restarts_in_a_loop(self):
+        """The startup menu keeps taking the broken version, although the other one is next"""
+        self.good_then("B")
+        self.c.stuck_on = "B"
+        for _ in range(30):
+            self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots), ("B", 2))
+
+    def test_a_steady_desktop_forgets_the_restarts(self):
+        self.good_then("B")
+        for round in (1, 2, 3, 4):
+            for _ in range(4):
+                self.c.start(desktop=False)
+            self.assertEqual((self.c.booted, self.c.reboots), ("A", round))
+            self.c.start()  # going back worked
+            self.c.update("B")  # the person turned updates on again, and there is no fixed version yet
+
+    def test_full_disk_never_restarts(self):
+        self.good_then("B")
+        self.c.m.save(dict(good=["A"], tries={"B": 3}, back={}))
+        a, b, c = self.full()
+        with a, b, c:
+            for _ in range(5):
+                self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots, self.c.rollbacks), ("B", 0, 0))
+        self.c.start(desktop=False)  # there is room again
+        self.assertEqual((self.c.booted, self.c.reboots), ("A", 1))
+
+    def test_disk_fills_up_before_the_note_or_the_restart(self):
+        for part in ("write_text", "save"):
+            with self.subTest(part=part):
+                self.tmp.cleanup(); self.setUp()
+                self.good_then("B")
+                self.c.m.save(dict(good=["A"], tries={"B": 3}, back={}))
+                real, calls = self.c.m.save, []
+                def save(state):
+                    calls.append(1)
+                    if part == "save" and len(calls) > 1:
+                        raise OSError(28, "No space left on device")
+                    real(state)
+                no = mock.Mock(side_effect=OSError(28, "No space left on device"))
+                with mock.patch.object(self.c.m, "save", save), mock.patch.object(pathlib.Path, "write_text", no if part == "write_text" else pathlib.Path.write_text):
+                    self.c.m.count()
+                self.assertTrue(self.c.m.PAUSED.exists())
+                # Without a way to remember the restart there is none, but the good version is next
+                self.assertEqual(self.c.reboots, 0 if part == "save" else 1)
+                self.c.next_start()
+                self.assertEqual(self.c.booted, "A")
+
+    def test_disk_is_full_for_a_while_when_the_desktop_works(self):
+        """Else a working version could collect three tries and be replaced"""
+        self.good_then("B")
+        real, calls = self.c.m.save, []
+        def save(state):
+            calls.append(1)
+            if 1 < len(calls) < 5:
+                raise OSError(28, "No space left on device")
+            real(state)
+        with mock.patch.object(self.c.m, "save", save):
+            self.c.start(off_after=3600)
+        self.assertEqual(self.c.m.load()["good"], ["A", "B"])
+
+    def test_rollback_reports_an_error_but_did_it(self):
+        """bootc still cleans up after the switch. Turning updates on again would bring the broken version back"""
+        self.good_then("B")
+        self.c.rollback_works, self.c.rollback_lies = False, True
+        for _ in range(4):
+            self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots, self.c.m.PAUSED.exists()), ("A", 1, True))
+
+    def test_unclear_rollback_keeps_updates_paused(self):
+        self.good_then("B")
+        self.c.m.save(dict(good=["A"], tries={"B": 3}, back={}))
+        real, answers = self.c.run, []
+        def run(*cmd, timeout=60):
+            answers.append(cmd)
+            return (-1, "") if ("bootc", "rollback") in answers else real(*cmd)
+        self.c.m.run = run
+        self.c.m.count()
+        self.assertEqual((self.c.reboots, self.c.m.PAUSED.exists()), (0, True))
+
+    def test_power_cut_before_and_after_the_switch(self):
+        class Cut(BaseException):
+            pass
+        for after in (False, True):
+            with self.subTest(after=after):
+                self.tmp.cleanup(); self.setUp()
+                self.good_then("B")
+                self.c.m.save(dict(good=["A"], tries={"B": 3}, back={}))
+                real = self.c.run
+                def run(*cmd, timeout=60):
+                    if cmd == ("bootc", "rollback"):
+                        if after:
+                            real(*cmd)
+                        raise Cut
+                    return real(*cmd)
+                self.c.m.run = run
+                with self.assertRaises(Cut):
+                    self.c.m.count()
+                self.c.m.run = real
+                self.c.next_start()
+                self.c.start(desktop=self.c.booted == "A")
+                self.assertEqual((self.c.booted, self.c.m.PAUSED.exists()), ("A", True))
+                self.assertEqual(json.loads(self.c.m.NOTE.read_text())["broken"], "B")
+
+    def test_power_cut_then_a_rollback_that_fails(self):
+        """The pause left from the first try is ours, so it goes away again"""
+        self.good_then("B")
+        self.c.m.save(dict(good=["A"], tries={"B": 4}, back={}))
+        self.c.m.PAUSED.touch(); self.c.m.NOTE.write_text('{"broken": "B"}')
+        self.c.rollback_works = False
+        self.c.start(desktop=False)
+        self.assertEqual((self.c.reboots, self.c.m.PAUSED.exists(), self.c.m.NOTE.exists()), (0, False, False))
+        self.c.m.PAUSED.touch()  # paused by the person
+        self.c.start(desktop=False)
+        self.assertTrue(self.c.m.PAUSED.exists())
+
+    def test_restart_command_fails(self):
+        self.good_then("B")
+        self.c.reboot_works = False
+        for _ in range(4):
+            self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots, self.c.rollbacks), ("A", 0, 1))
+
+    def test_a_working_version_never_waits_for_bootc(self):
+        self.good_then("B")
+        self.c.start()
+        asked = self.c.asked
+        self.c.start()
+        self.assertEqual(self.c.asked, asked)
+
+    def test_starts_count_while_bootc_hangs(self):
+        self.good_then("B")
+        self.c.status_works = False
+        for _ in range(3):
+            self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots), ("B", 0))
+        self.c.status_works = True
+        self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots), ("A", 1))
+
+    def test_working_desktop_counts_while_bootc_hangs(self):
+        self.good_then("B")
+        self.c.status_works = False
+        self.c.start()
+        self.assertIn("B", self.c.m.load()["good"])
+
+    def test_first_start_with_a_hanging_bootc_does_not_lose_the_old_version(self):
+        self.used_version_without_notes("0.3")
+        self.c.update("0.4")
+        self.c.status_works = False
+        self.c.start(desktop=False)
+        self.c.status_works = True
+        for _ in range(4):
+            self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots), ("0.3", 1))
+
+    def test_without_the_start_link(self):
+        self.good_then("B")
+        self.c.link_works = False
+        for _ in range(4):
+            self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots), ("A", 1))
+
+    def test_broken_notes_never_restart(self):
+        good = json.dumps(dict(good=["A"], tries={"B": 3}, back={}))
+        for data in ("", good[:20], "[]", "5", "null", "[" * 100000, '{"good": [], "tries": {}, "back": 5}', '{"good": ["A"], "tries": {"B": "x"}}'):
+            with self.subTest(data=data[:30]):
+                self.tmp.cleanup(); self.setUp()
+                self.good_then("B")
+                self.c.m.STATE.write_text(data)
+                for _ in range(6):
+                    self.c.start(desktop=False)
+                self.assertEqual((self.c.booted, self.c.reboots), ("B", 0))
+                self.c.start()  # and it still learns that a version works
+                self.assertIn("B", self.c.m.load()["good"])
+
+    def test_notes_from_before_restarts_were_counted(self):
+        self.good_then("B")
+        self.c.m.STATE.write_text('{"good": ["A"], "tries": {"B": 3}}')
+        self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots), ("A", 1))
 
     def test_failed_rollback_leaves_updates_on(self):
         self.good_then("B")
@@ -188,9 +396,32 @@ class Starts(unittest.TestCase):
         for _ in range(6):
             self.c.start(desktop=False)
         self.assertEqual(self.c.reboots, 0)
-        self.c.status_works = False
-        self.c.m.count(); self.c.m.watch()
+        self.c.status_works = self.c.link_works = False
+        self.c.m.RUNNING.unlink(missing_ok=True)
+        self.c.m.count(); self.c.m.watch(sleep=lambda n: None)
         self.assertEqual(self.c.reboots, 0)
+
+
+class StartLink(unittest.TestCase):
+    def test_running_version_from_the_start_link(self):
+        m = Computer(pathlib.Path("nowhere")).m
+        importlib.machinery.SourceFileLoader("startcheck", str(FILE)).exec_module(m)
+        one = "ab12" * 16
+        for line, link, answer in (
+                (f"quiet ostree=/ostree/boot.1/default/{'c' * 64}/0 rw", f"../../../deploy/default/deploy/{one}.0", one),
+                (f"ostree=/ostree/boot.0/default/{'c' * 64}/1", f"../../../deploy/default/deploy/{one}.12", one),
+                ("quiet rw", f"../../../deploy/default/deploy/{one}.0", None),
+                ("quiet notostree=/x", f"../../../deploy/default/deploy/{one}.0", None),
+                ("ostree=/x", "../somewhere", None), ("ostree=/x", OSError(), None)):
+            with self.subTest(line=line, link=link), tempfile.TemporaryDirectory() as t:
+                m.CMDLINE = pathlib.Path(t) / "cmdline"
+                m.CMDLINE.write_text(line + "\n")
+                with mock.patch.object(m.os, "readlink", side_effect=[link]) as asked:
+                    self.assertEqual(m.started_version(), answer)
+                if answer:
+                    self.assertTrue(str(asked.call_args[0][0]).replace("\\", "/").startswith("/sysroot/ostree/boot."))
+        m.CMDLINE = pathlib.Path("nowhere")
+        self.assertIsNone(m.started_version())
 
 
 if __name__ == "__main__":
