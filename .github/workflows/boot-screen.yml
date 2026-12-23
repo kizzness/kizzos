@@ -1,0 +1,47 @@
+name: Startup screen
+# Only on its own branch: puts our startup screen on top of a released image and starts it three ways. Uploads no image
+on:
+  push:
+    branches: [boot-screen]
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BASE: ghcr.io/kizzness/kizzos@sha256:2a23503f2b5821cc1ccfb072ee17f2efd9e9284e14cd4104b0dcafb52046a670
+jobs:
+  start:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [normal, broken, encrypted]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Free up disk space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - name: Get the test tools and the image
+        run: |
+          sudo podman pull -q "$BASE" & pull=$!
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 ovmf cryptsetup-bin gdisk parted dosfstools btrfs-progs zstd
+          wait $pull
+      - name: The script's own tests, with zstd
+        run: python3 tests/kizz-boot/test_boot.py
+      - name: Add the startup screen
+        run: |
+          module=two-step; [ "${{ matrix.test }}" != broken ] || module=nothing
+          sudo podman build --layers=false --build-arg IMAGE="$BASE" --build-arg MODULE="$module" -t localhost/kizz-start -f tests/kizz-boot/Containerfile.start .
+          sudo podman run --rm -v "$PWD/tests/kizz-boot:/t:ro,z" localhost/kizz-start bash /t/check_image.sh startup
+      - name: Start it
+        run: sudo bash tests/kizz-boot/start.sh localhost/kizz-start "${{ matrix.test }}"
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-${{ matrix.test }}
+          path: shots/
+          if-no-files-found: ignore

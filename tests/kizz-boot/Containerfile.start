@@ -1,0 +1,13 @@
+# Test-only: a finished image plus our startup screen, a throwaway user and a service that says how the start went. Never uploaded.
+#   podman build --build-arg IMAGE=... [--build-arg MODULE=nothing] -f tests/kizz-boot/Containerfile.start .
+ARG IMAGE
+FROM ${IMAGE}
+ARG MODULE=two-step
+COPY build_files/boot /tmp/boot
+# With another module name the theme can't load, and Plymouth has to fall back by itself
+RUN sed -i "s/^ModuleName=.*/ModuleName=${MODULE}/" /tmp/boot/kizz.plymouth && python3 /tmp/boot/makeboot.py startup && rm -r /tmp/boot
+COPY tests/test-user.sh /tmp/test-user.sh
+RUN bash /tmp/test-user.sh && rm /tmp/test-user.sh
+COPY tests/kizz-boot/start-report.sh /usr/libexec/kizz-test-start
+COPY tests/kizz-boot/start-report.service /usr/lib/systemd/system/kizz-test-start.service
+RUN chmod 0755 /usr/libexec/kizz-test-start && systemctl enable kizz-test-start.service
