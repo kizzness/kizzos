@@ -125,6 +125,11 @@ Item {
             apart(buttons, card, "round buttons"); apart(small, card, "small clock");
             compare(part(screen, "bigClock").visible, false);
             compare(screen.card.userList.count, data.accounts);
+            const list = screen.card.userList;
+            if (data.accounts > 1) {
+                verify(list.userItemWidth * 3 <= list.width, "a neighbor is cut off");
+                inside(area(list.itemAtIndex(1), screen), card, "second account");
+            }
             compare(part(screen, "hint").text, "Enter your password");
             grabImage(screen).save(`/out/${data.tag}-card.png`);
             screen.uiVisible = false;

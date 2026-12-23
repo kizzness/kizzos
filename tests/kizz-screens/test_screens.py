@@ -29,8 +29,11 @@ class Install(unittest.TestCase):
         box = tempfile.TemporaryDirectory()
         self.addCleanup(box.cleanup)
         self.root = pathlib.Path(box.name)
-        for name, uses in dict(LockScreenUi=1, MainBlock=1, NoPasswordUnlock=1, LockScreen=0, LockOsd=0).items():
+        for name, uses in dict(LockScreenUi=1, MainBlock=1, NoPasswordUnlock=1, LockOsd=0, config=0).items():
             self.put(f"{ms.LOCK}/{name}.qml", "import QtQuick\n" + ms.IMPORT * uses + "Item {}\n")
+        self.put(f"{ms.LOCK}/LockScreen.qml", "import QtQuick\nItem {\n" + ms.FACE + "}\n")
+        self.put(f"{ms.LOCK}/MediaControls.qml", "Item {\n" + ms.MEDIA + "}\n")
+        self.put(f"{ms.LOCK}/qmldir", "singleton PasswordSync 1.0 PasswordSync.qml\n")
         self.put(ms.UNIT, "[Service]\nExecStart=/usr/libexec/plasma-login-greeter\n")
         self.put("usr/libexec/plasma-login-greeter", "x")
         (self.root / "usr/libexec/plasma-login-greeter").chmod(0o755)
@@ -54,12 +57,17 @@ class Install(unittest.TestCase):
         self.assertEqual(self.files(), before)
 
     def test_lock(self):
+        before = self.files()
         self.assertEqual(ms.main(["lock", str(self.root)]), 0)
         files = self.files()
         for name in ("LockScreenUi", "MainBlock", "NoPasswordUnlock"):
-            self.assertEqual(files[f"{ms.LOCK}/{name}.qml"], b'import QtQuick\nimport "kizz"\nItem {}\n')
-        self.assertEqual(files[f"{ms.LOCK}/LockScreen.qml"], b"import QtQuick\nItem {}\n")
-        self.assertEqual(sum("/kizz/" in f for f in files), 9)
+            self.assertEqual(files[f"{ms.LOCK}/kizz/{name}.qml"], b"import QtQuick\nItem {}\n")
+        self.assertIn(b"instantiator.count === 0 ? 0 : Kirigami", files[f"{ms.LOCK}/kizz/MediaControls.qml"])
+        self.assertIn(b'source: "kizz/LockScreenUi.qml"', files[f"{ms.LOCK}/LockScreen.qml"])
+        # Everything else of KDE's is untouched, because it's what comes up if ours fails
+        self.assertEqual([f for f in before if files[f] != before[f]], [f"{ms.LOCK}/LockScreen.qml"])
+        self.assertEqual(sum("/kizz/" in f for f in files), 9 + 6)
+        self.assertNotIn(f"{ms.LOCK}/kizz/config.qml", files)
         self.refused("lock")  # a second time
 
     def test_signin(self):
@@ -77,6 +85,9 @@ class Install(unittest.TestCase):
         self.refused("lock")
         self.put(f"{ms.LOCK}/LockOsd.qml", "")
         self.put(f"{ms.LOCK}/MainBlock.qml", "import org.kde.breeze.components as B\n")
+        self.refused("lock")
+        self.put(f"{ms.LOCK}/MainBlock.qml", ms.IMPORT)
+        self.put(f"{ms.LOCK}/LockScreen.qml", "Item { LockScreenUi {} }\n")
         self.refused("lock")
         self.put(ms.UNIT, "[Service]\nExecStart=/usr/bin/other\n")
         self.refused("signin")

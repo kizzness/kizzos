@@ -196,8 +196,8 @@ keys("meta_l"); time.sleep(4); shot("20b-broken-start-menu"); keys("esc")
 
 # A mistake in our lock and sign-in screens. The password still has to get someone in, both times
 start("kizz-test-break-screens"); pressed("broken", "screens"); time.sleep(2)
-keys("meta_l", "l"); time.sleep(6); mouse(0.4, 0.4); time.sleep(0.3); mouse(0.5, 0.45); time.sleep(2); shot("21-broken-lock")
-s.write("kizz"); keys("ret"); time.sleep(6); shot("21b-broken-lock-unlocked"); pressed("lock-fallback", "screens")
+keys("meta_l", "l"); time.sleep(6); mouse(0.4, 0.4); time.sleep(0.3); mouse(0.5, 0.45); time.sleep(2); shot("21-broken-lock")  # KDE's own lock screen
+s.write("kizz"); keys("ret"); time.sleep(6); shot("21b-broken-lock-unlocked"); pressed("lock-fallback", "screens"); pressed("unlocked-again", "screens")
 start("kizz-test-leave"); time.sleep(20); shot("21c-broken-login")
 s.write("kizz"); keys("ret"); time.sleep(40); shot("21d-broken-login-signed-in"); pressed("signin-fallback", "screens"); pressed("back", "screens")
 
@@ -222,6 +222,6 @@ missing = [name for name in ("found", "delete", "restore", "running", "stop") if
 if missing or "scan: FAIL" in whole:
     sys.exit(f"The Kizz Scan window didn't pass. No answer: {', '.join(missing) or 'none'}. See 17m to 17v")
 print(*re.findall(r"screens: [^\r\n]*", whole), sep="\n")
-missing = [name for name in ("lock", "unlocked", "signin", "broken", "lock-fallback", "signin-fallback", "back") if f"screens: {name} done" not in whole]
-if missing:
-    sys.exit(f"The lock and sign-in screens didn't pass. No answer: {', '.join(missing)}. See 18 to 19c and 21")
+missing = [name for name in ("lock", "unlocked", "signin", "broken", "lock-fallback", "unlocked-again", "signin-fallback", "back") if f"screens: {name} done" not in whole]
+if missing or "screens: FAIL" in whole:
+    sys.exit(f"The lock and sign-in screens didn't pass. No answer: {', '.join(missing) or 'none'}. See 18 to 19c and 21")

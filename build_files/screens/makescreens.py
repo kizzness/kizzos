@@ -6,8 +6,8 @@ makescreens.py lock|signin [ROOT]
 KDE's own files keep doing everything that has to do with passwords. Only the files that decide how the clock,
 the card and the buttons look are ours, in qml/. If a part stops with an error, that screen stays KDE's.
 
-lock     KDE's lock screen files take ours from the folder "kizz" next to them. If they can't be loaded, the lock program
-         itself shows its built-in emergency screen
+lock     LockScreen.qml loads our screen from the folder "kizz" next to it, and KDE's untouched one if ours can't be loaded.
+         The lock program's built-in emergency screen is no help: in 6.8.4 it doesn't accept the password (see README.md)
 signin   the sign-in program looks in our folder first. kizzos-signin watches it and starts KDE's own if ours fails
 """
 import os
@@ -21,6 +21,25 @@ HERE = pathlib.Path(__file__).resolve().parent
 QML = HERE / "qml"
 LOCK = "usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen"
 IMPORT = "import org.kde.breeze.components\n"
+# In KDE's LockScreen.qml, and what we put there. The names in it (root, wallpaper, authenticator) are found through the Loader too
+FACE = """    LockScreenUi {
+        anchors.fill: parent
+    }
+"""
+LOADER = """    Loader {
+        id: face
+        anchors.fill: parent
+        focus: true
+        source: "kizz/LockScreenUi.qml"
+        onStatusChanged: {
+            if (status === Loader.Error && source.toString().includes("/kizz/")) {
+                console.warn("kizzos-screens: our lock screen failed, KDE's takes over");
+                Qt.callLater(() => face.source = Qt.resolvedUrl("LockScreenUi.qml"));
+            }
+        }
+    }
+"""
+MEDIA = "    implicitHeight: Kirigami.Units.gridUnit * 3\n"
 UNIT = "usr/lib/systemd/user/plasma-login.service"
 # The KDE version these files were written for. With another one they have to be compared with KDE's again
 PLASMA = "6.8."
@@ -56,27 +75,41 @@ def our_files():
 
 def lock(root):
     version(root, "plasma-desktop")
-    folder, files = root / LOCK, our_files()
-    changed = {}
-    for path in sorted(folder.glob("*.qml")):
-        text = path.read_text(encoding="utf-8")
-        if "org.kde.breeze.components" in text:
-            if text.count("org.kde.breeze.components") != 1 or IMPORT not in text:
-                raise Stop(f"{path.name} uses KDE's parts in another way now")
-            changed[path] = text.replace(IMPORT, 'import "kizz"\n')
-    if sorted(p.name for p in changed) != ["LockScreenUi.qml", "MainBlock.qml", "NoPasswordUnlock.qml"]:
-        raise Stop(f"other files than expected use KDE's parts: {[p.name for p in changed]}")
+    folder = root / LOCK
+    front = folder / "LockScreen.qml"
+    text = front.read_text(encoding="utf-8")
+    if text.count(FACE) != 1 or text.count("LockScreenUi") != 1:
+        raise Stop("LockScreen.qml looks different now")
     if (folder / "kizz").exists():
         raise Stop("the folder kizz is already there")
+    # A whole lock screen of its own: copies of KDE's files that use our parts. KDE's own ones stay as they are, next to it
+    files, using = {}, []
+    for path in sorted(folder.iterdir()):
+        if path.name in ("LockScreen.qml", "config.qml") or not (path.suffix == ".qml" or path.name == "qmldir"):
+            continue
+        part = path.read_text(encoding="utf-8")
+        if "org.kde.breeze.components" in part:
+            if part.count("org.kde.breeze.components") != 1 or part.count(IMPORT) != 1:
+                raise Stop(f"{path.name} uses KDE's parts in another way now")
+            part = part.replace(IMPORT, "")
+            using.append(path.name)
+        if path.name == "MediaControls.qml":  # no empty space on the card while nothing plays
+            part = part.replace(MEDIA, MEDIA.replace(": ", ": instantiator.count === 0 ? 0 : "))
+        files[path.name] = part.encode()
+    if using != ["LockScreenUi.qml", "MainBlock.qml", "NoPasswordUnlock.qml"]:
+        raise Stop(f"other files than expected use KDE's parts: {using}")
+    ours = our_files()
+    if set(ours) & set(files):
+        raise Stop(f"KDE has files with the same names now: {sorted(set(ours) & set(files))}")
     try:
-        for name, data in files.items():
+        for name, data in {**files, **ours}.items():
             install(data, folder / "kizz" / name)
     except OSError:
         shutil.rmtree(folder / "kizz", ignore_errors=True)
         raise
-    for path, text in changed.items():
-        install(text.encode(), path)
-    return f"{len(files)} files of ours, {len(changed)} of KDE's use them"
+    # Last, because this switches it on
+    install(text.replace(FACE, LOADER).encode(), front)
+    return f"ours, with KDE's behind it. {len(ours)} files of ours, {len(files)} of KDE's"
 
 
 def signin(root):

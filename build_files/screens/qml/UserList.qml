@@ -30,7 +30,8 @@ import org.kde.kirigami as Kirigami
 ListView {
     id: view
     readonly property string selectedUser: currentItem ? (currentItem as UserDelegate).userName : ""
-    readonly property int userItemWidth: Kirigami.Units.gridUnit * 8
+    // kizzOS: with several accounts, three fit on the card without cutting one off
+    readonly property int userItemWidth: count > 1 && width > 0 ? Math.min(Kirigami.Units.gridUnit * 8, Math.floor(width / 3)) : Kirigami.Units.gridUnit * 8
     readonly property int userItemHeight: Kirigami.Units.gridUnit * 8
     readonly property bool constrainText: count > 1
     property real fontSize: Kirigami.Theme.defaultFont.pointSize + 2

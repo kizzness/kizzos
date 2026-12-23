@@ -41,7 +41,8 @@ Item {
     Rectangle {
         id: disc
         anchors.top: parent.top
-        anchors.topMargin: 4
+        // The names of all accounts stay on one line, also below the smaller pictures
+        anchors.topMargin: 4 + wrapper.faceSize - width
         anchors.horizontalCenter: parent.horizontalCenter
         width: wrapper.isCurrent ? wrapper.faceSize : wrapper.faceSize - Kirigami.Units.gridUnit
         height: width
