@@ -178,6 +178,24 @@ jobs:
           sudo podman push --digestfile digest "${IMAGE}:${TAG}" "docker://${IMAGE}:untested-${TAG}"
           echo "digest=$(cat digest)" >> "$GITHUB_OUTPUT"
 
+      - name: Write down what it was made of
+        run: |
+          {
+            echo "image  ${IMAGE}@$(cat digest)"
+            echo "code   https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}"
+            # The images it was built on, as they were today. Their names alone give a newer one tomorrow
+            sudo podman images --digests --format '{{.Repository}}:{{.Tag}}@{{.Digest}}' | grep -E '^(ghcr\.io/ublue-os/|registry\.fedoraproject\.org/)' | sort | sed 's/^/base   /'
+            sudo podman run --rm "${IMAGE}:${TAG}" rpm -qa --qf 'package %{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH} %{SHA256HEADER}\n' | sort
+          } > made-of.txt
+          head -5 made-of.txt; test "$(grep -c '^base ' made-of.txt)" -ge 2; test "$(grep -c '^package ' made-of.txt)" -gt 1000
+
+      - name: Keep that list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: made-of
+          path: made-of.txt
+          retention-days: 90
+
   # Each test gets its own machine, so they run at the same time without slowing each other down
   startup:
     needs: build
