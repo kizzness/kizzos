@@ -46,10 +46,10 @@ jobs:
         run: |
           cp system_files/usr/share/plasma/wallpapers/org.kizzos.scene/contents/ui/main.qml tests/kizz-styles/Scene.qml
           QT_QPA_PLATFORM=offscreen /usr/lib64/qt6/bin/qmltestrunner -import tests/kizz-styles/stub -input tests/kizz-styles/tst_scene.qml
-      - name: A mistake in our lock screen shows KDE's, with the real Qt
+      - name: A mistake in our lock screen brings up KDE's
         run: |
-          python3 tests/kizz-screens/fallback.py
-          QT_QPA_PLATFORM=offscreen /usr/lib64/qt6/bin/qmltestrunner -input tests/kizz-screens/tst_fallback.qml
+          python3 tests/kizz-screens/lock_cases.py kde/plasma-desktop/desktoppackage/contents/lockscreen tests/kizz-screens/cases
+          QT_QPA_PLATFORM=offscreen /usr/lib64/qt6/bin/qmltestrunner -input tests/kizz-screens/tst_lock.qml
       - name: Load the loading screen with the real Qt
         run: |
           cp build_files/boot/Splash.qml tests/kizz-boot/

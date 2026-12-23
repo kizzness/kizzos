@@ -28,17 +28,21 @@ FACE = """    LockScreenUi {
 """
 LOADER = """    Loader {
         id: face
-        property bool ours: true
         anchors.fill: parent
         focus: true
         source: "kizz/LockScreenUi.qml"
-        onStatusChanged: {
-            if (status === Loader.Error && ours) {
-                ours = false;
-                console.warn("kizzos-screens: our lock screen failed, KDE's takes over");
-                Qt.callLater(() => face.source = Qt.resolvedUrl("LockScreenUi.qml"));
-            }
+        property bool rescued: false
+        function rescue() {
+            if (rescued || status === Loader.Ready)
+                return;
+            rescued = true;
+            console.warn("kizzos-screens: our lock screen failed, KDE's takes over");
+            source = Qt.resolvedUrl("LockScreenUi.qml");
         }
+        // Asked here and not in onStatusChanged: Qt sends no such signal if a local file fails right at the start
+        Component.onCompleted: if (status === Loader.Error) rescue()
+        // For everything else that leaves the screen without a password field
+        Timer { interval: 5000; running: true; onTriggered: face.rescue() }
     }
 """
 MEDIA = "    implicitHeight: Kirigami.Units.gridUnit * 3\n"

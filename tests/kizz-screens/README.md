@@ -25,6 +25,7 @@ password, but `promptInternal` in `pamauthenticator.cpp` only remembers the ques
 Not covered: a mistake that loads fine but looks or behaves wrong. The pictures are for that.
 
 ## Tests
+- `lock_cases.py` with `tst_lock.qml`: KDE's real `LockScreen.qml` with our change, and four kinds of mistakes behind it. Needs only Qt, takes seconds.
 - `test_screens.py`: putting it in, refusing, and every kind of failure of the sign-in screen with a stand-in program. No Linux needed.
 - `check_image.sh` with `tst_screens.qml`: in the finished image, with its real Qt and Plasma. Three screen sizes, three accounts, messages, typing.
 - `drive.py` 18 to 19c and 21 to 21d: real machine, wrong password, Caps Lock, right password, then the same with a mistake put into our files.
