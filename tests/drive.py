@@ -65,10 +65,12 @@ if mode == "slow":
         if "all: finished" in text:
             break
     shot("slow-end")
-    print(*re.findall(r"(?:slow|guard): [^\r\n]*", text), sep="\n")
+    print(*re.findall(r"(?:slow|guard|reader): [^\r\n]*", text), sep="\n")
     if "slow: done" not in text:
         sys.exit("Task Manager didn't explain enough slowdowns, see the lines with WRONG above")
-    sys.exit(0 if "guard: done" in text and "guard: FAIL" not in text else "Background Guard didn't pass, see the lines with guard: above")
+    if "guard: done" not in text or "guard: FAIL" in text:
+        sys.exit("Background Guard didn't pass, see the lines with guard: above")
+    sys.exit(0 if "reader: done" in text and "reader: FAIL" not in text else "The screen reader can't read everything, see the lines with reader: above")
 
 text = ""
 for i in range(1, 15):  # what someone sees while the computer starts

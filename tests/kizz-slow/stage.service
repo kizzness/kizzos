@@ -1,5 +1,5 @@
 [Unit]
-Description=Test only: makes the machine slow and asks Task Manager why, then tests Background Guard
+Description=Test only: makes the machine slow and asks Task Manager why, then tests Background Guard and the screen reader
 After=graphical.target
 
 [Service]
@@ -7,7 +7,7 @@ Type=exec
 # Waiting for the desktop takes longer than systemd's 90 seconds
 TimeoutStartSec=infinity
 ExecStartPre=/usr/bin/bash -c 'until pgrep -u tester plasmashell; do sleep 2; done; echo "slow: the desktop is there"; sleep 60'
-ExecStart=/usr/bin/bash -c 'python3 /usr/libexec/kizz-test-slow; python3 /usr/libexec/kizz-test-guard || echo "guard: FAIL"; echo "all: finished"'
+ExecStart=/usr/bin/bash -c 'python3 /usr/libexec/kizz-test-slow; python3 /usr/libexec/kizz-test-guard || echo "guard: FAIL"; python3 /usr/libexec/kizz-test-reader || echo "reader: FAIL"; echo "all: finished"'
 StandardOutput=file:/dev/ttyS0
 StandardError=inherit
 
