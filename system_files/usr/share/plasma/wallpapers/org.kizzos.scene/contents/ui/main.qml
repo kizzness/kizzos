@@ -42,8 +42,9 @@ WallpaperItem {
 
         // The drawing fills the screen and keeps its shape, like the picture behind it
         readonly property real unit: Math.max(width / 1600, height / 900)
-        readonly property real left: (width - 1600 * unit) / 2
-        readonly property real top: (height - 900 * unit) / 2
+        // Not left and top: every item in Qt already has those, and then nothing loads at all
+        readonly property real startX: (width - 1600 * unit) / 2
+        readonly property real startY: (height - 900 * unit) / 2
 
         Image {
             anchors.fill: parent
@@ -54,8 +55,8 @@ WallpaperItem {
         Image {
             visible: root.scene === "goo"
             source: visible ? "../images/fish.png" : ""
-            x: view.left + (500 + 260 * root.sway(24)) * view.unit
-            y: view.top + (320 - 40 * root.sway(24)) * view.unit
+            x: view.startX + (500 + 260 * root.sway(24)) * view.unit
+            y: view.startY + (320 - 40 * root.sway(24)) * view.unit
             width: 340 * view.unit
             height: 170 * view.unit
         }
@@ -65,8 +66,8 @@ WallpaperItem {
                 required property var modelData
                 width: modelData[2] * 2.1 * view.unit
                 height: width
-                x: view.left + modelData[0] * view.unit - width / 2
-                y: view.top + (modelData[1] - 46 * root.sway(modelData[3])) * view.unit - height / 2
+                x: view.startX + modelData[0] * view.unit - width / 2
+                y: view.startY + (modelData[1] - 46 * root.sway(modelData[3])) * view.unit - height / 2
                 source: "../images/bubble.png"
             }
         }

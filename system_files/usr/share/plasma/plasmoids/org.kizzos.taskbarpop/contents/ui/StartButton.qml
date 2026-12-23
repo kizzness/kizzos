@@ -84,7 +84,7 @@ Item {
             color: "transparent"
             border.width: 2
             border.color: "white"
-            visible: (button.start?.expanded ?? false) || (button.compact?.parent?.activeFocus && button.Window.active)
+            visible: (button.start?.expanded ?? false) || ((button.compact?.parent?.activeFocus ?? false) && button.Window.active)
         }
     }
 

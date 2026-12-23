@@ -29,6 +29,13 @@ class Screen:
         """x and y go from 0 to 1"""
         self.cmd("input-send-event", events=[{"type": "abs", "data": {"axis": a, "value": int(v * 32767)}} for a, v in (("x", x), ("y", y))])
 
+    def edge(self, x):
+        """Pushes the mouse against the bottom of the screen, like a hand does. KWin wants to see it move there for
+        at least 150 ms, so one jump never opens a hidden taskbar"""
+        self.mouse(x, 0.9); time.sleep(0.2)
+        for i in range(6):
+            self.mouse(x + i * 0.001, 0.999); time.sleep(0.2)
+
     def button(self, down):
         self.cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "left"}}])
 
