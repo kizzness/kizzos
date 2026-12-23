@@ -17,14 +17,14 @@ jobs:
         run: |
           say() { sed "s/^/OFFER $1: /"; }
           for i in 1 2 3; do
-            dnf5 clean all -q || true
-            dnf5 repoquery -q --refresh --showduplicates --qf '%{full_nevra} from %{repoid}\n' bootupd 2>&1 | say "mirror try $i"
+            dnf5 clean all -q || true; rpm -q python3 >/dev/null || dnf5 install -y -q python3 >/dev/null 2>&1
+            dnf5 repoquery -q --refresh --qf '%{full_nevra} from %{repoid}\n' bootupd 2>&1 | say "mirror try $i"
           done
           main=https://dl.fedoraproject.org/pub/fedora/linux/updates/45/Everything/x86_64/
-          dnf5 repoquery -q --showduplicates --repofrompath=main,$main --repo=main --qf '%{full_nevra} %{buildtime}\n' bootupd 2>&1 | say "main server"
-          dnf5 repoquery -q --showduplicates --repofrompath=test,https://dl.fedoraproject.org/pub/fedora/linux/updates/testing/45/Everything/x86_64/ --repo=test --qf '%{full_nevra}\n' bootupd 2>&1 | say "testing"
+          dnf5 repoquery -q --repofrompath=main,$main --repo=main --qf '%{full_nevra} %{buildtime}\n' bootupd 2>&1 | say "main server"
+          dnf5 repoquery -q --repofrompath=test,https://dl.fedoraproject.org/pub/fedora/linux/updates/testing/45/Everything/x86_64/ --repo=test --qf '%{full_nevra}\n' bootupd 2>&1 | say "testing"
           dnf5 install -y -q fedora-repos-archive 2>&1 | tail -2
-          dnf5 repoquery -q --showduplicates --repo=updates-archive --qf '%{full_nevra} %{location}\n' bootupd 2>&1 | say "archive"
+          dnf5 repoquery -q --repo=updates-archive --qf '%{full_nevra} %{location}\n' bootupd 2>&1 | say "archive"
           curl -sSL "https://bodhi.fedoraproject.org/updates/?packages=bootupd&rows_per_page=8" | python3 -c '
           import json, sys
           for u in json.load(sys.stdin)["updates"]:
