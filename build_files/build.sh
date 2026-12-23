@@ -85,7 +85,7 @@ python3 /ctx/trim.py
 python3 /ctx/names.py
 bash /ctx/windows.sh
 
-# Name. ID stays "fedora" so apps and drivers still recognise the system
+# Name. ID and ID_LIKE stay as they are ("fedora-remix", like "fedora") so apps and drivers still recognise the system
 sed -i \
   -e 's|^NAME=.*|NAME="kizzOS"|' \
   -e 's|^PRETTY_NAME=.*|PRETTY_NAME="kizzOS 0.4"|' \
