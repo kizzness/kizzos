@@ -19,7 +19,7 @@ gpgv --keyring "$work/fedora.gpg" --output signed-sums sums
 grep -F "($iso)" signed-sums | sha256sum -c -
 
 (cd /w/installer/root && find . | cpio -o -H newc -R 0:0 --quiet | gzip -9n) > updates.img
-mkksiso -V KIZZOS -u updates.img -c "inst.profile=kizzos" -R "Install Fedora 45" "Install kizzOS" "$iso" /w/kizzos-installer.iso
+mkksiso -V KIZZOS -u updates.img -c "inst.profile=kizzos" -R "Install Fedora 45" "Install kizzOS" -R "install Fedora 45" "install kizzOS" "$iso" /w/kizzos-installer.iso
 ls -l /w/kizzos-installer.iso
 # No answers on it, so it can't start by itself
 xorriso -indev /w/kizzos-installer.iso -find / -name '*.ks' 2>/dev/null | grep . && { echo "There is a kickstart file on it"; exit 1; }
@@ -27,4 +27,5 @@ xorriso -osirrox on -indev /w/kizzos-installer.iso -extract /boot/grub2/grub.cfg
 grep -E 'menuentry|linux' grub.cfg
 if grep -q 'inst\.ks' grub.cfg; then echo "The startup menu names a kickstart file"; exit 1; fi
 grep -q 'inst\.profile=kizzos' grub.cfg
+if grep -q 'nstall Fedora' grub.cfg; then echo "The startup menu still says Fedora"; exit 1; fi
 rm -rf "$work"

@@ -11,14 +11,15 @@ watch() { python3 "$here/watch.py" "$PWD/$what.sock" "$out" "$1" "$(cat "$what.p
 truncate -s 40G "$what.raw"
 if [ "$what" = asks ]; then
   printf 'do not touch' | dd of=asks.raw conv=notrunc status=none; before=$(sha256sum < asks.raw)
-  start_machine asks "$out" "${cd[@]}"; watch asks 600
-  kill "$(cat asks.pid)"; while kill -0 "$(cat asks.pid)" 2>/dev/null; do sleep 1; done; rm asks.pid
+  start_machine asks "$out" "${cd[@]}"; watch asks 240
+  python3 "$here/by_hand.py" "$PWD/asks.sock" "$out"
+  pid=$(cat asks.pid); kill "$pid"; while kill -0 "$pid" 2>/dev/null; do sleep 1; done; rm -f asks.pid
   [ "$before" = "$(sha256sum < asks.raw)" ] || { echo "FAILED: the installer wrote to the drive without being asked"; exit 1; }
   echo "The drive is untouched. Look at the pictures: the installer has to be waiting for a choice"
 else
   truncate -s 64M answers.raw; mkfs.vfat -n OEMDRV answers.raw; mcopy -i answers.raw "$here/ks.cfg" ::ks.cfg
   start_machine installs "$out" "${cd[@]}" -no-reboot -drive "file=$PWD/answers.raw,format=raw,if=virtio"
-  watch installs 3600; if kill -0 "$(cat installs.pid)" 2>/dev/null; then echo "FAILED: it wasn't finished after an hour"; exit 1; fi
+  pid=$(cat installs.pid); watch installs 3600; if kill -0 "$pid" 2>/dev/null; then echo "FAILED: it wasn't finished after an hour"; exit 1; fi
   mv "$out/installs-serial.log" "$out/installs-first-serial.log"; mkdir "$out/installing"; mv "$out"/installs-0*.png "$out/installing/"
   start_machine installs "$out"; watch installs 600 "installer: done" || true
   sleep 60; python3 "$here/watch.py" "$PWD/installs.sock" "$out" installs-end "$(cat installs.pid)" 15 || true
