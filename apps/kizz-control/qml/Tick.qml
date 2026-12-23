@@ -7,6 +7,9 @@ CheckBox {
     property string detail
     Accessible.name: text + ", " + detail
     Layout.fillWidth: true
+    // Fixed, because the text is as wide as the box. While hidden no layout sets a width, and then
+    // the box would take its width from the text, the text from the box, and both would grow forever
+    implicitWidth: 300
     opacity: enabled ? 1 : 0.5
     indicator: Rectangle {
         x: 0
@@ -22,6 +25,6 @@ CheckBox {
     contentItem: Column {
         leftPadding: 32
         Text { text: box.text; color: Theme.text; font.pixelSize: 13 }
-        Text { text: box.detail; color: Theme.muted; font.pixelSize: 12; width: box.width - 40; wrapMode: Text.WordWrap }
+        Text { text: box.detail; color: Theme.muted; font.pixelSize: 12; width: box.availableWidth - 32; wrapMode: Text.WordWrap }
     }
 }

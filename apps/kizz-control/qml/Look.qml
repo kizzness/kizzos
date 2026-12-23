@@ -10,6 +10,7 @@ AbstractButton {
     property bool dark: true
     property bool current: false
     Layout.fillWidth: true
+    implicitWidth: 180 // fixed for the same reason as in Tick.qml
     padding: 6
     opacity: enabled || current ? 1 : 0.6
     Accessible.role: Accessible.RadioButton

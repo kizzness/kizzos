@@ -66,7 +66,7 @@ private Q_SLOTS:
 
     void looks()
     {
-        // As kizz-style prints it. One string per line, or Qt's moc loses the whole class
+        // As kizz-style prints it. One string per line: moc lost the class with this as one long string
         const auto s = kizz::parseLooks(R"({"current": "bare", "name": "Bare", "effects": "light", "wallpaper": "own", "canUndo": true, "unfinished": false,)"
             R"("looks": [{"id": "mix", "name": "Your mix", "note": "Dark", "dark": true, "moves": true, "preview": "", "current": false},)"
             R"({"id": "bare", "name": "Bare", "note": "Flat", "dark": true, "moves": false, "preview": "/usr/share/a b#1.png", "current": true},)"
