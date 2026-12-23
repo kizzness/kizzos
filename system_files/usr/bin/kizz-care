@@ -455,7 +455,9 @@ def trash_job(before, delete):
                 if delete:
                     aside = uuid.uuid4().hex
                     os.rename(name, aside, src_dir_fd=files, dst_dir_fd=gone)
-                    if not os.path.samestat(os.stat(aside, dir_fd=gone, follow_symlinks=False), st):
+                    moved = os.stat(aside, dir_fd=gone, follow_symlinks=False)
+                    # A drive can give a new file the number of the one that was just deleted, so the number alone isn't enough
+                    if not os.path.samestat(moved, st) or (moved.st_mtime, moved.st_size) != (st.st_mtime, st.st_size):
                         # Back it goes, but never over something new with the same name
                         back = f"{name}.{aside}" if name in os.listdir(files) else name
                         os.rename(aside, back, src_dir_fd=gone, dst_dir_fd=files)

@@ -1,4 +1,5 @@
-// The "Storage and health" card, with a pretend kizz-care that notes what it was asked
+// The "Storage and health" card, with a pretend kizz-care that notes what it was asked.
+// No raw strings in here: Qt's moc then skips the whole file without an error
 #include "backend.h"
 #include "care.h"
 
@@ -54,8 +55,8 @@ private Q_SLOTS:
         QVERIFY(items[2].toMap()[u"empty"_s].toBool() && items[2].toMap()[u"size"_s].toString().isEmpty());
         QVERIFY(items[3].toMap()[u"empty"_s].toBool());
         QCOMPARE(items[4].toMap()[u"size"_s].toString(), u"Size unknown"_s);
-        QCOMPARE(kizz::parseStorage(R"({"history": 2000000000, "items": []})")[u"history"_s].toString(), u"Earlier versions of your files use 2.0 GB."_s);
-        for (const char *bad : {"", "nonsense", "[]", R"({"items": {}})", R"({"items": [5, {"id": "--json"}]})"})
+        QCOMPARE(kizz::parseStorage("{\"history\": 2000000000, \"items\": []}")[u"history"_s].toString(), u"Earlier versions of your files use 2.0 GB."_s);
+        for (const char *bad : {"", "nonsense", "[]", "{\"items\": {}}", "{\"items\": [5, {\"id\": \"--json\"}]}"})
             QVERIFY(!kizz::parseStorage(bad)[u"known"_s].toBool());
     }
 
@@ -68,11 +69,11 @@ private Q_SLOTS:
         QVERIFY(lines[0].toMap()[u"problem"_s].toBool() && !lines[0].toMap()[u"resume"_s].toBool());
         QVERIFY(!lines[1].toMap()[u"problem"_s].toBool() && lines[1].toMap()[u"resume"_s].toBool());
         // Fine: one calm line, also when something couldn't be checked
-        const auto calm = kizz::parseHealth(R"({"summary": "No problems found. Couldn't check: drive.", "checks": [{"id": "drive", "status": "unknown", "text": "x"}]})");
+        const auto calm = kizz::parseHealth("{\"summary\": \"No problems found. Couldn't check: drive.\", \"checks\": [{\"id\": \"drive\", \"status\": \"unknown\", \"text\": \"x\"}]}");
         QCOMPARE(calm[u"calm"_s].toString(), u"No problems found. Couldn't check: drive."_s);
         QVERIFY(calm[u"lines"_s].toList().isEmpty());
         // No answer never looks fine
-        for (const char *bad : {"", "nonsense", "[]", R"({"summary": "No problems found."})"})
+        for (const char *bad : {"", "nonsense", "[]", "{\"summary\": \"No problems found.\"}"})
             QCOMPARE(kizz::parseHealth(bad)[u"calm"_s].toString(), u"Couldn't check the computer's health."_s);
     }
 

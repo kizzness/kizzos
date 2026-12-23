@@ -411,7 +411,6 @@ class Bin(Base):
             (self.root / "other").write_bytes(b"new")
             os.replace(self.root / "other", p)
             return size
-        self.put("filler")  # so the new file can't get the old one's number
         self.k.item_size = item_size
         self.assertFalse(self.clean("trash")["ok"])
         self.assertEqual((p.read_bytes(), record.exists()), (b"new", True))
@@ -471,7 +470,7 @@ class Downloads(Base):
     def test_biggest_files_are_shown_and_never_offered(self):
         self.k.MB = 1
         for i in range(5):
-            self.put(f"Downloads/{i}\u202e.iso" if i == 4 else f"Downloads/{i}.iso", b"x" * 1024 * (i + 1))
+            self.put(f"Downloads/{i}\u202e.iso" if i == 4 else f"Downloads/{i}.iso", b"x" * 8192 * (i + 1))
         d = self.k.storage()["downloads"]
         self.assertEqual([f["name"] for f in d["files"]], ["4 .iso", "3.iso", "2.iso"])
         self.clean(*self.k.ITEMS)
