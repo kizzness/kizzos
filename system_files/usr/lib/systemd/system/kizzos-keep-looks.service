@@ -1,0 +1,13 @@
+[Unit]
+Description=Keep a copy of the kizzOS looks for older versions
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/kizzos-keep-looks
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

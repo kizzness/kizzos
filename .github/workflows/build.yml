@@ -61,9 +61,11 @@ jobs:
           python3 tests/kizz-taskbar/test_theme.py
           node tests/kizz-taskbar/test_layout.js
           bash tests/kizz-taskbar/test_look.sh
+          bash tests/kizz-keep/test_keep.sh
           python3 tests/kizz-welcome/test_welcome.py
           python3 tests/kizz-styles/test_style.py
           python3 tests/kizz-styles/test_themes.py
+          python3 tests/kizz-upgrade/test_upgrade.py
 
       - name: Free up disk space
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
@@ -122,14 +124,14 @@ jobs:
   startup:
     needs: build
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ (matrix.test == 'update' || matrix.test == 'fedora') && 130 || 45 }}
     permissions:
       contents: read
       packages: read
     strategy:
       fail-fast: false
       matrix:
-        test: [desktop, fresh]
+        test: [desktop, fresh, fedora, update]
     env:
       TESTED: ghcr.io/${{ github.repository_owner }}/kizzos@${{ needs.build.outputs.digest }}
     steps:
@@ -140,10 +142,11 @@ jobs:
 
       - name: Get the test tools and the image
         run: |
-          sudo podman pull -q "$TESTED" & pull=$!
+          # These two fetch both images themselves
+          pull=; [[ "${{ matrix.test }}" =~ ^(update|fedora)$ ]] || { sudo podman pull -q "$TESTED" & pull=$!; }
           sudo apt-get update -q
           sudo apt-get install -y -q qemu-system-x86 ovmf
-          wait "$pull"
+          wait $pull
 
       - name: Start it with a test user and take screenshots
         if: matrix.test == 'desktop'
@@ -154,6 +157,14 @@ jobs:
       - name: Start it fresh and look for the setup screen
         if: matrix.test == 'fresh'
         run: sudo bash tests/boot.sh "$TESTED" fresh setup
+
+      - name: Switch to it from plain Fedora, like the laptop
+        if: matrix.test == 'fedora'
+        run: sudo bash tests/kizz-upgrade/upgrade.sh "$TESTED" fedora
+
+      - name: Update to it from the released version
+        if: matrix.test == 'update'
+        run: sudo bash tests/kizz-upgrade/upgrade.sh "$TESTED" 0.2
 
       - name: Keep the screenshots
         if: always()

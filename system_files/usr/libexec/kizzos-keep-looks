@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Keeps a copy of our looks in /usr/local, which stays when the user goes back to an older kizzOS or to
+# plain Fedora. The user's settings name them, and those don't have them. Without its window frame,
+# KWin draws no title bars at all. Runs before the login screen, so the copy always fits this version.
+set -euo pipefail
+from="${KIZZ_FROM:-/usr/share}"; to="${KIZZ_TO:-/usr/local/share}"
+
+if [ -z "${KIZZ_TO:-}" ] && [[ "$(readlink -f /usr/local)" != /var/* ]]; then
+  echo "/usr/local isn't kept between versions on this system" >&2; exit 1
+fi
+cd "$from"
+shopt -s nullglob
+bad=0
+for item in aurorae/themes/Kizz* color-schemes/Kizz* icons/Kizz* plasma/desktoptheme/kizz-* plasma/look-and-feel/org.kizzos.* \
+            plasma/plasmoids/org.kizzos.* plasma/wallpapers/org.kizzos.* wallpapers/Kizz*; do
+  diff -rq "$item" "$to/$item" >/dev/null 2>&1 && continue
+  # Complete first, then swapped in: half a look would hide the good one in /usr/share
+  part="$to/${item%/*}/.kizz-part"
+  if mkdir -p "$to/${item%/*}" && rm -rf "$part" && cp -r "$item" "$part"; then
+    rm -rf "${to:?}/$item" && mv "$part" "$to/$item" || bad=1
+  else
+    rm -rf "$part"; bad=1
+    # An outdated copy would hide the new version, so it's better to have none
+    rm -rf "${to:?}/$item"
+  fi
+done
+if command -v restorecon >/dev/null; then restorecon -R "$to" || true; fi
+exit $bad

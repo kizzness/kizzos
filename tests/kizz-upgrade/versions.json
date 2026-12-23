@@ -1,0 +1,31 @@
+{
+  "tag": "ghcr.io/kizzness/kizzos:testing",
+  "from": {
+    "0.2": {
+      "name": "kizzOS 0.2",
+      "image": "ghcr.io/kizzness/kizzos@sha256:a508a4ccfe111113e69562ba65775b43b1153f51a61bea41c49b07592ffb95ed",
+      "follows": "ghcr.io/kizzness/kizzos:testing",
+      "commit": "afe3936d39c78c34c81c5c97a693ae93e89cb554",
+      "look": "2",
+      "look_file": ".config/kizzos-look-version"
+    },
+    "fedora": {
+      "name": "Fedora",
+      "image": "quay.io/fedora/fedora-kinoite:45",
+      "follows": "quay.io/fedora/fedora-kinoite:45",
+      "look_file": ".config/kizzos-look-version"
+    }
+  },
+  "to": {
+    "name": "kizzOS 0.3",
+    "look": "3",
+    "look_file": ".config/kizzos-taskbar-version",
+    "new_widgets": ["org.kizzos.taskbarpop"],
+    "taskbar": {"height": 60, "iconSpacing": -1, "groupedTaskVisualization": 1},
+    "other_look": "aqua",
+    "colours": "KizzMix",
+    "keys": {"Overview": ["Meta+Tab", "Meta+W"], "Walk Through Windows": ["Alt+Tab"]},
+    "theme": "kizz-mix",
+    "frame": "__aurorae__svg__KizzMix"
+  }
+}

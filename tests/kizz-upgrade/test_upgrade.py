@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Tests the comparison, the helper and the order of the stages, with a pretend laptop instead of a virtual machine"""
+import argparse, contextlib, copy, io, json, pathlib, re, sys, tempfile, unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import compare, guest, upgrade
+
+OLD, NEW = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+VERSIONS = json.loads((upgrade.HERE / "versions.json").read_text(encoding="utf-8"))
+PINS = ["applications:org.kde.dolphin.desktop", "preferred://browser", "applications:org.kde.plasma-systemmonitor.desktop",
+        "applications:systemsettings.desktop"]
+BAR = ["kickoff", "icontasks", "marginsseparator", "systemtray", "digitalclock", "showdesktop"]
+
+
+class Laptop:
+    """Answers the commands of upgrade.py. 'fault' names what goes wrong"""
+
+    def __init__(self, fault="", route="0.2"):
+        self.route, self.bar, self.frame, self.kept, self.account = route, None, "Breeze", False, "tester 1000 wheel"
+        self.fault, self.time, self.boot, self.pid, self.login_time = fault, 0, 1, 0, 0
+        self.booted, self.staged, self.back, self.tag, self.user, self.started = OLD, None, None, OLD, False, 0
+        self.look, self.theme, self.colours, self.note, self.keys, self.number = None, "default", "KizzMix", None, {}, 0
+        self.shots, self.desktop, self.deadline = [], {"panels": [], "desktops": []}, 10 ** 6
+        self.fresh()
+
+    def now(self):
+        return self.time
+
+    def sleep(self, seconds):
+        self.time += seconds
+
+    def nudge(self):
+        pass
+
+    def shot(self, label):
+        self.shots.append(label)
+
+    def offer(self):
+        self.tag = OLD if self.fault == "tag" else NEW
+
+    def widget(self, kind, **more):
+        self.number += 1
+        return {"id": self.number, "type": kind if kind.startswith("org.kizzos") else "org.kde.plasma." + kind, **more}
+
+    def fresh(self):
+        widgets = [self.widget(k) for k in BAR]
+        widgets[1].update(pins=list(PINS), iconSpacing=None, groupedTaskVisualization=None)
+        self.desktop = {"panels": [{"id": 1, "location": "bottom", "height": 52, "hiding": "autohide", "widgets": widgets}],
+                        "desktops": [{"id": 2, "plugin": "org.kizzos.flow", "image": None}]}
+
+    def log_in(self):
+        self.pid, self.login_time = self.pid + 100, self.time
+        bar = self.desktop["panels"][0]
+        if self.booted == NEW:
+            self.kept = self.fault != "nothing kept"
+        if self.booted == OLD and self.route == "fedora":
+            return
+        if self.booted == OLD and self.look != "2":  # what 0.2 really does: anything but 2 rebuilds everything
+            self.fresh()
+            self.look = "2"
+        elif self.booted == NEW and self.bar != "3" and self.fault != "no look update":
+            if self.look is None:
+                self.fresh()
+                bar, self.colours = self.desktop["panels"][0], "KizzMix"
+                self.keys = {} if self.fault == "no shortcuts" else {"Overview": [0x11000001, 0x10000057], "Walk Through Windows": 0x09000001}
+            tasks = bar["widgets"][1]
+            tasks.update(iconSpacing=-1, groupedTaskVisualization=1)
+            bar["height"], self.theme, self.bar, self.frame = 60, "kizz-mix", "3", "__aurorae__svg__KizzMix"
+            self.look = "3" if self.fault == "look version 3" else "2"
+            bar["widgets"].append(self.widget("org.kizzos.taskbarpop"))
+            if self.fault == "lost pin":
+                tasks["pins"].pop()
+            if self.fault == "order":
+                tasks["pins"].reverse()
+            if self.fault == "colours":
+                self.colours = "KizzMix"
+            if self.fault == "shortcut":
+                self.keys["Overview"] = 1
+        elif self.booted == NEW and self.fault == "second time":
+            bar["widgets"].append(self.widget("org.kizzos.taskbarpop"))
+
+    def run(self, command, user=None, limit=60):
+        out = self.reply(command)
+        return (0, out + "\n", "") if isinstance(out, str) else (1 if out is None else out, "", "pretend error")
+
+    def reply(self, c):
+        running = self.pid and self.login_time is not None
+        if "boot_id" in c:
+            return f"boot-{self.boot}"
+        if c.startswith("systemd-run"):
+            self.boot += 1
+            if self.staged and self.fault != "old system starts":
+                self.booted, self.back, self.staged = self.staged, self.booted, None
+            elif self.back == "queued":
+                self.booted, self.back = (OLD, NEW) if self.booted == NEW else (NEW, OLD)
+                if self.fault == "account lost" and self.booted == OLD:
+                    self.account = None
+            if self.user:
+                self.log_in()
+                if self.booted == NEW and self.fault == "no desktop":
+                    self.login_time = None
+            return ""
+        if "getent passwd" in c:
+            return self.account
+        if "Konsole" in c or "systemd-run --user" in c or "loadScript" in c or "unloadScript" in c:
+            return ""
+        if "kizz-title-bar" in c:
+            has_frame = self.booted == NEW or self.kept or self.frame == "Breeze"
+            return "kizz-title-bar " + ("30" if has_frame else "0")
+        if "error when loading applet" in c:
+            return "" if self.booted == NEW or self.kept or self.bar is None else "error when loading applet"
+        if "plasma-setup.service" in c and "systemctl show" in c:
+            return "success" if self.fault == "setup screen" else "exec-condition"
+        if "plasma-setup-done" in c and "useradd" not in c:
+            return ""
+        if c == "bootc rollback":
+            self.back = "queued"
+            return ""
+        if c.startswith("bootc switch"):
+            self.staged = self.tag
+            return ""
+        if c.startswith("kizz-style set"):
+            self.colours, self.theme, self.frame = "KizzAqua", "kizz-aqua", "__aurorae__svg__KizzAqua"
+            return ""
+        if "useradd" in c:
+            self.user = True
+            return ""
+        if c.startswith("pgrep -o"):
+            return str(self.pid) if running else None
+        if c.startswith("pgrep"):
+            return None
+        if c.startswith("ps "):
+            return str(self.time - self.login_time)
+        if "Shutdown.logout" in c:
+            self.login_time = None
+            return ""
+        if "restart display-manager" in c:
+            self.log_in()
+            return ""
+        if "os-release" in c:
+            return "kizzOS 0.3" if self.booted == NEW else "Fedora Linux 45.20261220.0 (Kinoite)" if self.route == "fedora" else "kizzOS 0.2"
+        if c == "bootc status --json":
+            image = lambda d: {"image": {"image": {"image": VERSIONS["tag"]}, "imageDigest": d}} if d else None
+            return json.dumps({"status": {"booted": image(self.booted), "staged": image(self.staged), "rollback": None}})
+        if "kizzos-look-version" in c:
+            return self.look
+        if "kizzos-taskbar-version" in c:
+            return self.bar
+        if "apps-version" in c:
+            return None if self.fault == "no apps" else ""
+        if "print(1)" in c:
+            return "1"
+        if "writeConfig(" in c:
+            bar = self.desktop["panels"][0]
+            bar["widgets"][1]["pins"] = json.loads(re.search(r'"launchers", (\[.*\])\)', c)[1])
+            if self.fault != "widget not added":
+                bar["widgets"].append(self.widget("trash"))
+            return ""
+        if "JSON.stringify" in c:
+            return "Error: broken" if self.fault == "unreadable" and self.booted == NEW else json.dumps(self.desktop)
+        if "my-note" in c and "mkdir" in c:
+            self.note = "my own note"
+            return ""
+        if c.startswith("cat") and "my-note" in c:
+            return self.note
+        if "wallpaperimage" in c:
+            self.desktop["desktops"][0].update(plugin="org.kde.image", image="file://" + upgrade.WALLPAPER)
+            return ""
+        if "apply-colorscheme" in c:
+            self.colours = c.split()[-1]
+            return ""
+        if "--key ColorScheme" in c:
+            return self.colours
+        if "--key theme" in c:
+            return self.frame
+        if "--key name" in c:
+            return self.theme
+        if "setForeignShortcutKeys" in c:
+            name = next(n for n in upgrade.SHORTCUTS if n in c)
+            self.keys[name] = int(c.split()[-4])
+            return ""
+        if "shortcutKeys" in c:
+            name = next(n for n in (*upgrade.SHORTCUTS, "Walk Through Windows") if n in c)
+            keys = self.keys.get(name, 7)
+            return json.dumps({"type": "a(ai)", "data": [[[[k, 0, 0, 0]] for k in (keys if isinstance(keys, list) else [keys])]]})
+        if "flatpak list" in c:
+            return "md.obsidian.Obsidian\ncom.dec05eba.gpu_screen_recorder"
+        if "--failed" in c:
+            return "kizz-guard.service loaded failed failed x" if self.fault == "service" and "--user" in c and self.booted == NEW else ""
+        if "skopeo inspect" in c:
+            return self.tag
+        if c.startswith("systemctl start --no-block"):
+            self.started += 1
+            if self.fault not in ("download", "paused"):
+                self.staged = self.tag
+            return ""
+        if c.startswith("systemctl show"):
+            result = "exit-code" if self.fault == "download" else "success"
+            condition = "no" if self.fault == "paused" or not self.started else "yes"
+            return f"ConditionTimestampMonotonic={self.started}\nConditionResult={condition}\nActiveState=inactive\nResult={result}"
+        if "kizz-control-helper undo" in c:
+            self.back = "queued"
+            return ""
+        if "journalctl" in c or c == "bootc status" or "registries.conf.d" in c:
+            return ""
+        raise AssertionError(f"unknown command: {c}")
+
+
+def play(fault="", rollback=True, allow=(), route="0.2"):
+    laptop = Laptop(fault, route)
+    with tempfile.TemporaryDirectory() as out, contextlib.redirect_stdout(io.StringIO()):
+        args = argparse.Namespace(out=pathlib.Path(out), old=OLD, new=NEW, registry="10.0.2.2:5000/kizzos", route=route,
+                                  rollback=rollback, allow_failed=list(allow))
+        report = upgrade.run(laptop, args, copy.deepcopy(VERSIONS))
+        files = {p.name: p.read_text(encoding="utf-8") for p in pathlib.Path(out).iterdir()}
+    return report, files, laptop
+
+
+def names(report, status):
+    return [n for s, n, _ in report.lines if s == status]
+
+
+class Flow(unittest.TestCase):
+    def test_good_update(self):
+        report, files, laptop = play()
+        self.assertEqual(report.verdict(), "PASSED: everything was checked", report.text())
+        self.assertIn("1. applications:systemsettings.desktop", files["upgrade-4-after-settings.txt"])
+        self.assertIn("5-second-login", laptop.shots)
+
+    def test_going_back_loses_the_pins_if_the_look_version_is_raised(self):
+        report, _, _ = play("look version 3")
+        self.assertIn("Pinned apps and their order", names(report, "FAILED"))
+        self.assertTrue(report.verdict().startswith("FAILED"))
+
+    def test_going_back_without_kept_looks(self):
+        for route, where in (("0.2", "after going back"), ("0.2", "with aqua in the old version"), ("fedora", "in plain Fedora")):
+            report, _, _ = play("nothing kept", route=route)
+            self.assertIn(f"Windows have title bars {where}", names(report, "FAILED"), report.text())
+            self.assertIn(f"No broken parts on the desktop {where}", names(report, "FAILED"), report.text())
+
+    def test_from_plain_fedora(self):
+        report, _, laptop = play(route="fedora")
+        self.assertEqual(report.verdict(), "PASSED: everything was checked", report.text())
+        self.assertEqual(laptop.booted, NEW)
+
+    def test_faults_from_plain_fedora(self):
+        for fault, check in {
+            "tag": "kizzOS waits for the restart", "old system starts": "It runs exactly the new image", "no desktop": "The test had to stop",
+            "no look update": "The look was set up", "setup screen": "No first setup screen for someone with an account",
+            "no shortcuts": "Shortcut Alt+Tab", "service": "No failed services", "account lost": "The account and its file",
+        }.items():
+            with self.subTest(fault):
+                report, _, _ = play(fault, route="fedora")
+                self.assertIn(check, names(report, "FAILED"), report.text())
+                self.assertTrue(report.verdict().startswith("FAILED"))
+
+    def test_without_rollback_is_never_a_full_pass(self):
+        report, _, _ = play(rollback=False)
+        self.assertTrue(report.verdict().startswith("PASSED, BUT INCOMPLETE"), report.text())
+
+    def test_faults(self):
+        for fault, check in {
+            "lost pin": "Pinned apps and their order", "order": "Pinned apps and their order", "colours": "Chosen colour scheme",
+            "shortcut": "Own keyboard shortcuts", "unreadable": "Pinned apps and their order", "service": "No failed services",
+            "no look update": "The look update finished", "second time": "Widgets the second time",
+            "download": "kizzos-update.service", "paused": "The test had to stop", "tag": "The tag now gives the new image",
+            "old system starts": "It runs exactly the new image", "no desktop": "The test had to stop",
+            "widget not added": "Own widget on the taskbar",
+        }.items():
+            with self.subTest(fault):
+                report, _, _ = play(fault, rollback=False)
+                self.assertIn(check, names(report, "FAILED"), report.text())
+                self.assertTrue(report.verdict().startswith("FAILED"))
+
+    def test_parts_after_a_stop_are_not_checked(self):
+        report, _, _ = play("download")
+        self.assertEqual(names(report, "NOT CHECKED").count("This whole part"), 4)
+
+    def test_missing_starter_apps_are_not_a_pass(self):
+        report, _, _ = play("no apps", rollback=False)
+        self.assertIn("Starter apps", names(report, "NOT CHECKED"))
+        self.assertIn("Installed apps", names(report, "NOT CHECKED"))
+
+    def test_accepted_service_is_reported_as_not_checked(self):
+        report, _, _ = play("service", rollback=False, allow=["kizz-guard.service"])
+        self.assertIn("Service kizz-guard.service", names(report, "NOT CHECKED"))
+        self.assertNotIn("No failed services", names(report, "FAILED"))
+
+    def test_time_limit_for_everything(self):
+        laptop = Laptop()
+        laptop.deadline = 0
+        with self.assertRaisesRegex(upgrade.Stop, "whole test ran out"):
+            upgrade.wait(laptop, "Something", lambda: False, 60)
+
+
+class Comparison(unittest.TestCase):
+    def snap(self, **more):
+        laptop = Laptop()
+        return {"desktop": copy.deepcopy(laptop.desktop), "colours": "BreezeDark", **more}
+
+    def test_same_is_fine(self):
+        self.assertEqual(compare.pins_problem(["a", "b"], ["a", "b"]), "")
+        self.assertEqual(compare.widgets_problem(self.snap(), self.snap()), "")
+
+    def test_pins(self):
+        self.assertIn("lost b", compare.pins_problem(["a", "b"], ["a"]))
+        self.assertIn("unexpected c", compare.pins_problem(["a"], ["a", "c"]))
+        self.assertIn("order", compare.pins_problem(["a", "b"], ["b", "a"]))
+        self.assertIn("order or the number", compare.pins_problem(["a", "b"], ["a", "b", "b"]))
+
+    def test_unreadable_never_passes(self):
+        for before, after in ((None, None), (None, ["a"]), (["a"], None)):
+            self.assertIn("couldn't be read", compare.pins_problem(before, after))
+            self.assertIn("couldn't be read", compare.value_problem(before, after))
+            self.assertIn("couldn't be read", compare.apps_problem(before, after))
+        for broken in (None, {}, {"panels": None}, {"panels": []}, {"panels": [{}]}, "text"):
+            snapshot = {"desktop": broken}
+            self.assertIsNone(compare.pins(snapshot))
+            self.assertIn("couldn't be read", compare.widgets_problem(snapshot, snapshot))
+            self.assertIn("COULD NOT BE READ", compare.readable(snapshot))
+
+    def test_pins_that_were_never_set_or_have_the_wrong_kind(self):
+        for wrong in (None, "a,b", [1]):
+            snapshot = self.snap()
+            snapshot["desktop"]["panels"][0]["widgets"][1]["pins"] = wrong
+            self.assertIsNone(compare.pins(snapshot))
+
+    def test_reset_colour(self):
+        self.assertIn("now 'KizzMix'", compare.value_problem("BreezeDark", "KizzMix"))
+
+    def test_widgets(self):
+        gone, fresh, moved, more = (self.snap() for _ in range(4))
+        gone["desktop"]["panels"][0]["widgets"].pop()
+        self.assertIn("showdesktop was removed", compare.widgets_problem(self.snap(), gone))
+        fresh["desktop"]["panels"][0]["widgets"][0]["id"] = 99
+        self.assertIn("replaced by a fresh one", compare.widgets_problem(self.snap(), fresh))
+        moved["desktop"]["panels"][0]["widgets"].reverse()
+        self.assertIn("order", compare.widgets_problem(self.snap(), moved))
+        more["desktop"]["panels"][0]["widgets"].append({"id": 50, "type": "new"})
+        self.assertIn("unexpected new", compare.widgets_problem(self.snap(), more))
+        self.assertEqual(compare.widgets_problem(self.snap(), more, ["new"]), "")
+
+    def test_empty_report_is_not_a_pass(self):
+        self.assertTrue(compare.Report().verdict().startswith("FAILED"))
+
+
+class Port:
+    """Stands in for the socket: hands each request to guest.answer and gives the answer back in small pieces"""
+
+    def __init__(self, junk=b""):
+        self.back = junk
+
+    def settimeout(self, seconds):
+        pass
+
+    def sendall(self, data):
+        self.back += guest.answer(data)
+
+    def recv(self, size):
+        piece, self.back = self.back[:7], self.back[7:]
+        if not piece:
+            raise TimeoutError
+        return piece
+
+
+class Helper(unittest.TestCase):
+    def machine(self, port):
+        m = object.__new__(upgrade.Machine)
+        m.line, m.waiting, m.number = port, b"", 0
+        return m
+
+    def test_round_trip(self):
+        m = self.machine(Port(b'half a line\n{"id": 77, "code": 0, "out": "old", "err": ""}\n'))
+        self.assertEqual(m.run("echo 'hällo \"you\"'; exit 3"), (3, 'hällo "you"\n', ""))
+
+    def test_no_answer(self):
+        port = Port()
+        port.sendall = lambda data: None
+        self.assertEqual(self.machine(port).run("true")[0], None)
+
+    def test_machine_gone(self):
+        port = Port()
+        port.recv = lambda size: b""
+        port.sendall = lambda data: None
+        with self.assertRaisesRegex(upgrade.Stop, "stopped"):
+            self.machine(port).run("true")
+
+    def test_too_slow_command_and_junk(self):
+        self.assertEqual(json.loads(guest.answer(b'{"id": 1, "run": "sleep 5", "limit": 1}'))["code"], -1)
+        self.assertIsNone(guest.answer(b"junk"))
+        self.assertIsNone(guest.answer(b"[]"))
+
+
+if __name__ == "__main__":
+    unittest.main()

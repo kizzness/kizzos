@@ -1,62 +1,12 @@
 #!/usr/bin/env python3
 """Moves the mouse, presses keys and takes screenshots of a test machine through QEMU's QMP socket."""
-import json, pathlib, socket, sys, time
+import pathlib, sys, time
+
+from screen import Screen
 
 sock, out, name, mode = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], sys.argv[4]
-s = socket.socket(socket.AF_UNIX)
-s.connect(sock)
-f = s.makefile("rw")
-f.readline()
-
-
-def cmd(what, **args):
-    f.write(json.dumps({"execute": what, "arguments": args}) + "\n")
-    f.flush()
-    while True:
-        r = json.loads(f.readline())
-        if "return" in r:
-            return r["return"]
-        if "error" in r:
-            raise RuntimeError(r["error"])
-
-
-def shot(label):
-    cmd("screendump", filename=str(out / f"{name}-{label}.png"), format="png")
-    print("screenshot", label, flush=True)
-
-
-def mouse(x, y):
-    """x and y go from 0 to 1"""
-    cmd("input-send-event", events=[{"type": "abs", "data": {"axis": a, "value": int(v * 32767)}} for a, v in (("x", x), ("y", y))])
-
-
-def click():
-    for down in (True, False):
-        cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "left"}}])
-        time.sleep(0.1)
-
-
-def keys(*names):
-    cmd("send-key", keys=[{"type": "qcode", "data": k} for k in names])
-
-
-def drag(x1, y1, x2, y2):
-    """In pixels of the 1366x768 test screen"""
-    button = lambda down: cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "left"}}])
-    mouse(x1 / 1366, y1 / 768); time.sleep(0.5)
-    button(True); time.sleep(0.3)
-    for i in range(1, 21):
-        mouse((x1 + (x2 - x1) * i / 20) / 1366, (y1 + (y2 - y1) * i / 20) / 768); time.sleep(0.05)
-    button(False); time.sleep(1)
-
-
-def start(app):
-    """Opens an app by typing its name, like a person would"""
-    keys("meta_l", "r"); time.sleep(3)
-    for letter in app:
-        keys({" ": "spc", "-": "minus"}.get(letter, letter)); time.sleep(0.15)
-    time.sleep(4)
-    keys("ret"); time.sleep(12)
+s = Screen(sock, out, name)
+shot, mouse, click, keys, drag, start = s.shot, s.mouse, s.click, s.keys, s.drag, s.start
 
 
 def corner(look):
@@ -70,7 +20,6 @@ def corner(look):
     shot(f"17-{look}-closed")
 
 
-cmd("qmp_capabilities")
 if mode == "setup":
     # Fresh machine: the account setup screen has to appear
     for i in range(1, 6):

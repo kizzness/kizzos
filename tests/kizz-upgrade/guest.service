@@ -1,0 +1,10 @@
+[Unit]
+Description=kizzOS update test helper
+ConditionPathExists=!/etc/initrd-release
+StartLimitIntervalSec=0
+
+[Service]
+ImportCredential=kizz-test-helper
+ExecStart=/usr/bin/python3 -I ${CREDENTIALS_DIRECTORY}/kizz-test-helper
+Restart=always
+RestartSec=2
