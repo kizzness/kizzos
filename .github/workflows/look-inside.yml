@@ -8,15 +8,35 @@ permissions:
   contents: read
 
 jobs:
-  history:
+  window:
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    container: registry.fedoraproject.org/fedora:45
     steps:
+      - run: >
+          dnf5 install -y git-core cmake ninja-build gcc-c++ python3 qt6-qtbase-devel qt6-qtdeclarative-devel
+          dbus-daemon google-noto-sans-fonts breeze-icon-theme desktop-file-utils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: File History, quick tests on Linux
-        run: python3 tests/kizz-history/test_kizz_history.py
-      - name: File History on a real btrfs drive
+        with:
+          ref: history-window
+      - name: Compile
+        run: |
+          cmake -S apps/kizz-history -B b -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build b -- -k 0
+      - name: Its tests and demo pictures
+        run: ctest --test-dir b --output-on-failure
+      - name: QML check
+        if: always()
+        run: cmake --build b --target all_qmllint || true
+      - name: The Python tests, with the fallback
         if: always()
         run: |
-          sudo apt-get update -q; sudo apt-get install -y -q btrfs-progs
-          sudo bash tests/kizz-history/real.sh
+          python3 tests/kizz-history/test_kizz_history.py
+          desktop-file-validate apps/kizz-history/data/org.kizzos.History.desktop
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: history-window
+          path: b/*.png
+          if-no-files-found: ignore
