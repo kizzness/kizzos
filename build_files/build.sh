@@ -135,6 +135,8 @@ done
 for unit in bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; do
   if systemctl cat "$unit" >/dev/null 2>&1; then systemctl disable "$unit"; systemctl mask "$unit"; fi
 done
+# Fedora's installer lists the system part in fstab, and this can't change it on a system like ours, so it fails at every start. Nothing is lost
+systemctl mask systemd-remount-fs.service
 systemctl enable kizz-history.timer kizzos-update.timer kizzos-first-boot.service kizzos-keep-looks.service kizzos-start-count.service kizzos-start-watch.service kizzos-app-icons.service kizzos-app-icons.path kizzos-steam-hud.service kizzos-steam-hud.path kizzos-bootmenu.service
 
 # A converted laptop starts with no account, so the setup screen has to be there
