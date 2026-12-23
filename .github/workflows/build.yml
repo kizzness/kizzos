@@ -80,6 +80,7 @@ jobs:
           python3 tests/kizz-startcheck/test_startcheck.py
           python3 tests/kizz-app-icons/test_app_icons.py
           python3 tests/kizz-boot/test_boot.py
+          bash tests/kizz-boot/test_bootmenu.sh
           python3 tests/kizz-screens/test_screens.py
           python3 tests/kizz-names/test_names.py
           python3 tests/kizz-names/test_windows.py
@@ -135,8 +136,8 @@ jobs:
             dnf5 install -y -q dbus-daemon # only for this test, the system itself uses dbus-broker
             bash /t/check_image.sh'
 
-      - name: Our name, lock screen, login and loading screen are really there
-        run: sudo podman run --rm -v "$PWD/tests/kizz-boot:/t:ro,z" "${IMAGE}:${TAG}" bash /t/check_image.sh names lock login splash
+      - name: Our name, lock screen, login, loading and startup screen are really there
+        run: sudo podman run --rm -v "$PWD/tests/kizz-boot:/t:ro,z" "${IMAGE}:${TAG}" bash /t/check_image.sh names lock login splash startup
 
       - name: Load our lock and sign-in screens with the image's own Qt and Plasma
         run: |

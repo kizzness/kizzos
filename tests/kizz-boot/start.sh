@@ -4,8 +4,7 @@ set -euo pipefail
 image=$1; name=$2
 here=$(dirname "$0"); out="$PWD/shots"; mkdir -p "$out"
 . tests/machine.sh
-# What a computer that came from Fedora has. The last one only matters here: with a serial console Plymouth would show text
-args=(--karg rhgb --karg quiet --karg plymouth.ignore-serial-consoles)
+args=()
 
 # With a /boot of its own, like Fedora's installer makes it. Only there GRUB can write its notes
 own_disk() {
@@ -27,7 +26,7 @@ own_disk() {
     -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$PWD/target:/target:rslave" "$image" \
     bootc install to-filesystem --generic-image \
     --root-mount-spec "UUID=$(blkid -s UUID -o value "$top")" --boot-mount-spec "UUID=$boot" \
-    --karg console=tty0 --karg console=ttyS0 "${more[@]}" "${args[@]}" /target
+    --karg console=tty0 --karg console=ttyS0 "${splash[@]}" "${more[@]}" "${args[@]}" /target
   if [ "$name" = menu ]; then # /boot in fstab, as Fedora's installer does it. bootc's own way is what the encrypted one tests
     mount -o remount,rw target; mount -o remount,rw target/boot
     fstab=$(echo target/ostree/deploy/*/deploy/*.0/etc)/fstab

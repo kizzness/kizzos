@@ -1,5 +1,8 @@
 # Virtual machine functions for the tests. Source this file from a folder with enough free space.
 
+# What a computer that came from Fedora has, so the startup screen shows. With a serial console Plymouth would show text without the last one
+splash=(--karg rhgb --karg quiet --karg plymouth.ignore-serial-consoles)
+
 # make_disk IMAGE NAME SIZE [more options for "bootc install to-disk"]
 make_disk() {
   local image=$1 name=$2 size=$3; shift 3
@@ -7,7 +10,7 @@ make_disk() {
   podman run --rm --privileged --pid=host --security-opt label=disable \
     -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$PWD:/work" "$image" \
     bootc install to-disk --via-loopback --generic-image --filesystem btrfs --wipe \
-    --karg console=tty0 --karg console=ttyS0 "$@" "/work/$name.raw"
+    --karg console=tty0 --karg console=ttyS0 "${splash[@]}" "$@" "/work/$name.raw"
 }
 
 # start_machine NAME OUT [more QEMU options]
