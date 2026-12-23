@@ -13,7 +13,7 @@ NAMES = ("Encoder", "Editor", "Chat", "Player", "Notes", "Painter")
 
 def as_user(*args):
     run = f"/run/user/{pwd.getpwnam(USER).pw_uid}"
-    return ["runuser", "-u", USER, "--", "env", f"XDG_RUNTIME_DIR={run}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={run}/bus", *args]
+    return ["runuser", "-u", USER, "--", "env", f"HOME={HOME}", f"XDG_RUNTIME_DIR={run}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={run}/bus", *args]
 
 
 def memory():
