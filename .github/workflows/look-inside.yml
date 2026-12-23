@@ -8,24 +8,15 @@ permissions:
   contents: read
 
 jobs:
-  look:
+  history:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - name: What starts by itself, and what is there for going back
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: File History, quick tests on Linux
+        run: python3 tests/kizz-history/test_kizz_history.py
+      - name: File History on a real btrfs drive
+        if: always()
         run: |
-          ours=ghcr.io/kizzness/kizzos@sha256:6df267c10c2eb136295bd59d9ae87381fc2f98f8ba654f0240f5640da3a38255
-          sudo podman pull -q $ours
-          cat > inside.sh <<'END'
-          echo "=== starts with the desktop"
-          for f in /etc/xdg/autostart/*.desktop; do echo "$(basename $f) | $(grep -m1 ^Exec= $f) | $(grep -E '^(Hidden|X-KDE-autostart-condition|OnlyShowIn|NotShowIn|X-systemd-skip)=' $f | tr '\n' ' ')"; done
-          echo "=== user services"; ls /usr/lib/systemd/user/*.wants/ /etc/systemd/user/*.wants/ 2>/dev/null
-          echo "=== system services that are on"; systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' | tr '\n' ' '; echo
-          echo "=== zram"; cat /usr/lib/systemd/zram-generator.conf
-          echo "=== greenboot"; rpm -qa | grep -iE 'greenboot|bootc|ostree|grub2'; dnf5 -q repoquery --latest-limit=1 'greenboot*'; dnf5 -q repoquery -l greenboot; dnf5 -q repoquery --requires greenboot
-          echo "=== boot counting"; cat /usr/lib/systemd/user/grub-boot-success.*; ls /usr/lib/bootupd/grub2-static /usr/lib/bootupd/grub2-static/configs.d; cat /usr/lib/bootupd/grub2-static/grub-static-pre.cfg; cat /usr/lib/bootupd/grub2-static/configs.d/*.cfg | head -150
-          echo "=== startup screen"; rpm -qa | grep -i plymouth; plymouth-set-default-theme 2>/dev/null; ls /usr/share/plymouth/themes; ls /usr/lib/bootc/kargs.d; cat /usr/lib/bootc/kargs.d/* 2>/dev/null
-          echo "=== login screen"; rpm -ql plasma-login-manager | grep -vE 'locale|\.mo$' | head -60; cat /usr/lib/plasmalogin/*.conf /usr/lib/plasmalogin.conf.d/* /etc/plasmalogin.conf 2>/dev/null
-          echo "=== icon folders"; ls -ld /usr/local /var/lib/flatpak; ls /usr/share/icons
-          END
-          sudo podman run --rm -v "$PWD/inside.sh:/inside.sh:ro,z" --entrypoint bash $ours /inside.sh 2>&1 || true
+          sudo apt-get update -q; sudo apt-get install -y -q btrfs-progs
+          sudo bash tests/kizz-history/real.sh

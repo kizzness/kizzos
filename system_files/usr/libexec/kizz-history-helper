@@ -1,0 +1,920 @@
+#!/usr/bin/python3 -I
+"""The part of File History that runs as admin.
+
+  tick     every 5 minutes (systemd): make room if the drive gets full, keep a new version if it's time
+  browse   answer one question about earlier versions. Opens the caller's own home folder in each
+           snapshot, gives up all admin rights, and only then reads the question
+  on, off  the switch
+  clear    remove all earlier versions
+  space    measure how much of the drive they use
+
+Snapshots are read-only btrfs snapshots of /var/home in /var/home/.kizz-history, which only root can open.
+They're on the same drive as the files, so they aren't a backup.
+"""
+import calendar, contextlib, ctypes, errno, json, os, pathlib, re, shutil, stat, subprocess, sys, tempfile, time
+
+try:
+    import fcntl, pwd
+except ImportError:  # only so the tests also run on Windows
+    fcntl = pwd = None
+
+HOME = "/var/home"
+STORE = HOME + "/.kizz-history"
+STATE = "/var/lib/kizz-history"
+LOCK = "/run/kizz-history.lock"
+RUNTIME = "/run/user"
+POWER = "/sys/class/power_supply"
+PROC = "/proc"
+ROOT = 0
+
+NAME = re.compile(r"([0-9]{8})-([0-9]{8}T[0-9]{6})Z")  # a counter first, so a wrong clock can't mix up the order
+GB = 10 ** 9
+HOUR, DAY = 3600, 86400
+HOURS, DAYS, WEEKS = 24, 8, 5      # how many of each are kept, counting the current one
+KEEP_WHEN_TIGHT = 2                # with little free space only the newest ones stay
+GAMES = ("steamapps/common/", "org.vinegarhq.sober")
+LOOK_SECONDS = 25                  # comparing a huge folder stops after this and says so
+MOST_FOUND = 500
+FICLONE = 0x40049409
+
+
+class Trouble(Exception):
+    """Something to tell the user in plain words."""
+
+
+# ---------- btrfs ----------
+
+def btrfs(*args, timeout=120):
+    try:
+        run = subprocess.run(["btrfs", *args], stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
+                             env={"PATH": "/usr/sbin:/usr/bin", "LC_ALL": "C.UTF-8"})
+    except subprocess.TimeoutExpired:
+        raise Trouble("The drive took too long to answer.")
+    except OSError:
+        raise Trouble("File History isn't installed properly (btrfs is missing).")
+    if run.returncode:
+        raise Trouble(f"The drive refused: {run.stderr.decode(errors='replace').strip()[:300]}")
+    return run.stdout
+
+
+def file_system(path):
+    return subprocess.run(["/usr/bin/stat", "-f", "-c", "%T", path], stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def is_top(st):
+    """The top folder of a btrfs subvolume always has number 256."""
+    return stat.S_ISDIR(st.st_mode) and st.st_ino == 256
+
+
+def check_home():
+    try:
+        good = is_top(os.lstat(HOME)) and file_system(HOME) == "btrfs"
+    except OSError:
+        good = False
+    if not good:
+        raise Trouble("File History can't work on this computer, because the home folders aren't in their own part "
+                      "of the drive. No earlier versions are kept.")
+
+
+def only_root(st):
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == ROOT and not st.st_mode & 0o077
+
+
+def check_store(create=False):
+    """False if there are no snapshots yet."""
+    if create:
+        try:
+            os.mkdir(STORE, 0o700)
+        except FileExistsError:
+            pass
+    try:
+        st = os.lstat(STORE)
+    except FileNotFoundError:
+        return False
+    if not only_root(st) or st.st_dev != os.lstat(HOME).st_dev:
+        raise Trouble(f"{STORE} isn't the folder File History made, so nothing in it is touched.")
+    return True
+
+
+def snapshots():
+    """Ours, oldest first, as (number, time, name)."""
+    if not check_store():
+        return []
+    found, outside = [], os.lstat(STORE).st_dev
+    for name in os.listdir(STORE):
+        match = NAME.fullmatch(name)
+        if not match:
+            continue
+        try:
+            at = calendar.timegm(time.strptime(match[2], "%Y%m%dT%H%M%S"))
+            st = os.lstat(os.path.join(STORE, name))
+        except (ValueError, OSError):
+            continue
+        if is_top(st) and st.st_dev != outside:
+            found.append((int(match[1]), at, name))
+    return sorted(found)
+
+
+def make(now):
+    check_store(create=True)
+    # Counts past everything that looks like ours, so a name is never used twice
+    numbers = [int(m[1]) for m in map(NAME.fullmatch, os.listdir(STORE)) if m]
+    name = f"{max(numbers, default=0) + 1:08d}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime(now))}"
+    btrfs("subvolume", "snapshot", "-r", HOME, os.path.join(STORE, name))
+    return name
+
+
+def remove(name):
+    """Deletes one snapshot, after proving again that it's ours: name, place, subvolume, read-only."""
+    path = os.path.join(STORE, name)
+    if not NAME.fullmatch(name) or name not in [s[2] for s in snapshots()]:
+        raise Trouble(f"{name!r} isn't one of our snapshots.")
+    if btrfs("property", "get", "-ts", path, "ro").strip() != b"ro=true":
+        raise Trouble(f"{name} can be written to, so File History didn't make it. It stays.")
+    btrfs("subvolume", "delete", "--commit-after", path)
+
+
+# ---------- free space ----------
+
+def disk():
+    use = shutil.disk_usage(HOME)
+    return use.free, use.total
+
+
+def limits(size):
+    """Below the first only the newest versions stay, below the second none. 12 and 6 GB on a 119 GB drive."""
+    low = min(size // 10, 50 * GB)
+    return low, low // 2
+
+
+def room():
+    free, size = disk()
+    low, very_low = limits(size)
+    return "ok" if free >= low else "low" if free >= very_low else "very low"
+
+
+def trim():
+    """Removes the oldest while there's too little free space. Returns how many."""
+    gone, stuck = 0, set()
+    while (now := room()) != "ok":
+        left = snapshots()
+        spare = left[:-KEEP_WHEN_TIGHT] if now == "low" else left
+        spare = [s for s in spare if s[2] not in stuck]
+        if not spare:
+            break
+        try:
+            remove(spare[0][2])
+        except Trouble as e:
+            print(e, file=sys.stderr)
+            stuck.add(spare[0][2])
+            continue
+        gone += 1
+        try:  # the space only comes back after the drive has cleaned up
+            btrfs("subvolume", "sync", STORE, timeout=90)
+        except Trouble:
+            break  # still cleaning. Look again next time instead of removing more than needed
+    return gone
+
+
+# ---------- which ones stay ----------
+
+def keepers(snaps):
+    """The newest of each of the last hours, days and weeks that have any.
+
+    Counting versions, not their age: a wrong clock or a month without the laptop never removes them."""
+    keep = set()
+    for form, count in (("%Y%m%d%H", HOURS), ("%Y%m%d", DAYS), ("%G%V", WEEKS)):
+        seen = []
+        for _, at, name in reversed(snaps):
+            slot = time.strftime(form, time.localtime(at))
+            if slot not in seen:
+                if len(seen) == count:
+                    break
+                seen.append(slot)
+                keep.add(name)
+    return keep
+
+
+def thin():
+    snaps = snapshots()
+    keep = keepers(snaps)
+    for _, _, name in snaps:
+        if name not in keep:
+            try:
+                remove(name)
+            except Trouble as e:
+                print(e, file=sys.stderr)
+
+
+# ---------- is this a good moment ----------
+
+def someone_is_here():
+    try:
+        return any(name.isdigit() and 1000 <= int(name) < 60000 for name in os.listdir(RUNTIME))
+    except OSError:
+        return False
+
+
+def battery_low():
+    def read(folder, name):
+        try:
+            return (folder / name).read_text().strip()
+        except OSError:
+            return ""
+    level, plugged = None, False
+    for folder in pathlib.Path(POWER).iterdir() if os.path.isdir(POWER) else ():
+        if read(folder, "scope") == "Device":  # a mouse or headset
+            continue
+        if read(folder, "type") == "Battery":
+            if read(folder, "capacity").isdigit():
+                level = max(level or 0, int(read(folder, "capacity")))
+        elif read(folder, "online") == "1":
+            plugged = True
+    return level is not None and level < 20 and not plugged
+
+
+def game_running():
+    for folder in pathlib.Path(PROC).glob("[0-9]*"):
+        try:
+            line = (folder / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").lower()
+        except OSError:
+            continue
+        if any(word in line for word in GAMES):
+            return True
+    return False
+
+
+def wait_reason(newest, now):
+    if not someone_is_here():
+        return "Nobody is signed in."
+    if battery_low():
+        return "The battery is low."
+    # A game that never closes must not stop this for good
+    if game_running() and newest and 0 <= now - newest < DAY:
+        return "A game is open."
+    return ""
+
+
+# ---------- how much space ----------
+
+EXTENT = re.compile(rb"inode \d+ file offset \d+ len (\d+) disk start (\d+) offset (\d+) gen \d+ flags ")
+
+
+def pieces(path, since):
+    """(place on the drive, offset, length) of all file data in a subvolume that is newer than `since`."""
+    run = subprocess.Popen(["btrfs", "subvolume", "find-new", path, str(since)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           env={"PATH": "/usr/sbin:/usr/bin", "LC_ALL": "C.UTF-8"})
+    with run:
+        for line in run.stdout:
+            if (m := EXTENT.match(line)) and m[2] != b"0":
+                yield int(m[2]), int(m[3]), int(m[1])
+    if run.returncode:
+        raise Trouble("The space couldn't be measured.")
+
+
+def measure():
+    """Bytes of file data that only snapshots still hold, about what removing them all would free."""
+    snaps = snapshots()
+    if not snaps:
+        return 0
+    live = {place for place, _, _ in pieces(HOME, 0)}
+    held, since = {}, 0
+    for _, _, name in snaps:
+        path = os.path.join(STORE, name)
+        # Everything in a snapshot is either in the one before it or newer than that one
+        for place, offset, length in pieces(path, since):
+            if place not in live:
+                held[place, offset] = max(length, held.get((place, offset), 0))
+        found = re.search(rb"Gen at creation:\s+(\d+)", btrfs("subvolume", "show", path))
+        since = int(found[1]) if found else 0
+    return min(sum(held.values()), disk()[1])
+
+
+# ---------- what other programs can read ----------
+
+def read_status():
+    try:
+        with open(os.path.join(STATE, "status.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def is_on():
+    return not os.path.exists(os.path.join(STATE, "off"))
+
+
+def write_status(message, available=True, held=None):
+    old = read_status()
+    snaps = snapshots() if available else []
+    free, size = disk()
+    data = {
+        "format": 1, "available": available, "on": is_on(), "message": message, "checked": int(time.time()),
+        "versions": len(snaps), "newest": snaps[-1][1] if snaps else None, "oldest": snaps[0][1] if snaps else None,
+        "space": room() if available else None, "free_bytes": free, "drive_bytes": size,
+        "used_bytes": held if held is not None else old.get("used_bytes") if snaps else 0,
+        "used_measured": int(time.time()) if held is not None or not snaps else old.get("used_measured"),
+    }
+    os.makedirs(STATE, 0o755, exist_ok=True)
+    new = os.path.join(STATE, "status.new")
+    with open(new, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f)
+        f.flush()
+        os.fchmod(f.fileno(), 0o644) if hasattr(os, "fchmod") else None
+    os.replace(new, os.path.join(STATE, "status.json"))
+    return data
+
+
+# ---------- lock: nothing is removed while somebody is restoring ----------
+
+@contextlib.contextmanager
+def lock(shared=False, wait=20):
+    """Yields False if somebody else kept it longer than `wait` seconds."""
+    if not fcntl:
+        yield True
+        return
+    handle, end = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600), time.monotonic() + wait
+    try:
+        while True:
+            try:
+                fcntl.flock(handle, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+                got = True
+                break
+            except BlockingIOError:
+                if time.monotonic() > end:
+                    got = False
+                    break
+                time.sleep(0.2)
+        yield got
+    finally:
+        os.close(handle)
+
+
+# ---------- actions for the whole computer ----------
+
+def tick(now=None):
+    now = int(time.time()) if now is None else now
+    try:
+        check_home()
+    except Trouble as e:
+        if read_status().get("message") != str(e):
+            print(e)
+        write_status(str(e), available=False)
+        return
+    with lock() as mine:
+        # A full drive is worse than a disturbed restore, so this doesn't wait for the lock
+        if gone := trim():
+            print(f"The drive is getting full. Removed the {gone} oldest version(s).")
+        space, snaps, made, held = room(), snapshots(), False, None
+        newest = snaps[-1][1] if snaps else None
+        due = newest is None or not 0 <= now - newest < HOUR - 120
+        if space == "very low":
+            message = "The drive is almost full, so no earlier versions are kept right now."
+        elif not is_on():
+            message = "File History is off. No new versions are kept."
+        elif due and (why := wait_reason(newest, now)):
+            message = f"Waiting to keep the next version. {why}"
+        else:
+            if due:
+                print(f"Kept a new version: {make(now)}")
+                if mine:
+                    thin()
+                    trim()
+                made = True
+            message = ("There's little free space, so only the newest versions are kept." if space == "low"
+                       else "File History is on.")
+    # After the lock, so nobody has to wait for it
+    if made and not 0 <= now - (read_status().get("used_measured") or 0) < DAY:
+        try:
+            held = measure()
+        except Trouble as e:
+            print(e, file=sys.stderr)
+    write_status(message, held=held)
+
+
+def switch(on):
+    check_home()
+    os.makedirs(STATE, 0o755, exist_ok=True)
+    mark = pathlib.Path(STATE, "off")
+    if on:
+        mark.unlink(missing_ok=True)
+    else:
+        mark.touch()
+    write_status("File History is on." if on else "File History is off. No new versions are kept.")
+
+
+def clear():
+    check_home()
+    with lock() as mine:
+        if not mine:
+            raise Trouble("Somebody is restoring a file right now. Try again in a minute.")
+        problem = None
+        for _, _, name in snapshots():
+            try:
+                remove(name)
+            except Trouble as e:  # one that has to stay doesn't hold up the others
+                problem = e
+        write_status(read_status().get("message", ""), held=None if problem else 0)
+        if problem:
+            raise problem
+
+
+def space():
+    check_home()
+    os.nice(10)
+    with lock(shared=True) as mine:
+        if not mine:
+            raise Trouble("File History is tidying up right now. Try again in a minute.")
+        write_status(read_status().get("message", ""), held=measure())
+
+
+# ---------- one person's files, then and now ----------
+
+class Tree:
+    """A home folder, reached only through its open handle. Links are never followed at any step,
+    so no name can lead out of it."""
+
+    def __init__(self, name, at, handle):
+        self.name, self.at, self.handle = name, at, handle
+
+    @contextlib.contextmanager
+    def inside(self, parts):
+        here = os.dup(self.handle)
+        try:
+            for part in parts:
+                step = os.open(part, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=here)
+                os.close(here)
+                here = step
+            yield here
+        finally:
+            os.close(here)
+
+    def look(self, parts):
+        """Details of the thing itself, or None if it isn't there."""
+        try:
+            with self.inside(parts[:-1]) as here:
+                return os.stat(parts[-1], dir_fd=here, follow_symlinks=False) if parts else os.fstat(here)
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        except OSError as e:
+            if e.errno == errno.ELOOP:
+                return None
+            raise
+
+    def names(self, parts):
+        with self.inside(parts) as here:
+            real = os.open(".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=here)
+            try:
+                return os.listdir(real)
+            finally:
+                os.close(real)
+
+    def link(self, parts):
+        with self.inside(parts[:-1]) as here:
+            return os.readlink(parts[-1], dir_fd=here)
+
+    def open(self, parts):
+        with self.inside(parts[:-1]) as here:
+            handle = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=here)
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            os.close(handle)
+            raise OSError(errno.EINVAL, "not a normal file")
+        return os.fdopen(handle, "rb")
+
+
+def split(path):
+    """The path inside the home folder, as a list. Nothing that could climb out."""
+    if not isinstance(path, str) or "\0" in path or path.startswith("/"):
+        raise Trouble("That isn't a file in your home folder.")
+    parts = path.split("/") if path else []
+    if any(p in ("", ".", "..") for p in parts):
+        raise Trouble("That isn't a file in your home folder.")
+    return parts
+
+
+def kind(st):
+    return ("file" if stat.S_ISREG(st.st_mode) else "folder" if stat.S_ISDIR(st.st_mode)
+            else "link" if stat.S_ISLNK(st.st_mode) else "other")
+
+
+def mark_of(st):
+    return st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+class OutOfTime(Exception):
+    pass
+
+
+def same(a, b, parts, end):
+    """Do two trees hold the same thing at this place?"""
+    if time.monotonic() > end:
+        raise OutOfTime
+    one, two = a.look(parts), b.look(parts)
+    if not one or not two or kind(one) != kind(two):
+        return False
+    what = kind(one)
+    if what == "folder":
+        names = a.names(parts)
+        return set(names) == set(b.names(parts)) and all(same(a, b, [*parts, n], end) for n in names)
+    if what == "link":
+        return a.link(parts) == b.link(parts)
+    if what == "other" or mark_of(one) == mark_of(two):
+        return True
+    if one.st_size != two.st_size:
+        return False
+    with a.open(parts) as f, b.open(parts) as g:
+        while True:
+            if time.monotonic() > end:
+                raise OutOfTime
+            left, right = f.read(1 << 20), g.read(1 << 20)
+            if left != right:
+                return False
+            if not left:
+                return True
+
+
+def versions(past, live, parts, seconds=LOOK_SECONDS):
+    """Newest first. Only those that differ from the file now and from the version listed before."""
+    if not parts:
+        raise Trouble("Pick a file or folder inside your home folder.")
+    end, listed, last, checked, seen, unreadable = time.monotonic() + seconds, [], live, True, set(), 0
+    now = live.look(parts)
+    if now and kind(now) == "file":
+        seen.add(mark_of(now))
+    for tree in past:
+        try:
+            st = tree.look(parts)
+            if not st or kind(st) == "other" or (kind(st) == "file" and mark_of(st) in seen):
+                continue
+            certain = True
+            try:
+                if same(tree, last, parts, end) or (last is not live and same(tree, live, parts, end)):
+                    seen.add(mark_of(st))
+                    continue
+            except OutOfTime:
+                certain = checked = False
+            except OSError:
+                # Can the old one be read? If the newer one is the broken one, this is just what's needed
+                if kind(st) == "file":
+                    tree.open(parts).close()
+                certain = checked = False
+        except OSError:
+            unreadable += 1
+            continue
+        if kind(st) == "file":
+            seen.add(mark_of(st))
+        listed.append({"id": tree.name, "time": tree.at, "kind": kind(st), "certain": certain,
+                       "size": st.st_size if kind(st) == "file" else None})
+        last = tree
+    return {"versions": listed, "compared": checked, "unreadable": unreadable}
+
+
+def deleted(past, live, parts):
+    """Things that were in this folder and aren't now, with the newest version of each."""
+    try:
+        now = set(live.names(parts))
+    except OSError:
+        raise Trouble("This folder can't be opened.")
+    found = {}
+    for tree in past:
+        try:
+            names = tree.names(parts)
+        except OSError:
+            continue
+        for name in sorted(names):
+            # Names that start with a dot are hidden in Files too, mostly leftovers of programs
+            if name in now or name in found or name.startswith(".") or name.endswith("~"):
+                continue
+            try:
+                st = tree.look([*parts, name])
+            except OSError:
+                continue
+            if st and kind(st) != "other":
+                found[name] = {"name": name, "id": tree.name, "time": tree.at, "kind": kind(st),
+                               "size": st.st_size if kind(st) == "file" else None}
+    everything = list(found.values())
+    return {"deleted": everything[:MOST_FOUND], "more": max(0, len(everything) - MOST_FOUND)}
+
+
+# ---------- copying, always as the user ----------
+
+FULL = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
+
+
+def copy_file(tree, parts, st, target, looking):
+    with tree.open(parts) as f:
+        handle = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+                         | getattr(os, "O_BINARY", 0), 0o600)
+        with os.fdopen(handle, "wb") as g:
+            try:
+                if not fcntl:
+                    raise OSError
+                fcntl.ioctl(g.fileno(), FICLONE, f.fileno())  # shares the data, so it takes no time or space
+            except OSError:
+                shutil.copyfileobj(f, g, 1 << 20)
+            g.flush()
+            if hasattr(os, "listxattr"):
+                with contextlib.suppress(OSError):
+                    for key in os.listxattr(f.fileno()):
+                        if key.startswith("user."):
+                            os.setxattr(g.fileno(), key, os.getxattr(f.fileno(), key))
+            os.fsync(g.fileno())
+            if g.tell() and os.fstat(g.fileno()).st_size != st.st_size:
+                raise OSError(errno.EIO, "the copy isn't complete")
+    os.utime(target, ns=(st.st_mtime_ns, st.st_mtime_ns))
+    # 0o777: never brings back a file that runs with somebody else's rights
+    os.chmod(target, 0o400 if looking else stat.S_IMODE(st.st_mode) & 0o777)
+
+
+def copy(tree, parts, target, looking=False):
+    """Copies out of a snapshot. Returns how many things inside a folder couldn't be copied."""
+    st = tree.look(parts)
+    if not st:
+        raise Trouble("That version isn't there anymore.")
+    what, skipped = kind(st), 0
+    if what == "file":
+        copy_file(tree, parts, st, target, looking)
+    elif what == "link":
+        os.symlink(tree.link(parts), target)  # the link itself, never what it points to
+    elif what == "folder":
+        names = tree.names(parts)
+        os.mkdir(target, 0o700)
+        for name in names:
+            try:
+                skipped += copy(tree, [*parts, name], os.path.join(target, name), looking)
+            except Trouble:
+                skipped += 1
+            except OSError as e:
+                if e.errno in FULL:
+                    raise
+                skipped += 1
+        os.utime(target, ns=(st.st_mtime_ns, st.st_mtime_ns))
+        os.chmod(target, 0o700 if looking else stat.S_IMODE(st.st_mode) & 0o777)
+    else:
+        raise OSError(errno.EINVAL, "not a normal file")
+    return skipped
+
+
+def move(old, new):
+    """Renames, but never over something that exists."""
+    if os.name == "nt":
+        return os.rename(old, new)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(-100, os.fsencode(old), -100, os.fsencode(new), 1):  # 1 = RENAME_NOREPLACE
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), new)
+
+
+def named(name, note, folder):
+    """"letter.odt" -> "letter (note).odt", within the 255 bytes a name can have."""
+    stem, ending = (name, "") if folder else os.path.splitext(name)
+    if len(os.fsencode(ending)) > 40:
+        stem, ending = name, ""
+    room_left = 255 - len(os.fsencode(f" ({note}) 99{ending}"))
+    while len(os.fsencode(stem)) > room_left:
+        stem = stem[:-1]
+    return f"{stem} ({note}){ending}"
+
+
+def moment(at):
+    t = time.localtime(at)
+    return f"{t.tm_mday} {time.strftime('%b %H.%M', t)}"
+
+
+def discard(box):
+    """Removes a temporary folder of ours, including copies of folders that don't allow changes."""
+    for folder, subs, _ in os.walk(box):
+        for sub in subs:
+            path = os.path.join(folder, sub)
+            if not os.path.islink(path):  # a link's target is somebody's real folder
+                with contextlib.suppress(OSError):
+                    os.chmod(path, 0o700)
+    shutil.rmtree(box, ignore_errors=True)
+
+
+def tidy(folder, prefix, age):
+    """What an interrupted restore left behind. Only ever holds copies."""
+    for old in os.listdir(folder):
+        path = os.path.join(folder, old)
+        if old.startswith(prefix) and not os.path.islink(path) and os.path.isdir(path) \
+                and time.time() - os.lstat(path).st_mtime > age:
+            discard(path)
+
+
+def restore(tree, parts, home, now=None):
+    """Puts a version back. What is there now is kept next to it, under another name."""
+    if not parts:
+        raise Trouble("Pick a file or folder inside your home folder.")
+    parent, name = os.path.join(home, *parts[:-1]), parts[-1]
+    target = os.path.join(parent, name)
+    if not os.path.isdir(parent) or os.path.realpath(parent) != os.path.realpath(home) + "".join(
+            os.sep + p for p in parts[:-1]):
+        raise Trouble("The folder it was in is gone. Bring that folder back first.")
+    st = tree.look(parts)
+    if not st:
+        raise Trouble("That version isn't there anymore.")
+    box = kept = None
+    try:
+        tidy(parent, ".kizz-restore-", DAY)
+        box = tempfile.mkdtemp(prefix=".kizz-restore-", dir=parent)
+        fresh = os.path.join(box, "item")
+        # The complete copy comes first. Until it's safely on the drive, the current file isn't touched
+        skipped = copy(tree, parts, fresh)
+        if kind(st) == "folder":
+            os.chmod(fresh, 0o700)  # a folder that doesn't allow changes can't be moved either
+        if hasattr(os, "sync"):
+            os.sync()
+        if os.path.lexists(target):
+            folder = os.path.isdir(target) and not os.path.islink(target)
+            base = named(name, f"before restore {moment(now or time.time())}", folder)
+            stem, ending = (base, "") if folder else os.path.splitext(base)
+            for number in range(1, 100):
+                kept = os.path.join(parent, base if number == 1 else f"{stem} {number}{ending}")
+                try:
+                    move(target, kept)
+                    break
+                except FileExistsError:
+                    kept = None
+            if not kept:
+                raise Trouble("There are too many restored copies here already. Nothing was changed.")
+        try:
+            move(fresh, target)
+        except OSError:
+            if kept:
+                move(kept, target)
+                kept = None
+            raise
+        if kind(st) == "folder":
+            os.chmod(target, stat.S_IMODE(st.st_mode) & 0o777)
+    except OSError as e:
+        raise Trouble(("There isn't enough free space on the drive. " if e.errno in FULL else "It couldn't be restored. ")
+                      + (f"Your current one is now called “{os.path.basename(kept)}”." if kept
+                         else "Nothing was changed."))
+    finally:
+        if box:
+            discard(box)
+    return {"restored": target, "kept": kept, "skipped": skipped}
+
+
+def copy_to_look(tree, parts, home):
+    """A read-only copy to open. Kept for a week."""
+    if not parts:
+        raise Trouble("Pick a file or folder inside your home folder.")
+    shelf = os.path.join(home, ".cache", "kizz-history")
+    st = tree.look(parts)
+    if not st:
+        raise Trouble("That version isn't there anymore.")
+    try:
+        os.makedirs(shelf, 0o700, exist_ok=True)
+        if os.path.islink(shelf):
+            raise OSError(errno.ELOOP, "a link")
+        tidy(shelf, "copy-", 7 * DAY)
+        box = tempfile.mkdtemp(prefix="copy-", dir=shelf)
+        target = os.path.join(box, named(parts[-1], f"from {moment(tree.at)}", kind(st) == "folder"))
+        try:
+            skipped = copy(tree, parts, target, looking=True)
+        except BaseException:
+            discard(box)
+            raise
+    except OSError as e:
+        raise Trouble("There isn't enough free space on the drive." if e.errno in FULL else "It couldn't be opened.")
+    return {"copy": target, "skipped": skipped}
+
+
+# ---------- from admin to user ----------
+
+def system(name, *args):
+    libc = ctypes.CDLL(None, use_errno=True)
+    if getattr(libc, name)(*args):
+        code = ctypes.get_errno()
+        raise OSError(code, f"{name}: {os.strerror(code)}")
+
+
+def private_view():
+    """This process alone sees the snapshots as read-only, with programs, devices and
+    set-user-ID rights switched off."""
+    os.unshare(os.CLONE_NEWNS)
+    store = os.fsencode(STORE)
+    rdonly, nosuid, nodev, noexec, remount, bind, rec, slave = 1, 2, 4, 8, 32, 4096, 16384, 1 << 19
+    system("mount", None, b"/", None, ctypes.c_ulong(slave | rec), None)
+    system("mount", store, store, None, ctypes.c_ulong(bind), None)
+    system("mount", None, store, None, ctypes.c_ulong(remount | bind | rdonly | nosuid | nodev | noexec), None)
+
+
+def become(who):
+    """Gives up admin rights for good."""
+    system("prctl", 38, 1, 0, 0, 0)  # PR_SET_NO_NEW_PRIVS
+    os.initgroups(who.pw_name, who.pw_gid)
+    os.setresgid(who.pw_gid, who.pw_gid, who.pw_gid)
+    os.setresuid(who.pw_uid, who.pw_uid, who.pw_uid)
+    system("prctl", 4, 0, 0, 0, 0)   # PR_SET_DUMPABLE: the user's other programs can't borrow the open folders
+    if os.getresuid() != (who.pw_uid,) * 3 or os.getresgid() != (who.pw_gid,) * 3:
+        raise SystemExit("still admin")
+    with contextlib.suppress(PermissionError):
+        os.setuid(0)
+        raise SystemExit("still admin")
+    os.umask(0o077)
+    os.chdir("/")
+
+
+def open_past(who, user):
+    """The caller's own home folder in every snapshot, newest first."""
+    past, snaps = [], snapshots()
+    if not snaps:
+        return past
+    private_view()
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    store = os.open(STORE, flags)
+    for _, at, name in reversed(snaps):
+        try:
+            top = os.open(name, flags, dir_fd=store)
+        except OSError:
+            continue
+        try:
+            handle = os.open(user, flags, dir_fd=top)
+        except OSError:
+            continue  # this person had no folder yet
+        finally:
+            os.close(top)
+        if os.fstat(handle).st_uid == who.pw_uid:
+            past.append(Tree(name, at, handle))
+        else:
+            os.close(handle)
+    os.close(store)
+    return past
+
+
+def answer(question, past, live, home):
+    if not isinstance(question, dict):
+        raise Trouble("File History didn't understand that.")
+    do, parts = question.get("do"), split(question.get("path"))
+    if do == "versions":
+        return versions(past, live, parts)
+    if do == "deleted":
+        return deleted(past, live, parts)
+    if do in ("restore", "copy"):
+        tree = next((t for t in past if t.name == question.get("id")), None)
+        if not tree:
+            raise Trouble("That version isn't there anymore.")
+        return restore(tree, parts, home) if do == "restore" else copy_to_look(tree, parts, home)
+    raise Trouble("File History didn't understand that.")
+
+
+def browse():
+    try:
+        who = pwd.getpwuid(int(os.environ["PKEXEC_UID"]))
+    except (KeyError, ValueError):
+        raise Trouble("Start this from Files.")
+    if who.pw_uid < 1000:
+        raise Trouble("This is only for people's own files.")
+    home = os.path.realpath(who.pw_dir)
+    user = os.path.basename(home)
+    if os.path.dirname(home) != HOME or not user or user.startswith("."):
+        raise Trouble("Your home folder isn't in the usual place, so no earlier versions are kept of it.")
+    check_home()
+    if os.lstat(home).st_dev != os.lstat(HOME).st_dev:
+        raise Trouble("Your home folder is a separate part of the drive, so no earlier versions are kept of it.")
+    with lock(shared=True) as mine:
+        if not mine:
+            raise Trouble("File History is tidying up right now. Try again in a minute.")
+        past = open_past(who, user)
+        become(who)
+        live = Tree("now", int(time.time()), os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC))
+        try:
+            question = json.loads(sys.stdin.read(1 << 20))
+        except ValueError:
+            raise Trouble("File History didn't understand that.")
+        return answer(question, past, live, home)
+
+
+def main(args):
+    os.environ["PATH"] = "/usr/sbin:/usr/bin"
+    actions = {"tick": tick, "browse": browse, "on": lambda: switch(True), "off": lambda: switch(False),
+               "clear": clear, "space": space}
+    if len(args) != 1 or args[0] not in actions:
+        print("one known action expected", file=sys.stderr)
+        return 2
+    try:
+        result = actions[args[0]]()
+        if args[0] != "tick":
+            print(json.dumps(result or {}))
+        return 0
+    except (Trouble, OSError) as e:
+        if args[0] == "tick":
+            print(e, file=sys.stderr)
+            for available in (True, False):
+                try:
+                    write_status(f"The last version couldn't be kept. {e}", available)
+                    break
+                except (Trouble, OSError):
+                    pass
+        else:
+            print(json.dumps({"error": str(e) if isinstance(e, Trouble) else f"Something went wrong: {e.strerror}."}))
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
