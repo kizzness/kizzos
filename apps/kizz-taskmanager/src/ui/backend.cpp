@@ -7,6 +7,9 @@
 #include <QEvent>
 #include <QFile>
 #include <QIcon>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QProcess>
 #include <QThreadPool>
 
 #include <algorithm>
@@ -18,6 +21,8 @@ using namespace kizz;
 using namespace Qt::StringLiterals;
 
 namespace {
+
+const QString kGuard = u"/usr/bin/kizz-guard"_s;
 
 QString qs(const std::string &s)
 {
@@ -388,10 +393,92 @@ QVariantMap Backend::detail() const
 QVariantList Backend::guard() const
 {
     QVariantList out;
+    if (guardOn()) {
+        const auto place = [](const QVariantMap &row) {
+            const QString state = row[u"state"_s].toString();
+            return row[u"locked"_s].toBool() ? 3 : state == "asking"_L1 ? 0 : state == "open"_L1 ? 2 : 1;
+        };
+        std::vector<QVariantMap> rows;
+        const QJsonArray apps = m_guard.value("apps"_L1).toArray();
+        for (const QJsonValue v : apps) {
+            const QVariantMap a = v.toObject().toVariantMap();
+            const App *seen = app(a[u"key"_s].toString());
+            const bool locked = a[u"protected"_s].toBool();
+            rows.push_back({{u"key"_s, a[u"key"_s].toString()}, {u"name"_s, a[u"name"_s].toString()}, {u"icon"_s, seen ? icon(seen->icon) : QString()},
+                            {u"text"_s, a[locked ? u"protectedReason"_s : u"text"_s].toString()}, {u"would"_s, QString()}, {u"state"_s, a[u"state"_s].toString()},
+                            {u"rule"_s, a[u"rule"_s].toString()}, {u"ask"_s, a[u"ask"_s].toString()}, {u"locked"_s, locked}});
+        }
+        std::sort(rows.begin(), rows.end(), [&](const QVariantMap &x, const QVariantMap &y) {
+            const int a = place(x), b = place(y);
+            return a != b ? a < b : x[u"name"_s].toString().localeAwareCompare(y[u"name"_s].toString()) < 0;
+        });
+        for (const QVariantMap &row : rows)
+            out.append(row);
+        return out;
+    }
     if (m_frame)
         for (const GuardNote &n : guardNotes(*m_frame))
             out.append(QVariantMap{{u"key"_s, qs(n.app)}, {u"name"_s, qs(n.name)}, {u"icon"_s, icon(n.icon)}, {u"text"_s, sentence(n.text)}, {u"would"_s, qs(n.would)}});
     return out;
+}
+
+void Backend::runGuard(const QStringList &args, std::function<void(bool ok, const QByteArray &out)> done)
+{
+    auto *p = new QProcess(this);
+    p->setStandardInputFile(QProcess::nullDevice());
+    connect(p, &QProcess::finished, this, [p, done](int code, QProcess::ExitStatus status) {
+        const bool ok = status == QProcess::NormalExit && code == 0;
+        const QByteArray out = ok ? p->readAllStandardOutput() : p->readAllStandardError();
+        p->deleteLater();
+        done(ok, out);
+    });
+    connect(p, &QProcess::errorOccurred, this, [p, done](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        p->deleteLater();
+        done(false, {});
+    });
+    QTimer::singleShot(8000, p, &QProcess::kill);
+    p->start(kGuard, args);
+}
+
+void Backend::acceptGuard(const QByteArray &json)
+{
+    const QJsonObject status = QJsonDocument::fromJson(json).object();
+    m_guard = status.value("version"_L1).toInt() == 1 ? status : QJsonObject();
+    Q_EMIT frameChanged();
+}
+
+void Backend::reloadGuard()
+{
+    if (m_demo || m_askingGuard || !QFile::exists(kGuard))
+        return;
+    m_askingGuard = true;
+    runGuard({u"status"_s, u"--json"_s}, [this](bool ok, const QByteArray &out) {
+        m_askingGuard = false;
+        acceptGuard(ok ? out : QByteArray());
+    });
+}
+
+void Backend::changeGuard(const QStringList &args)
+{
+    runGuard(args, [this](bool ok, const QByteArray &out) {
+        if (!ok)
+            Q_EMIT notice(out.isEmpty() ? u"Background Guard didn't answer, so nothing was changed."_s : QString::fromUtf8(out).simplified());
+        reloadGuard();
+    });
+}
+
+void Backend::setGuardRule(const QString &key, const QString &rule)
+{
+    if (!blockedByDemo())
+        changeGuard(rule == "none"_L1 ? QStringList{u"remove"_s, key} : QStringList{u"set"_s, key, rule});
+}
+
+void Backend::answerGuard(const QString &ask, bool yes)
+{
+    if (!blockedByDemo())
+        changeGuard({u"answer"_s, ask, yes ? u"yes"_s : u"no"_s});
 }
 
 QVariantList Backend::history() const

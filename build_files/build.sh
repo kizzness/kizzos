@@ -36,7 +36,7 @@ sed -i 's/^enabled *= *1/enabled=0/' /etc/yum.repos.d/protonvpn-stable.repo
 # Virus scanner engine. Only the list updater runs, once a day; nothing stays in memory
 dnf5 install -y clamav clamav-freshclam swayidle kdialog
 chmod 0755 /usr/bin/kizz-scan
-systemctl --global enable kizz-scan-idle.service
+systemctl --global enable kizz-scan-idle.service kizz-guard.service
 systemctl disable clamav-freshclam.service
 systemctl enable clamav-freshclam-once.timer
 if rpm -q clamd; then echo "clamd must not be installed"; exit 1; fi

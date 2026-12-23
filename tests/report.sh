@@ -12,6 +12,7 @@ echo "login manager: $(systemctl show -p Id --value display-manager.service)"
 echo "biggest processes:"; ps -eo rss,comm --sort=-rss | head -25
 echo "should be off:"; ps -eo comm | grep -E 'plasma-keyboard|xwaylandvideob|DiscoverNotifie|kdeconnectd|vmware-user'
 pgrep -a 'gnome-keyring|proton'
+echo "guard:"; runuser -u tester -- env XDG_RUNTIME_DIR="/run/user/$(id -u tester)" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u tester)/bus" kizz-guard status | head -15
 echo "shortcuts:"; grep -E '^(Overview|Walk Through Windows|Kizz [A-Za-z ]+)=' /home/tester/.config/kglobalshortcutsrc
 echo "problems:"
 journalctl -b --no-pager -o cat _UID="$(id -u tester)" | grep -iE 'qml|wallpaper|kizz|error|cannot|failed' | tail -40

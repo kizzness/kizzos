@@ -81,7 +81,9 @@ private Q_SLOTS:
         backend.closeApp(app);
         backend.pauseApp(app);
         backend.lowerApp(app);
-        QCOMPARE(notices.count(), 3);
+        backend.setGuardRule(app, QStringLiteral("close"));
+        backend.answerGuard(QStringLiteral("1"), true);
+        QCOMPARE(notices.count(), 5);
         for (const auto &n : notices)
             QVERIFY(n.at(0).toString().contains(QStringLiteral("sample data")));
     }
@@ -110,6 +112,29 @@ private Q_SLOTS:
         QCOMPARE(tab->gpu, QString(QChar(0x2014)));
         QCOMPARE(tab->disk, QString(QChar(0x2014)));
         QVERIFY(tab->spoken.contains(QStringLiteral("graphics unknown")));
+    }
+
+    void showsWhatBackgroundGuardSays()
+    {
+        Backend backend(true, QStringLiteral("busy"));
+        const auto before = backend.guard();
+        QVERIFY(!backend.guardOn());
+        backend.acceptGuard(R"({"version":1,"watching":true,"rulesOk":true,"rulesProblem":"","apps":[
+            {"key":"app:b","name":"B","rule":"none","protected":true,"protectedReason":"Never.","state":"background","text":"x","ask":null},
+            {"key":"app:a","name":"A","rule":"ask","protected":false,"protectedReason":"","state":"asking","text":"Still running.","ask":"7"}]})");
+        QVERIFY(backend.guardOn());
+        QCOMPARE(backend.guard().size(), 2);
+        const QVariantMap first = backend.guard().at(0).toMap(), second = backend.guard().at(1).toMap();
+        QCOMPARE(first[QStringLiteral("key")].toString(), QStringLiteral("app:a"));
+        QCOMPARE(first[QStringLiteral("ask")].toString(), QStringLiteral("7"));
+        QCOMPARE(second[QStringLiteral("text")].toString(), QStringLiteral("Never."));
+        QVERIFY(second[QStringLiteral("locked")].toBool());
+        // Without an answer the page goes back to our own guesses
+        for (const char *none : {"", "{}", R"({"version":2,"watching":true})", R"({"version":1,"watching":false})"}) {
+            backend.acceptGuard(none);
+            QVERIFY(!backend.guardOn());
+            QCOMPARE(backend.guard(), before);
+        }
     }
 
     void memoryBarAddsUp()

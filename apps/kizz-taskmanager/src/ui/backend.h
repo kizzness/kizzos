@@ -9,12 +9,14 @@
 #include "startup.h"
 #include "verdict.h"
 
+#include <QJsonObject>
 #include <QObject>
 #include <QSet>
 #include <QTimer>
 #include <QVariant>
 #include <QWindow>
 
+#include <functional>
 #include <memory>
 
 class Backend : public QObject
@@ -27,6 +29,8 @@ class Backend : public QObject
     Q_PROPERTY(QVariantList segments READ segments NOTIFY frameChanged)
     Q_PROPERTY(QVariantMap detail READ detail NOTIFY frameChanged)
     Q_PROPERTY(QVariantList guard READ guard NOTIFY frameChanged)
+    Q_PROPERTY(bool guardOn READ guardOn NOTIFY frameChanged)
+    Q_PROPERTY(QString guardProblem READ guardProblem NOTIFY frameChanged)
     Q_PROPERTY(QVariantList startup READ startup NOTIFY startupChanged)
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     Q_PROPERTY(RowModel *rows READ rows CONSTANT)
@@ -51,6 +55,10 @@ public:
     QVariantList segments() const;
     QVariantMap detail() const;
     QVariantList guard() const;
+    // Background Guard is installed and running. Otherwise the page only shows our own guesses.
+    bool guardOn() const { return m_guard.value(QLatin1StringView("watching")).toBool(); }
+    QString guardProblem() const { return guardOn() ? m_guard.value(QLatin1StringView("rulesProblem")).toString() : QString(); }
+    void acceptGuard(const QByteArray &json); // what "kizz-guard status --json" printed
     QVariantList startup() const { return m_startupItems; }
     QVariantList history() const;
     RowModel *rows() { return &m_rows; }
@@ -73,6 +81,10 @@ public:
 
     Q_INVOKABLE void reloadStartup();
     Q_INVOKABLE void setStartup(const QString &id, bool enabled);
+
+    Q_INVOKABLE void reloadGuard();
+    Q_INVOKABLE void setGuardRule(const QString &app, const QString &rule); // "none", "allow", "ask" or "close"
+    Q_INVOKABLE void answerGuard(const QString &ask, bool yes);
 
     Q_INVOKABLE QString nameOf(const QString &app) const;
 
@@ -97,6 +109,8 @@ private:
     const kizz::App *app(const QString &key) const;
     QString icon(const std::string &name) const;
     bool blockedByDemo();
+    void runGuard(const QStringList &args, std::function<void(bool ok, const QByteArray &out)> done);
+    void changeGuard(const QStringList &args);
 
     const bool m_demo;
     kizz::ProcReader m_reader;
@@ -116,6 +130,8 @@ private:
     QString m_selected;
     QSet<QString> m_expanded;
     QVariantList m_startupItems;
+    QJsonObject m_guard; // empty: not installed or not answering
+    bool m_askingGuard = false;
     mutable QHash<QString, bool> m_iconKnown;
 
     int m_closing = 0; // counts close requests, so an old timer stays silent
