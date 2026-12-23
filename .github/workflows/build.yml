@@ -217,7 +217,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [desktop, fresh, fedora, update]
+        test: [desktop, fresh, slow, fedora, update]
     env:
       TESTED: ghcr.io/${{ github.repository_owner }}/kizzos@${{ needs.build.outputs.digest }}
     steps:
@@ -243,6 +243,12 @@ jobs:
       - name: Start it fresh and look for the setup screen
         if: matrix.test == 'fresh'
         run: sudo bash tests/boot.sh "$TESTED" fresh setup
+
+      - name: Make it slow in ten ways and ask Task Manager why
+        if: matrix.test == 'slow'
+        run: |
+          sudo podman build --layers=false --build-arg IMAGE="$TESTED" -t localhost/kizz-slow -f tests/kizz-slow/Containerfile tests
+          sudo bash tests/boot.sh localhost/kizz-slow slow slow
 
       - name: Switch to it from plain Fedora, like the laptop
         if: matrix.test == 'fedora'

@@ -25,6 +25,7 @@ const App *biggestBy(const Frame &f, double (*value)(const App &))
 
 double memOf(const App &a) { return a.mem.get().value_or(0); }
 double cpuOf(const App &a) { return a.cpu.get().value_or(0); }
+double diskOf(const App &a) { return a.disk.get().value_or(0); }
 
 std::string about(const App &a)
 {
@@ -137,7 +138,20 @@ Verdict judge(const Frame &f)
         return v;
     }
 
-    // 2. The processor has been busy for a while.
+    // 2. No room left for files. Updates and saving fail then, so it goes before everything that only makes the PC slow.
+    if (s.driveTotal && s.driveFree) {
+        const double room = static_cast<double>(*s.driveFree);
+        if (room < std::min(3 * 1024 * kMB, static_cast<double>(*s.driveTotal) * 0.05)) {
+            v.rule = "drive-full";
+            v.severity = Severity::Problem;
+            v.headline = "Your drive is almost full";
+            v.reason = "Only " + formatBytes(room) + " of " + formatBytes(static_cast<double>(*s.driveTotal))
+                + " is free. Saving files and updates may fail. Press Win A and go to Storage and health to see what can go.";
+            return v;
+        }
+    }
+
+    // 3. The processor has been busy for a while.
     const App *hot = nullptr;
     for (const App &a : f.apps)
         if (canAct(a) && a.busySeconds >= 10 && (!hot || cpuOf(a) > cpuOf(*hot)))
@@ -172,7 +186,23 @@ Verdict judge(const Frame &f)
         return v;
     }
 
-    // 3. Something stayed behind.
+    // 4. Programs keep waiting for the drive. The number is an average over 10 seconds, so a short read doesn't count.
+    if (s.ioPressure.value_or(0) >= 60) {
+        v.rule = "drive-busy";
+        v.severity = Severity::Notice;
+        const App *top = biggestBy(f, diskOf);
+        if (top && diskOf(*top) >= 5 * kMB) {
+            v.headline = top->name + " is keeping the drive busy";
+            v.reason = "It is reading or writing " + formatRate(diskOf(*top))
+                + ". Opening apps and files may take longer until it is done.";
+        } else {
+            v.headline = "The drive is very busy";
+            v.reason = "Opening apps and files may take longer. Task Manager can't see which program it is. It may be the system itself, for example an update.";
+        }
+        return v;
+    }
+
+    // 5. Something stayed behind.
     if (left) {
         v.rule = "leftovers";
         v.severity = Severity::Notice;
@@ -189,7 +219,7 @@ Verdict judge(const Frame &f)
         return v;
     }
 
-    // 4. One app has taken a big share, but there is room.
+    // 6. One app has taken a big share, but there is room.
     if (big && memOf(*big) >= total * 0.40) {
         v.rule = "memory-hog";
         v.severity = Severity::Notice;
@@ -199,7 +229,7 @@ Verdict judge(const Frame &f)
         return v;
     }
 
-    // 5. Nothing to report.
+    // 7. Nothing to report.
     v.rule = "fine";
     v.severity = Severity::Good;
     v.headline = "Your PC is running well";

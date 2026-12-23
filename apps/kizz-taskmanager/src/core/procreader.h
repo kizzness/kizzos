@@ -13,7 +13,7 @@ struct SystemRaw {
     std::optional<uint64_t> bootTime;
     std::optional<uint64_t> memTotal, memAvailable, swapTotal, swapFree;
     std::optional<bool> swapIsZram;
-    std::optional<double> memPressure;
+    std::optional<double> memPressure, ioPressure;
     std::optional<uint64_t> netRx, netTx;
     std::optional<double> gpuBusy;
 };

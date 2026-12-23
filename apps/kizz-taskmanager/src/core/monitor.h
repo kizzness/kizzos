@@ -5,6 +5,7 @@
 #include "grouper.h"
 #include "procreader.h"
 
+#include <filesystem>
 #include <map>
 #include <unordered_map>
 
@@ -17,6 +18,7 @@ struct MonitorOptions {
     double pssBudgetMs = 25;
     double pssMaxAge = 12;     // seconds before a number is read again
     double leftoverAfter = 10; // seconds before a leftover is believed
+    std::filesystem::path home; // whose drive to watch for free space, empty for none
 };
 
 class Monitor

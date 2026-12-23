@@ -384,11 +384,15 @@ SystemRaw ProcReader::readSystem() const
         if (any)
             s.swapIsZram = zram;
     }
-    if (const auto text = readFile(m_proc / "pressure" / "memory")) {
-        const size_t at = text->find("some avg10=");
-        if (at != std::string::npos)
-            s.memPressure = std::strtod(text->c_str() + at + std::strlen("some avg10="), nullptr);
-    }
+    const auto pressure = [&](const char *what) -> std::optional<double> {
+        const auto text = readFile(m_proc / "pressure" / what);
+        const size_t at = text ? text->find("some avg10=") : std::string::npos;
+        if (at == std::string::npos)
+            return std::nullopt;
+        return std::strtod(text->c_str() + at + std::strlen("some avg10="), nullptr);
+    };
+    s.memPressure = pressure("memory");
+    s.ioPressure = pressure("io");
     if (const auto text = readFile(m_proc / "net" / "dev")) {
         struct Nic {
             uint64_t rx, tx;

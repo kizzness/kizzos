@@ -4,6 +4,7 @@
 #include "text.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QEvent>
 #include <QFile>
 #include <QIcon>
@@ -147,6 +148,7 @@ void Backend::refresh()
         if (first) {
             MonitorOptions options;
             options.group = {getuid(), getpid()};
+            options.home = QFile::encodeName(QDir::homePath()).toStdString();
             DesktopIndex index;
             index.load(DesktopIndex::systemDirs());
             m_monitor = std::make_unique<Monitor>(m_reader, std::move(index), options);

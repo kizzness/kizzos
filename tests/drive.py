@@ -54,6 +54,19 @@ if mode == "memory":
     print(*re.findall(r"memory: [^\r\n]*", text), sep="\n")
     sys.exit(0 if "memory: done" in text else "The measurement didn't finish")
 
+if mode == "slow":
+    # Another test image, see kizz-slow. It answers in the log; the moving mouse keeps the screen from locking
+    for i in range(300):
+        time.sleep(5)
+        text = log.read_text(errors="replace") if log.exists() else ""
+        if i % 12 == 0:
+            mouse(0.5, 0.45); mouse(0.5, 0.5)
+        if "slow: done" in text or "slow: FAIL" in text:
+            break
+    shot("slow-end")
+    print(*re.findall(r"slow: [^\r\n]*", text), sep="\n")
+    sys.exit(0 if "slow: done" in text else "Task Manager didn't explain enough slowdowns, see the lines with WRONG above")
+
 text = ""
 for i in range(1, 15):  # what someone sees while the computer starts
     time.sleep(3)

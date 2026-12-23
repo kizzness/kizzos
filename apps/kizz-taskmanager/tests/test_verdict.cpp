@@ -174,6 +174,51 @@ TEST("memory-low: leftovers are offered before closing something in use")
     expectClean(v);
 }
 
+TEST("drive-busy: the app is named only when it can be seen")
+{
+    FakePc pc;
+    const auto work = [&](uint64_t mb, const char *pressure) {
+        FakeProc p = FakePc::app(100, "encoder", 300);
+        p.io = {{0, mb * MB}};
+        pc.root.add(p);
+        write(pc.root.proc() / "pressure" / "io", "some avg10=" + std::string(pressure) + " avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n");
+        return judge(pc.step(5));
+    };
+    work(0, "0.00");
+    EQUAL(work(200, "30.00").rule, "fine");
+    Verdict v = work(400, "80.00");
+    EQUAL(v.rule, "drive-busy");
+    CHECK(v.severity == Severity::Notice);
+    EQUAL(v.headline, "Encoder is keeping the drive busy");
+    CHECK(contains(v.reason, "100 MB"));
+    CHECK(v.fix.kind == FixKind::None);
+    expectClean(v);
+    v = work(400, "80.00"); // it stopped, but something else goes on
+    EQUAL(v.headline, "The drive is very busy");
+    CHECK(contains(v.reason, "can't see which"));
+    expectClean(v);
+}
+
+TEST("drive-full: from the free space, not a guess")
+{
+    Frame f;
+    f.sys.memTotal = 8000 * MB;
+    f.sys.memAvailable = 5000 * MB;
+    EQUAL(judge(f).rule, "fine"); // not read
+    f.sys.driveTotal = 119000 * MB;
+    f.sys.driveFree = 4000 * MB;
+    EQUAL(judge(f).rule, "fine");
+    f.sys.driveFree = 2000 * MB;
+    const Verdict v = judge(f);
+    EQUAL(v.rule, "drive-full");
+    CHECK(v.severity == Severity::Problem);
+    EQUAL(v.headline, "Your drive is almost full");
+    CHECK(contains(v.reason, "2.0 GB"));
+    expectClean(v);
+    f.sys.driveTotal = 20000 * MB; // a small drive: 5%, not 3 GB
+    EQUAL(judge(f).rule, "fine");
+}
+
 TEST("cpu-app: only after it lasts, and a short burst resets it")
 {
     FakePc pc;

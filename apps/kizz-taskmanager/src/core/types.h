@@ -132,6 +132,8 @@ struct SystemSample {
     std::optional<uint64_t> memTotal, memAvailable, swapTotal, swapFree;
     std::optional<bool> swapIsZram;
     std::optional<double> memPressure; // PSI "some avg10", percent
+    std::optional<double> ioPressure;  // the same for waiting on the drive
+    std::optional<uint64_t> driveTotal, driveFree; // the drive with the user's files
     std::optional<double> netRxBps, netTxBps;
     std::optional<double> gpu;
     bool gpuPartial = false;

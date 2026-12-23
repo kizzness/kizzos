@@ -43,6 +43,15 @@ Frame Monitor::sample(double now)
     sys.swapFree = raw.swapFree;
     sys.swapIsZram = raw.swapIsZram;
     sys.memPressure = raw.memPressure;
+    sys.ioPressure = raw.ioPressure;
+    if (!m_options.home.empty()) {
+        std::error_code ec;
+        const auto space = std::filesystem::space(m_options.home, ec);
+        if (!ec && space.capacity > 0) {
+            sys.driveTotal = space.capacity;
+            sys.driveFree = space.available;
+        }
+    }
 
     double cpuDelta = 0;
     if (!first) {

@@ -1,15 +1,27 @@
 #include "backend.h"
+#include "monitor.h"
 #include "single_window.h"
+#include "verdict.h"
 
 #include <QCommandLineParser>
+#include <QDir>
+#include <QFile>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQuickImageProvider>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QStandardPaths>
+
+#include <chrono>
+#include <cstdio>
+#include <thread>
+
+#include <unistd.h>
 
 using namespace Qt::StringLiterals;
 
@@ -33,10 +45,37 @@ public:
     }
 };
 
+// Measures for some seconds without a window and prints the same answer the window would show at the end
+int say(int seconds)
+{
+    using namespace kizz;
+    MonitorOptions options;
+    options.group = {getuid(), getpid()};
+    options.home = QFile::encodeName(QDir::homePath()).toStdString();
+    DesktopIndex index;
+    index.load(DesktopIndex::systemDirs());
+    Monitor monitor(ProcReader(), std::move(index), options);
+    const auto now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+    const double end = now() + seconds;
+    Frame frame = monitor.sample(now());
+    while (now() < end) {
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+        frame = monitor.sample(now());
+    }
+    const Verdict v = judge(frame);
+    const QJsonObject out{{u"rule"_s, QString::fromStdString(v.rule)}, {u"headline"_s, QString::fromStdString(v.headline)},
+                          {u"reason"_s, QString::fromStdString(v.reason)}, {u"fix"_s, QString::fromStdString(v.fix.label)}};
+    std::puts(QJsonDocument(out).toJson(QJsonDocument::Compact).constData());
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
 {
+    if (argc == 3 && qstrcmp(argv[1], "--say") == 0)
+        return say(qBound(4, QByteArray(argv[2]).toInt(), 120));
+
     // Drawn by the processor on purpose: it saves the memory of a graphics
     // driver, and the window still works when the graphics card is stuck.
     if (qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND") && qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND"))

@@ -46,6 +46,7 @@ As a stage in a Containerfile:
 | `--demo`, `--scene busy\|calm` | Shows sample data. Buttons change nothing |
 | `--screenshot FILE` | Saves a picture of the window and quits. Fails if the interface reports a warning |
 | `--size 960x600` | Window size |
+| `--say 16` | Without a window: measures for 16 seconds and prints the answer at the top as JSON |
 
 Keys: Ctrl+1 to Ctrl+4 switch tabs. In the app list, Up and Down choose, Right and Left unfold and fold, Delete asks to close.
 

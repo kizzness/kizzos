@@ -1,0 +1,13 @@
+[Unit]
+Description=Test only: makes the machine slow and asks Task Manager why
+After=graphical.target
+
+[Service]
+Type=exec
+ExecStartPre=/usr/bin/bash -c 'until pgrep -u tester plasmashell; do sleep 2; done; sleep 60'
+ExecStart=/usr/bin/python3 /usr/libexec/kizz-test-slow
+StandardOutput=file:/dev/ttyS0
+StandardError=inherit
+
+[Install]
+WantedBy=graphical.target

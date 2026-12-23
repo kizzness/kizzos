@@ -6,6 +6,7 @@ out="$PWD/shots"; mkdir -p "$out"
 . "$(dirname "$0")/machine.sh"
 make_disk "$image" "$name" 24G
 stick=()
+if [ "$mode" = slow ]; then stick=(-m 6144); fi # room for an app that has almost half of it
 if [ "$mode" = desktop ]; then # a pretend USB stick for the Backup test, in the format most sticks have
   truncate -s 1G "$PWD/$name-stick.raw"
   mkfs.vfat -F 32 -n KIZZ "$PWD/$name-stick.raw"
