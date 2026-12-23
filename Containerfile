@@ -10,7 +10,7 @@ RUN dnf5 install -y cmake ninja-build gcc-c++ extra-cmake-modules qt6-qtbase-dev
 COPY apps /src
 RUN set -e; for app in /src/*/; do \
       name=$(basename "$app"); \
-      cmake -S "$app" -B "/build/$name" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr; \
+      cmake -S "$app" -B "/build/$name" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_CXX_FLAGS="-include climits"; \
       cmake --build "/build/$name"; \
       ctest --test-dir "/build/$name" --output-on-failure; \
       DESTDIR=/out cmake --install "/build/$name" --strip; \
