@@ -86,6 +86,7 @@ start("set up roblox"); shot("14-studio-setup"); keys("ret"); time.sleep(2)
 # Another look and back. The taskbar has to keep its apps
 start("kizz-style set aqua"); time.sleep(8); s.edge(0.5); time.sleep(3); shot("15-aqua")
 keys("meta_l", "e"); time.sleep(6); shot("15b-aqua-files"); keys("alt", "f4"); time.sleep(2)
+start("kizz-control --looks"); shot("15c-looks"); keys("alt", "f4"); time.sleep(2)
 corner("aqua")
 start("kizz-style set bare"); time.sleep(8); corner("bare")
 start("kizz-style set mix"); time.sleep(8); s.edge(0.5); time.sleep(3); shot("16-mix-again"); corner("mix")
