@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [asks, installs]
+        what: [asks, clicks, installs]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

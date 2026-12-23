@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Starts the finished installer. install.sh asks: as it is, it has to wait and leave the drive alone.
+# install.sh clicks: a whole install with the mouse, as a person does it.
 # install.sh installs: with answers from a second drive, then the installed kizzOS has to start
 set -euo pipefail
 what=$1; iso=$PWD/kizzos-installer.iso; out=$PWD/shots; here=$(dirname "$0"); mkdir -p "$out"
@@ -16,6 +17,12 @@ if [ "$what" = asks ]; then
   pid=$(cat asks.pid); kill "$pid"; while kill -0 "$pid" 2>/dev/null; do sleep 1; done; rm -f asks.pid
   [ "$before" = "$(sha256sum < asks.raw)" ] || { echo "FAILED: the installer wrote to the drive without being asked"; exit 1; }
   echo "The drive is untouched. Look at the pictures: the installer has to be waiting for a choice"
+elif [ "$what" = clicks ]; then
+  start_machine clicks "$out" "${cd[@]}" -no-reboot; pid=$(cat clicks.pid)
+  watch clicks 240; python3 "$here/by_hand.py" "$PWD/clicks.sock" "$out" install
+  if kill -0 "$pid" 2>/dev/null; then echo "FAILED: the restart button at the end didn't work, look at the pictures"; exit 1; fi
+  start_machine clicks "$out"; python3 "$here/watch.py" "$PWD/clicks.sock" "$out" clicks-installed "$(cat clicks.pid)" 150
+  echo "It started from the drive. Look at the pictures: the first setup has to be there"
 else
   truncate -s 64M answers.raw; mkfs.vfat -n OEMDRV answers.raw; mcopy -i answers.raw "$here/ks.cfg" ::ks.cfg
   start_machine installs "$out" "${cd[@]}" -no-reboot -drive "file=$PWD/answers.raw,format=raw,if=virtio"
