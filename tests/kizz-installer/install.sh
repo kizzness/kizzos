@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Starts the finished installer. install.sh asks: as it is, it has to wait and leave the drive alone.
+# install.sh installs: with answers from a second drive, then the installed kizzOS has to start
+set -euo pipefail
+what=$1; iso=$PWD/kizzos-installer.iso; out=$PWD/shots; here=$(dirname "$0"); mkdir -p "$out"
+. tests/machine.sh
+trap 'stop_machine "$what" 2>/dev/null || true; chmod -R a+rX "$out"' EXIT
+cd=(-drive "file=$iso,media=cdrom,readonly=on" -m 6144)
+watch() { python3 "$here/watch.py" "$PWD/$what.sock" "$out" "$1" "$(cat "$what.pid")" "${@:2}"; }
+
+truncate -s 40G "$what.raw"
+if [ "$what" = asks ]; then
+  printf 'do not touch' | dd of=asks.raw conv=notrunc status=none; before=$(sha256sum < asks.raw)
+  start_machine asks "$out" "${cd[@]}"; watch asks 600
+  kill "$(cat asks.pid)"; while kill -0 "$(cat asks.pid)" 2>/dev/null; do sleep 1; done; rm asks.pid
+  [ "$before" = "$(sha256sum < asks.raw)" ] || { echo "FAILED: the installer wrote to the drive without being asked"; exit 1; }
+  echo "The drive is untouched. Look at the pictures: the installer has to be waiting for a choice"
+else
+  truncate -s 64M answers.raw; mkfs.vfat -n OEMDRV answers.raw; mcopy -i answers.raw "$here/ks.cfg" ::ks.cfg
+  start_machine installs "$out" "${cd[@]}" -no-reboot -drive "file=$PWD/answers.raw,format=raw,if=virtio"
+  watch installs 3600; if kill -0 "$(cat installs.pid)" 2>/dev/null; then echo "FAILED: it wasn't finished after an hour"; exit 1; fi
+  mv "$out/installs-serial.log" "$out/installs-first-serial.log"; mkdir "$out/installing"; mv "$out"/installs-0*.png "$out/installing/"
+  start_machine installs "$out"; watch installs 600 "installer: done" || true
+  sleep 60; python3 "$here/watch.py" "$PWD/installs.sock" "$out" installs-end "$(cat installs.pid)" 15 || true
+  grep -a 'installer: ' "$out/installs-serial.log" || true
+  grep -aq 'installer: done' "$out/installs-serial.log" && ! grep -aq 'installer: FAIL' "$out/installs-serial.log"
+fi
