@@ -77,6 +77,17 @@ class Contacts(unittest.TestCase):
         names, bare = c.contacts(pcap(answer("a.example.com", far), packet(6, "fec0::2", far, (4000, 443), hello("a.example.com"))))
         self.assertEqual((list(names), bare), (["a.example.com"], {}))
 
+    def test_another_name_for_the_same_place(self):
+        other = name("server7.example.net")
+        body = struct.pack(">6H", 1, 0x8180, 1, 1, 0, 0) + name("dl.flathub.org") + b"\0\1\0\1\xc0\x0c" + struct.pack(">2HIH", 5, 1, 60, len(other)) + other
+        data = pcap(question("dl.flathub.org"), packet(17, DNS, ME, (53, 4000), body), question("server7.example.net"), answer("server7.example.net", FAR),
+                    packet(6, FAR, ME, (443, 4000), b"x" * 900))
+        lines, unknown = c.report(data)
+        self.assertEqual((len(lines), unknown), (1, []))
+
+    def test_own_address_in_the_test_machine(self):
+        self.assertEqual(c.report(pcap(packet(17, "fec0::5dc6:acd8:9f14:acf8", "ff02::fb", (5353, 5353), b"x" * 20)))[0], [])
+
     def test_inside_the_house_and_local_names_are_left_out(self):
         self.assertEqual(c.report(pcap(question("printer.local"), question("15.2.0.10.in-addr.arpa"), packet(17, ME, "224.0.0.251", (5353, 5353), b"x" * 20)))[0], [])
 

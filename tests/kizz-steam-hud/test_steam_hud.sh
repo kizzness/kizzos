@@ -24,7 +24,8 @@ case $what in
   *) echo "unexpected: $*" >> "$FAKE/calls"; exit 9 ;;
 esac
 FAKE
-chmod +x "$t/bin/flatpak"
+printf '#!/usr/bin/env bash\ncat "%s/metered"\n' "$t" > "$t/bin/busctl"; echo "u 4" > "$t/metered"
+chmod +x "$t/bin/"*
 export FAKE=$t PATH="$t/bin:$PATH"
 steam() { printf '[Application]\nname=com.valvesoftware.Steam\nruntime=org.freedesktop.Platform/x86_64/%s\nsdk=org.freedesktop.Sdk/x86_64/1.0\n' "$1" > "$t/apps/com.valvesoftware.Steam"; }
 # check WHAT EXPECTED-EXIT-CODE EXPECTED-NUMBER-OF-INSTALLS
@@ -36,7 +37,9 @@ check() {
 check "no Steam: nothing happens" 0 0
 steam 26.08; touch "$t/offline"
 check "no internet: fails, so systemd tries again" 1 1
-rm "$t/offline"
+rm "$t/offline"; echo "u 3" > "$t/metered"
+check "a phone hotspot: waits" 75 1
+: > "$t/metered"
 check "Steam: the add-on is installed" 0 2
 grep -qx "install --system --noninteractive flathub $hud//26.08" "$t/calls"; echo "ok   in Steam's version"
 check "already there: nothing happens" 0 2
@@ -45,4 +48,13 @@ check "Steam moved on: the new version is added" 0 3
 tail -1 "$t/calls" | grep -q "//27.08$"; echo "ok   the right one"
 steam '../../evil'
 check "a strange version is left alone" 0 3
+
+# The starter apps on the first start use the same question
+first=$(dirname "$script")/kizzos-first-boot
+if [ ! -e /var/lib/kizzos/apps-version ]; then
+  echo "u 1" > "$t/metered"; : > "$t/calls"
+  code=0; bash "$first" > /dev/null 2>&1 || code=$?
+  [ "$code" = 75 ] && [ ! -s "$t/calls" ] || { echo "FAIL first start on a hotspot: exit $code"; exit 1; }
+  echo "ok   the first start waits on a hotspot too"
+fi
 echo "All tests passed"

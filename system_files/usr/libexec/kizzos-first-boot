@@ -6,6 +6,12 @@ apps=2
 mark=/var/lib/kizzos/apps-version
 [ "$(cat "$mark" 2>/dev/null || true)" = "$apps" ] && exit 0
 
+# About 1 GB to download. On a phone hotspot that waits, and systemd asks again (exit code 75). 1 is yes, 3 is NetworkManager's
+# guess, which it makes for phones. Without an answer it goes ahead
+case $(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered 2>/dev/null || true) in
+  "u 1" | "u 3") echo "Waiting for a connection without a limit"; exit 75 ;;
+esac
+
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 for app in md.obsidian.Obsidian com.dec05eba.gpu_screen_recorder; do
   # Skip what is already there, so an app the user updated or changed is left alone

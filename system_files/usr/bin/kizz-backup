@@ -1181,6 +1181,10 @@ def status_text():
 
 def result_text(data, drive):
     text = f"The backup is finished. {files_text(len(data['files']))} {'is' if len(data['files']) == 1 else 'are'} safe on '{shown(drive.name)}'."
+    # Otherwise the number looks wrong to someone who has only a few files
+    settings = sum(1 for path in data["files"] if path.startswith("."))
+    if settings:
+        text += f" {settings:,} of them {'is' if settings == 1 else 'are'} settings of your apps."
     if data["not_copied"]:
         n = len(data["not_copied"])
         text += f"\n\n{n} {'thing' if n == 1 else 'things'} couldn't be copied."

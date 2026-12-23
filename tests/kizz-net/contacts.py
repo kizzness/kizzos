@@ -13,6 +13,7 @@ KNOWN = {
     "ghcr.io": "kizzOS updates", "pkg-containers.githubusercontent.com": "kizzOS updates",
     "clamav.net": "Kizz Scan: the threat list", "pool.ntp.org": "the clock",
     "brave.com": "the browser", "bravesoftware.com": "the browser", "brave.software": "the browser",
+    "ecb.europa.eu": "Search in Start: exchange rates, for questions like 5 usd in eur",
     "kde.org": "KDE: add-on lists of the App Store", "fwupd.org": "firmware updates", "odrs.gnome.org": "App Store: ratings",
 }
 LOCAL = (".local", ".arpa", ".lan", ".home", ".internal", "localdomain")
@@ -64,9 +65,9 @@ def dns_name(data, at):
 
 
 def dns_answers(data):
-    """(name asked for, addresses in the answer)"""
+    """(name asked for, addresses in the answer, other names for it)"""
     asked, answers = struct.unpack(">2H", data[4:8])
-    name, at, found = dns_name(data, 12), 12, []
+    name, at, found, others = dns_name(data, 12), 12, [], []
 
     def skip(at):
         while at < len(data) and data[at]:
@@ -84,8 +85,10 @@ def dns_answers(data):
         address = data[at + 10:at + 10 + size]
         if kind in (1, 28) and len(address) == size and size in (4, 16):
             found.append(ipaddress.ip_address(address))
+        elif kind == 5 and len(address) == size:
+            others.append(dns_name(data, at + 10))
         at += 10 + size
-    return name, found
+    return name, found, others
 
 
 def sni(data):
@@ -114,7 +117,7 @@ def why(name):
 
 def contacts(data, start=0, until=float("inf")):
     """({name: [first time, how often, bytes to and from it]}, {address nobody asked for: ports})"""
-    names, owner, bare, first = {}, {}, collections.defaultdict(set), None
+    names, owner, bare, first, real = {}, {}, collections.defaultdict(set), None, {}
 
     def seen(name, at, count=1, size=0):
         entry = names.setdefault(name, [at, 0, 0])
@@ -132,14 +135,16 @@ def contacts(data, start=0, until=float("inf")):
         proto, a, b, from_port, to_port, body = got
         counts = start <= at <= until
         if proto == "udp" and from_port == 53 and len(body) > 12:
-            name, found = dns_answers(body)
+            name, found, others = dns_answers(body)
+            name = real.get(name, name)
+            real.update({other: name for other in others if other != name})
             for address in found:
                 owner[address] = name
         elif proto == "udp" and to_port == 53 and len(body) > 12:
             if counts and (name := dns_name(body, 12)):
-                seen(name, at)
+                seen(real.get(name, name), at)
         else:
-            other = next((x for x in (b, a) if x.is_global and not x.is_multicast), None)
+            other = next((x for x in (b, a) if x.is_global and not x.is_multicast and not getattr(x, "is_site_local", False)), None)
             if not other or not counts:
                 continue
             name = proto == "tcp" and to_port == 443 and sni(body) or None

@@ -4,10 +4,13 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-Type=oneshot
+# Not oneshot: the startup would wait for the whole download
+Type=exec
 Nice=15
 ExecStart=/usr/libexec/kizzos-first-boot
 Restart=on-failure
+# 75: a connection with a limit, like a phone hotspot
+RestartForceExitStatus=75
 RestartSec=2min
 
 [Install]

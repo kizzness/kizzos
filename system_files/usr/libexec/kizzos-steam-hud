@@ -10,4 +10,9 @@ flatpak info --system "$steam" >/dev/null 2>&1 || exit 0 # no Steam, nothing to 
 version=$(flatpak info --system --show-metadata "$steam" | sed -n 's|^runtime=org\.freedesktop\.Platform/[^/]*/\([0-9][0-9.]*\)$|\1|p' | head -1)
 if [ -z "$version" ]; then echo "Steam's runtime version can't be read"; exit 0; fi # trying again wouldn't change that
 flatpak info --system "$hud//$version" >/dev/null 2>&1 && exit 0
+# On a phone hotspot the download waits, and systemd asks again (exit code 75). 1 is yes, 3 is NetworkManager's guess,
+# which it makes for phones. Without an answer it goes ahead
+case $(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered 2>/dev/null || true) in
+  "u 1" | "u 3") echo "Waiting for a connection without a limit"; exit 75 ;;
+esac
 flatpak install --system --noninteractive flathub "$hud//$version"
