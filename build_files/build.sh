@@ -41,7 +41,7 @@ sed -i 's/^enabled *= *1/enabled=0/' /etc/yum.repos.d/protonvpn-stable.repo
 
 # Virus scanner engine. Only the list updater runs, once a day; nothing stays in memory
 dnf5 install -y clamav clamav-freshclam swayidle kdialog
-chmod 0755 /usr/bin/kizz-scan
+chmod 0755 /usr/bin/kizz-scan /usr/bin/kizz-care /usr/bin/kizz-history /usr/libexec/kizz-history-helper
 systemctl --global enable kizz-scan-idle.service kizz-guard.service
 systemctl disable clamav-freshclam.service
 systemctl enable clamav-freshclam-once.timer
@@ -102,7 +102,7 @@ done
 for unit in bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; do
   if systemctl cat "$unit" >/dev/null 2>&1; then systemctl disable "$unit"; systemctl mask "$unit"; fi
 done
-systemctl enable kizzos-update.timer kizzos-first-boot.service kizzos-keep-looks.service kizzos-start-count.service kizzos-start-watch.service kizzos-app-icons.service kizzos-app-icons.path
+systemctl enable kizz-history.timer kizzos-update.timer kizzos-first-boot.service kizzos-keep-looks.service kizzos-start-count.service kizzos-start-watch.service kizzos-app-icons.service kizzos-app-icons.path
 
 # A converted laptop starts with no account, so the setup screen has to be there
 systemctl cat plasma-setup.service >/dev/null

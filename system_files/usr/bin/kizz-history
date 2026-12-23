@@ -1,0 +1,322 @@
+#!/usr/bin/python3
+"""File History: earlier versions of your files, kept every hour while the computer is used.
+
+  kizz-history earlier PATH          earlier versions of a file or folder, with windows
+  kizz-history deleted FOLDER        what was deleted from a folder, with windows
+  kizz-history list PATH             the same as JSON
+  kizz-history list-deleted FOLDER
+  kizz-history restore PATH ID       put a version back. The current one is kept next to it
+  kizz-history copy PATH ID          make a read-only copy and print where it is
+  kizz-history status [--json]
+  kizz-history space [--json]        measure how much of the drive it uses
+  kizz-history on | off              off keeps the versions there already are
+  kizz-history clear                 remove all earlier versions
+
+The versions are on the same drive as the files. If the drive breaks, they're gone too: it isn't a backup.
+"""
+import datetime, json, os, subprocess, sys, time
+
+HELPER = "/usr/libexec/kizz-history-helper"
+STATUS = "/var/lib/kizz-history/status.json"
+OFF = "/var/lib/kizz-history/off"
+TITLE = "File History"
+SAME_DRIVE = "These are on this same drive, so if the drive breaks, they're gone too."
+
+
+class Trouble(Exception):
+    """Something to tell the user in plain words."""
+
+
+# ---------- talking to the helper ----------
+
+def ask(action, question=None, waiting=None):
+    try:
+        run = subprocess.Popen(["pkexec", "--disable-internal-agent", HELPER, action],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        raise Trouble("File History isn't installed properly.")
+    text = json.dumps(question).encode() if question else b""
+    try:
+        out = run.communicate(text, timeout=1.5 if waiting else None)[0]
+    except subprocess.TimeoutExpired:
+        with waiting():
+            out = run.communicate()[0]
+    if run.returncode == 126:
+        raise Trouble("It was cancelled. Nothing was changed.")
+    if run.returncode == 127:
+        raise Trouble("This only works when you're signed in at this computer.")
+    try:
+        data = json.loads(out)
+    except ValueError:
+        raise Trouble("File History stopped unexpectedly.")
+    if "error" in data:
+        raise Trouble(data["error"])
+    return data
+
+
+def within(path, folder_itself=False):
+    """The path inside the home folder. Links on the way are followed, the file itself isn't."""
+    home = os.path.realpath(os.path.expanduser("~"))
+    path = os.path.abspath(path)
+    if folder_itself:
+        real = os.path.realpath(path)
+    else:
+        real = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+    if folder_itself and real == home:
+        return ""
+    if not real.startswith(home + os.sep):
+        raise Trouble("Earlier versions are only kept of files in your home folder.")
+    return os.path.relpath(real, home).replace(os.sep, "/")
+
+
+def status():
+    try:
+        with open(STATUS, encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict) or "available" not in data:
+            raise ValueError
+    except (OSError, ValueError):
+        return {"format": 1, "available": None, "on": not os.path.exists(OFF), "versions": 0, "newest": None,
+                "oldest": None, "space": None, "used_bytes": None, "used_measured": None,
+                "message": "File History hasn't started yet. It does within a few minutes."}
+    return data
+
+
+# ---------- words ----------
+
+def shown(path):
+    """A name that can't mess up a window: no control characters, nothing that looks like formatting."""
+    text = "".join(c if c.isprintable() else "?" for c in str(path))
+    return text.replace("<", "‹").replace(">", "›")
+
+
+def short(name):
+    name = shown(name)
+    return name if len(name) <= 60 else name[:40] + "…" + name[-19:]
+
+
+def when(at, now=None):
+    now = time.time() if now is None else now
+    then, today = time.localtime(at), time.localtime(now)
+    days = datetime.date(*today[:3]).toordinal() - datetime.date(*then[:3]).toordinal()
+    clock = time.strftime("%H:%M", then)
+    if days == 0:
+        return f"Today {clock}"
+    if days == 1:
+        return f"Yesterday {clock}"
+    if 1 < days < 7:
+        return f"{time.strftime('%A', then)} {clock}"
+    year = "" if then.tm_year == today.tm_year else f" {then.tm_year}"
+    return f"{then.tm_mday} {time.strftime('%B', then)}{year} {clock}"
+
+
+def amount(size):
+    if size is None:
+        return ""
+    for unit, step in (("GB", 10 ** 9), ("MB", 10 ** 6), ("KB", 10 ** 3)):
+        if size >= step:
+            return f"{size / step:.1f} {unit}" if size < 10 * step else f"{size / step:.0f} {unit}"
+    return f"{size} bytes"
+
+
+def status_text(s):
+    lines = [s["message"]]
+    if s["versions"]:
+        lines.append(f"Newest: {when(s['newest'])}. Oldest: {when(s['oldest'])}. Together {s['versions']}.")
+    if s["available"] and s["used_bytes"] is not None:
+        lines.append(space_text(s))
+    if s["available"] is not False:
+        lines.append("Earlier versions are on the same drive as your files, so this isn't a backup.")
+    return "\n".join(lines)
+
+
+def space_text(s):
+    if not s["versions"]:
+        return "Earlier versions use no space."
+    return f"Earlier versions use about {amount(s['used_bytes'] or 0)} of this drive."
+
+
+# ---------- windows (kdialog, already part of the system) ----------
+
+def dialog(*args):
+    try:
+        run = subprocess.run(["kdialog", "--title", TITLE, "--icon", "view-history", *args],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
+    except OSError:
+        raise Trouble("The window couldn't be opened.")
+    return run.returncode, run.stdout.strip()
+
+
+def words(text):
+    """kdialog reads a backslash as the start of a code."""
+    return text.replace("\\", "\\\\").replace("\n", "\\n")
+
+
+class Waiting:
+    """A small "looking" window, only for things that take longer than a moment."""
+
+    def __enter__(self):
+        self.ref = dialog("--progressbar", "Looking for earlier versions…", "0")[1].split()[:2]
+
+    def __exit__(self, *_):
+        if len(self.ref) == 2:
+            subprocess.run(["qdbus-qt6", *self.ref, "close"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def pick(text, items):
+    """Shows a list, returns the position of the picked line or None."""
+    # After "--", so a file called "--something" isn't read as an option
+    code, out = dialog("--geometry", "520x420", f"--default={items[0]}", "--menu", words(text), "--",
+                       *[x for i, line in enumerate(items) for x in (str(i), line)])
+    return int(out) if not code and out.isdigit() and int(out) < len(items) else None
+
+
+def view(path, question):
+    """Makes a copy and opens it with the usual program."""
+    made = ask("browse", {**question, "do": "copy"}, Waiting)
+    # Not kept waiting: some programs only return when they are closed
+    subprocess.Popen(["xdg-open", made["copy"]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    if made["skipped"]:
+        dialog("--msgbox", words(f"{made['skipped']} thing(s) inside couldn't be read, so they aren't in this copy."))
+
+
+def put_back(path, question):
+    done = ask("browse", {**question, "do": "restore"}, Waiting)
+    relabel(done["restored"])
+    text = f"“{short(os.path.basename(path))}” is back."
+    if done["kept"]:
+        text += f"\nWhat you had is still there as “{shown(os.path.basename(done['kept']))}”."
+    if done["skipped"]:
+        dialog("--sorry", words(f"{text}\n\n{done['skipped']} thing(s) inside couldn't be brought back."))
+    else:
+        dialog("--passivepopup", words(text), "8")
+    return done
+
+
+def relabel(path):
+    """Gives a restored file the security label its place asks for. Not needed for it to be there."""
+    try:
+        subprocess.run(["restorecon", "-R", "--", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def nothing_yet(sentence):
+    s = status()
+    text = sentence + "\n\n"
+    if s["available"] is False or not s["on"] or s["space"] == "very low":
+        text += s["message"]
+    elif s["newest"]:
+        text += f"File History last looked {when(s['newest'])}, and only keeps what it sees about once an hour."
+    else:
+        text += "File History has only just started. It keeps your files about once an hour."
+    dialog("--msgbox", words(text))
+
+
+def window_earlier(path):
+    name, rel = short(os.path.basename(os.path.normpath(path))), within(path)
+    found = ask("browse", {"do": "versions", "path": rel}, Waiting)
+    if not found["versions"]:
+        if found["unreadable"]:
+            raise Trouble(f"There are earlier versions of “{name}”, but they can't be read.")
+        return nothing_yet(f"There is no other version of “{name}”.")
+    lines = [when(v["time"]) + (f"   ({amount(v['size'])})" if v["size"] is not None else "") for v in found["versions"]]
+    text = f"How “{name}” was before.\n{SAME_DRIVE}"
+    if not found["compared"]:
+        text += "\nNot everything could be compared, so some of these may be the same as now."
+    exists = os.path.lexists(path)
+    while (chosen := pick(text, lines)) is not None:
+        question = {"path": rel, "id": found["versions"][chosen]["id"]}
+        about = f"“{name}” from {when(found['versions'][chosen]['time'])}"
+        if act(path, question, about, exists):
+            return
+
+
+def act(path, question, about, exists):
+    """The two buttons. True when it's finished."""
+    text = about + ("\n\nRestore brings it back. What you have now is kept next to it under another name." if exists
+                    else "\n\nRestore puts it back where it was.")
+    code, _ = dialog("--yesnocancel", words(text), "--yes-label", "Open a copy", "--no-label", "Restore",
+                     "--cancel-label", "Back")
+    if code == 0:
+        view(path, question)
+    elif code == 1:
+        put_back(path, question)
+        return True
+    return False
+
+
+def window_deleted(folder):
+    rel = within(folder, folder_itself=True)
+    while True:
+        found = ask("browse", {"do": "deleted", "path": rel}, Waiting)
+        items = found["deleted"]
+        if not items:
+            return nothing_yet("Nothing is missing from this folder that File History knows of.")
+        lines = [f"{short(i['name'])}   {when(i['time'])}" + (f"   ({amount(i['size'])})" if i["size"] is not None
+                 else "   (folder)" if i["kind"] == "folder" else "") for i in items]
+        text = f"Deleted, moved or renamed. The time is when it was last seen here.\n{SAME_DRIVE}"
+        if found["more"]:
+            text += f"\nOnly the newest {len(items)} are shown."
+        chosen = pick(text, lines)
+        if chosen is None:
+            return
+        item = items[chosen]
+        path = os.path.join(folder, item["name"])
+        if act(path, {"path": f"{rel}/{item['name']}".lstrip("/"), "id": item["id"]},
+               f"“{short(item['name'])}” from {when(item['time'])}", False):
+            return
+
+
+# ---------- start ----------
+
+def main(args):
+    what, rest = (args[0], args[1:]) if args else ("", [])
+    as_json = "--json" in rest if what in ("status", "space") else False
+    if as_json:
+        rest.remove("--json")
+    windows = what in ("earlier", "deleted")
+    try:
+        if what == "earlier" and len(rest) == 1:
+            window_earlier(rest[0])
+        elif what == "deleted" and len(rest) == 1:
+            window_deleted(rest[0])
+        elif what == "list" and len(rest) == 1:
+            print(json.dumps(ask("browse", {"do": "versions", "path": within(rest[0])})))
+        elif what == "list-deleted" and len(rest) == 1:
+            print(json.dumps(ask("browse", {"do": "deleted", "path": within(rest[0], folder_itself=True)})))
+        elif what in ("restore", "copy") and len(rest) == 2:
+            done = ask("browse", {"do": what, "path": within(rest[0]), "id": rest[1]})
+            if what == "restore":
+                relabel(done["restored"])
+            print(json.dumps(done))
+        elif what == "status" and not rest:
+            print(json.dumps(status()) if as_json else status_text(status()))
+        elif what == "space" and not rest:
+            ask("space")
+            print(json.dumps(status()) if as_json else space_text(status()))
+        elif what in ("on", "off", "clear") and not rest:
+            ask(what)
+            print({"on": "File History is on.",
+                   "off": "File History is off. The versions there already are stay until you clear them.",
+                   "clear": "All earlier versions are removed."}[what])
+        else:
+            print(__doc__)
+            return 2
+    except Trouble as e:
+        if windows:
+            try:
+                dialog("--sorry", words(str(e)))
+            except Trouble:
+                pass
+        if as_json:
+            print(json.dumps({"error": str(e)}))
+        else:
+            print(e, file=sys.stderr)
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

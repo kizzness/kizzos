@@ -1,0 +1,969 @@
+#!/usr/bin/python3 -I
+"""Storage cleanup and a health check for kizzOS. Runs as the user, never as admin.
+
+  kizz-care storage [--json]        free space and what can be cleaned. Changes nothing
+  kizz-care clean ITEM... [--json]  clean only these items: trash thumbnails browser apps runtimes system
+  kizz-care health [--json]         short checks of the computer. Changes nothing
+  kizz-care open-downloads          show the Downloads folder in Files
+
+How files are kept safe:
+- Only the folders listed below are ever cleaned. All of them are in ~/.cache, except the bin.
+- Folders are opened one step at a time and links are refused, so a link can't lead anywhere else.
+  Work goes on inside the opened folder, so swapping it for a link halfway changes nothing.
+- Caches: only the user's own normal files, and none that a program has open. Browser and app caches
+  also keep everything that changed in the last day. Folders stay.
+- Bin: only items with a valid record, and only what was in there when the sizes were shown.
+"""
+import argparse, errno, json, os, pathlib, re, stat, subprocess, sys, time, urllib.parse, uuid
+
+try:
+    import fcntl
+except ImportError:  # only so the tests also run on Windows
+    fcntl = None
+
+MB, GB, DAY = 1000 ** 2, 1000 ** 3, 86400
+DEEPEST = 200  # folders inside folders. More than this is left alone
+PROC = "/proc"
+POWER, HWMON = pathlib.Path("/sys/class/power_supply"), pathlib.Path("/sys/class/hwmon")
+PRESSURE, MEMINFO = pathlib.Path("/proc/pressure/memory"), pathlib.Path("/proc/meminfo")
+PAUSED, WENT_BACK = "/var/lib/kizzos/updates-paused", "/var/lib/kizzos/went-back"
+SYSTEM_CACHE = "/var/cache/rpm-ostree"
+HISTORY = "/var/lib/kizz-history/status.json"  # written by kizz-history-helper, everybody may read it
+O_DIR = getattr(os, "O_DIRECTORY", 0x10000) | getattr(os, "O_NOFOLLOW", 0x20000) | getattr(os, "O_CLOEXEC", 0)
+O_FILE = getattr(os, "O_NOFOLLOW", 0x20000) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+
+TRASH = (".local", "share", "Trash")
+THUMBNAILS = [(".cache", "thumbnails")]
+# Made again by itself when missing: Mesa's game graphics, Qt's prepared windows, and what a cut off Studio setup left.
+# Not every cache is safe. Some apps keep downloaded music or unsaved files there, so nothing is added by guessing
+APPS = [(".cache", "mesa_shader_cache"), (".cache", "plasmashell", "qmlcache"), (".cache", "systemsettings", "qmlcache"), (".cache", "kizz-studio")]
+BRAVE = (".cache", "BraveSoftware")
+PROFILE = re.compile(r"Default|Guest Profile|Profile \d{1,4}")
+
+ITEMS = {
+    "trash": ("Bin", "Files you deleted. They can't be brought back after this."),
+    "thumbnails": ("Picture previews", "Small copies of pictures and screenshots. Made again when you open a folder."),
+    "browser": ("Browser cache", "Copies of websites. You stay signed in, and pages load a bit slower the first time."),
+    "apps": ("App caches", "Temporary files that apps make again by themselves."),
+    "runtimes": ("Unused app parts", "Shared parts that no installed app needs anymore. They download again if an app needs them."),
+    "system": ("Old system downloads", "Leftover package lists. System versions stay. Asks for your password."),
+}
+
+
+class Refused(Exception):
+    """Something isn't as expected, so it is left alone. The text is shown to the user."""
+
+
+# ---------- small helpers ----------
+
+def now():
+    return time.time()
+
+
+def me():
+    return os.geteuid()
+
+
+def home():
+    return os.path.realpath(os.path.expanduser("~"))
+
+
+def plain(text, most=80):
+    """Safe to show: no line breaks, control characters or broken letters."""
+    text = str(text).encode("utf-8", "replace").decode("utf-8")
+    text = " ".join("".join(c if c.isprintable() else " " for c in text).split())
+    return text if len(text) <= most else text[:most - 3] + "..."
+
+
+def size_text(size):
+    if size is None:
+        return "Size unknown"
+    if size < MB:
+        return "Empty" if size <= 0 else "Less than 1 MB"
+    return f"{size // MB} MB" if size < GB else f"{size / GB:.1f} GB"
+
+
+def things(n, one="thing"):
+    return f"{n} {one if n == 1 else one + 's'}"
+
+
+def run(cmd, timeout=20):
+    """(exit code, text). -1 when it couldn't run or took too long."""
+    env = dict(os.environ, LC_ALL="C.UTF-8", FLATPAK_FANCY_OUTPUT="0")
+    try:
+        done = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, timeout=timeout)
+        return done.returncode, done.stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return -1, ""
+
+
+def read(path):
+    try:
+        return pathlib.Path(path).read_text(encoding="utf-8", errors="replace").strip()
+    except (OSError, ValueError):
+        return None
+
+
+def number(path):
+    try:
+        return int(read(path))
+    except (TypeError, ValueError):
+        return None
+
+
+# ---------- folders, without ever following a link ----------
+
+def where(fd):
+    """The real place of an opened folder right now, also after it was moved."""
+    return os.readlink(f"/proc/self/fd/{fd}")
+
+
+def mount_of(fd):
+    found = re.search(r"^mnt_id:\s*(\d+)", read(f"/proc/self/fdinfo/{fd}") or "", re.M)
+    return found and found[1]
+
+
+def open_folder(name, at=None):
+    return os.open(name, os.O_RDONLY | O_DIR, dir_fd=at)
+
+
+def open_inside(parts):
+    """Opens a folder below the home folder. None if it isn't there."""
+    top = home()
+    fd = open_folder(top)
+    try:
+        for part in parts:
+            try:
+                deeper = open_folder(part, fd)
+            except FileNotFoundError:
+                return None
+            except OSError:
+                raise Refused("A folder there is a link or can't be opened, so it was left alone.")
+            os.close(fd)
+            fd = deeper
+        if os.fstat(fd).st_uid != me() or where(fd) != os.path.join(top, *parts):
+            raise Refused("That folder isn't where it should be, so it was left alone.")
+        keep, fd = fd, None
+        return keep
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def make_writable(name, at):
+    """Folders in the bin can be read only. Only for the user's own folder, and never through a link."""
+    fd = os.open(name, getattr(os, "O_PATH", 0) | O_DIR, dir_fd=at)
+    try:
+        st = os.fstat(fd)
+        if st.st_uid == me():
+            os.chmod(f"/proc/self/fd/{fd}", stat.S_IMODE(st.st_mode) | 0o700)
+    finally:
+        os.close(fd)
+
+
+def walk(fd, trouble, unlock=False, depth=0):
+    """Everything below an opened folder as (folder, name, stat), what is inside a folder before the folder itself.
+    Other drives, nested subvolumes and folders that can't be opened are left out and noted in trouble."""
+    here = os.fstat(fd)
+    try:
+        names = os.listdir(fd)
+    except OSError:
+        trouble.append("folder")
+        return
+    for name in names:
+        try:
+            st = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            trouble.append(name)
+            continue
+        if stat.S_ISDIR(st.st_mode):
+            before, sub = len(trouble), None
+            try:
+                if depth >= DEEPEST or st.st_dev != here.st_dev:
+                    raise OSError(errno.EXDEV, "left alone")
+                if unlock and st.st_mode & 0o700 != 0o700:
+                    make_writable(name, fd)
+                sub = open_folder(name, fd)
+                if not os.path.samestat(os.fstat(sub), st) or mount_of(sub) != mount_of(fd):
+                    raise OSError(errno.EXDEV, "left alone")
+                yield from walk(sub, trouble, unlock, depth + 1)
+            except FileNotFoundError:
+                continue
+            except OSError:
+                trouble.append(name)
+            finally:
+                if sub is not None:
+                    os.close(sub)
+            if len(trouble) > before:
+                continue
+        yield fd, name, st
+
+
+def space(st, seen):
+    """What a file takes on the drive. Two names for one file count once."""
+    if stat.S_ISREG(st.st_mode) and st.st_nlink > 1:
+        if (st.st_dev, st.st_ino) in seen:
+            return 0
+        seen.add((st.st_dev, st.st_ino))
+    return st.st_blocks * 512
+
+
+# ---------- caches ----------
+
+def processes():
+    try:
+        found = [p for p in os.listdir(PROC) if p.isdigit()]
+    except OSError:
+        found = []
+    if not found:
+        raise Refused("Couldn't check which programs are open, so nothing was cleaned there.")
+    return found
+
+
+def brave_is_open():
+    return any((read(f"{PROC}/{p}/comm") or "").lower().startswith("brave") for p in processes())
+
+
+def in_use():
+    """Files the user's programs have open: (drive, number), and the numbers of files loaded into memory."""
+    opened, loaded = set(), set()
+    for p in processes():
+        try:
+            for fd in os.listdir(f"{PROC}/{p}/fd"):
+                try:
+                    st = os.stat(f"{PROC}/{p}/fd/{fd}")
+                    opened.add((st.st_dev, st.st_ino))
+                except OSError:
+                    pass
+        except OSError:
+            continue  # another user's program, or it just closed
+        for line in (read(f"{PROC}/{p}/maps") or "").splitlines():
+            part = line.split(None, 5)
+            if len(part) > 5 and part[4] != "0":
+                loaded.add(int(part[4]))
+    return opened, loaded
+
+
+def list_folders(parts):
+    fd = open_inside(parts)
+    if fd is None:
+        return []
+    try:
+        return sorted(n for n in os.listdir(fd) if stat.S_ISDIR(os.stat(n, dir_fd=fd, follow_symlinks=False).st_mode))
+    finally:
+        os.close(fd)
+
+
+def brave_folders():
+    """~/.cache/BraveSoftware/<browser>/<profile>/Cache and Code Cache, nothing else in there."""
+    return [BRAVE + (product, profile, kind) for product in list_folders(BRAVE) for profile in list_folders(BRAVE + (product,))
+            if PROFILE.fullmatch(profile) for kind in ("Cache", "Code Cache")]
+
+
+def may_go(st, used, any_age):
+    """The user's own normal file that no program has open, and not changed in the last day."""
+    opened, loaded = used
+    return (stat.S_ISREG(st.st_mode) and st.st_uid == me() and (st.st_dev, st.st_ino) not in opened and st.st_ino not in loaded
+            and (any_age or max(st.st_mtime, st.st_ctime) < now() - DAY))
+
+
+def cache_job(folders, delete, any_age=False):
+    """Adds up or deletes the files in these cache folders. Returns (size, how many couldn't be deleted)."""
+    size, failed, seen, used = 0, 0, set(), in_use()
+    for parts in folders:
+        if parts[0] != ".cache" or len(parts) < 2:
+            raise Refused("Only folders in the cache are cleaned.")
+        fd = open_inside(parts)
+        if fd is None:
+            continue
+        try:
+            place = where(fd)
+            for at, name, st in walk(fd, []):
+                if not may_go(st, used, any_age):
+                    continue
+                if delete:
+                    try:
+                        # Once more, right before it goes: same file, not touched since, and still in the cache
+                        again, spot = os.stat(name, dir_fd=at, follow_symlinks=False), where(at)
+                        if not os.path.samestat(st, again) or again.st_mtime != st.st_mtime or not (spot == place or spot.startswith(os.path.join(place, ""))):
+                            continue
+                        os.unlink(name, dir_fd=at)
+                    except FileNotFoundError:
+                        continue
+                    except OSError:
+                        failed += 1
+                        continue
+                size += space(st, seen)
+        finally:
+            os.close(fd)
+    return size, failed
+
+
+# ---------- bin ----------
+# https://specifications.freedesktop.org/trash/latest/ : files/NAME belongs to info/NAME.trashinfo
+
+def valid_record(info, record):
+    try:
+        fd = os.open(record, os.O_RDONLY | O_FILE, dir_fd=info)
+    except OSError:
+        return False
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return False
+        text = os.read(fd, 65536).decode("utf-8", "replace").splitlines()
+        return bool(text) and text[0].strip() == "[Trash Info]" and any(line.startswith("Path=") for line in text)
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def trash_records(info, before):
+    """What is in the bin with a valid record from before that moment: (name, record, stat of the record)."""
+    found = []
+    for record in os.listdir(info):
+        name = record[:-len(".trashinfo")]
+        if not record.endswith(".trashinfo") or name in ("", ".", ".."):
+            continue
+        try:
+            st = os.stat(record, dir_fd=info, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        # The spec: a record's time is always the time of the trashing itself
+        if stat.S_ISREG(st.st_mode) and st.st_mtime <= before and valid_record(info, record):
+            found.append((name, record, st))
+    return found
+
+
+def item_size(at, name, st, seen, trouble, unlock=False):
+    """Size of one thing in the bin. Notes trouble for whatever we couldn't delete."""
+    size = space(st, seen)
+    if not stat.S_ISDIR(st.st_mode):
+        return size
+    if st.st_uid != me() or st.st_dev != os.fstat(at).st_dev:
+        trouble.append(name)
+        return size
+    if unlock and st.st_mode & 0o700 != 0o700:
+        make_writable(name, at)
+    fd = open_folder(name, at)
+    try:
+        if mount_of(fd) != mount_of(at):
+            trouble.append(name)
+            return size
+        for _, inner, s in walk(fd, trouble, unlock):
+            if stat.S_ISDIR(s.st_mode) and s.st_uid != me():
+                trouble.append(inner)
+            size += space(s, seen)
+    finally:
+        os.close(fd)
+    return size
+
+
+def erase(at, name):
+    """Deletes one thing that was moved out of the bin. Returns False if something is left."""
+    st = os.stat(name, dir_fd=at, follow_symlinks=False)
+    if not stat.S_ISDIR(st.st_mode):
+        os.unlink(name, dir_fd=at)
+        return True
+    if st.st_uid != me() or st.st_dev != os.fstat(at).st_dev:
+        return False
+    if st.st_mode & 0o700 != 0o700:
+        make_writable(name, at)
+    trouble, place, fd = [], where(at), open_folder(name, at)
+    try:
+        if mount_of(fd) != mount_of(at):
+            return False
+        for folder, inner, s in walk(fd, trouble, unlock=True):
+            if not where(folder).startswith(os.path.join(place, "")):
+                return False  # someone moved it out while we were busy, so it isn't ours to delete anymore
+            try:
+                (os.rmdir if stat.S_ISDIR(s.st_mode) else os.unlink)(inner, dir_fd=folder)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                trouble.append(inner)
+    finally:
+        os.close(fd)
+    if trouble:
+        return False
+    os.rmdir(name, dir_fd=at)
+    return True
+
+
+def tidy_sizes(trash, files):
+    """The spec's directorysizes file: forget folders that are gone. Written aside first, then swapped in."""
+    try:
+        fd = os.open("directorysizes", os.O_RDONLY | O_FILE, dir_fd=trash)
+    except OSError:
+        return
+    with os.fdopen(fd, "rb") as f:
+        lines = f.read().splitlines()
+    there = {os.fsencode(n) for n in os.listdir(files)}
+    kept = [line for line in lines if len(line.split(b" ", 2)) == 3 and urllib.parse.unquote_to_bytes(line.split(b" ", 2)[2]) in there]
+    if len(kept) == len(lines):
+        return
+    aside = f"directorysizes.{uuid.uuid4().hex}"
+    fd = os.open(aside, os.O_WRONLY | os.O_CREAT | os.O_EXCL | O_FILE, 0o600, dir_fd=trash)
+    with os.fdopen(fd, "wb") as f:
+        f.write(b"".join(line + b"\n" for line in kept))
+    os.rename(aside, "directorysizes", src_dir_fd=trash, dst_dir_fd=trash)
+
+
+def trash_job(before, delete):
+    """Adds up or empties the bin. Returns (size, how many can't be deleted, how many have no record)."""
+    opened, size, kept, seen = [], 0, 0, set()
+    try:
+        trash = open_inside(TRASH)
+        if trash is None:
+            return 0, 0, 0
+        opened.append(trash)
+        files, info = open_inside(TRASH + ("files",)), open_inside(TRASH + ("info",))
+        opened += [fd for fd in (files, info) if fd is not None]
+        if files is None or info is None:
+            return 0, 0, 0
+        # Things go here first. So nothing can be put back from the bin while half of it is gone,
+        # and if the power fails, the rest goes next time. GNOME's bin uses the same folder
+        gone = open_inside(TRASH + ("expunged",))
+        if gone is None and delete:
+            os.mkdir("expunged", 0o700, dir_fd=trash)
+            gone = open_inside(TRASH + ("expunged",))
+        if gone is not None:
+            opened.append(gone)
+            for name in os.listdir(gone):
+                try:
+                    amount = item_size(gone, name, os.stat(name, dir_fd=gone, follow_symlinks=False), seen, [], unlock=delete)
+                    if delete and not erase(gone, name):
+                        raise OSError(errno.EPERM, "something is left")
+                    size += amount
+                except OSError:
+                    kept += 1
+        for name, record, noted in trash_records(info, before):
+            trouble = []
+            try:
+                st = os.stat(name, dir_fd=files, follow_symlinks=False)
+            except FileNotFoundError:
+                # A record comes before its file, so a new one may still be waiting for a slow copy
+                if delete and noted.st_mtime < now() - DAY:
+                    os.unlink(record, dir_fd=info)
+                continue
+            try:
+                amount = item_size(files, name, st, seen, trouble, unlock=delete)
+                if trouble:  # stays in the bin with its record, like KDE does it
+                    raise OSError(errno.EPERM, "can't be deleted completely")
+                if delete:
+                    aside = uuid.uuid4().hex
+                    os.rename(name, aside, src_dir_fd=files, dst_dir_fd=gone)
+                    if not os.path.samestat(os.stat(aside, dir_fd=gone, follow_symlinks=False), st):
+                        # Back it goes, but never over something new with the same name
+                        back = f"{name}.{aside}" if name in os.listdir(files) else name
+                        os.rename(aside, back, src_dir_fd=gone, dst_dir_fd=files)
+                        raise OSError(errno.EBUSY, "it was swapped for something else")
+                    os.unlink(record, dir_fd=info)
+                    if not erase(gone, aside):
+                        raise OSError(errno.EPERM, "something is left")
+                size += amount
+            except OSError:
+                kept += 1
+        known = {name for name, _, _ in trash_records(info, float("inf"))}
+        lost = sum(1 for name in os.listdir(files) if name not in known)
+        if delete:
+            try:
+                tidy_sizes(trash, files)
+            except OSError:
+                pass  # only a list of sizes, the file manager makes it again
+        return size, kept, lost
+    finally:
+        for fd in opened:
+            os.close(fd)
+
+
+# ---------- unused Flatpak parts and system downloads ----------
+
+def to_bytes(text):
+    found = re.fullmatch(r"([\d.]+)\s*(bytes?|kB|MB|GB|TB)", text.replace("\u00a0", " ").strip())
+    return found and int(float(found[1]) * {"b": 1, "k": 1000, "M": MB, "G": GB, "T": 1000 * GB}[found[2][0]])
+
+
+def unused_parts(kind):
+    """Asks flatpak itself what is unused in --system or --user. It lists them, then asks for a yes. Without a
+    terminal it answers its own question with no, so this changes nothing. Returns (how many, size or None)."""
+    _, out = run(["flatpak", "uninstall", kind, "--unused"], 60)
+    rows = [[c.strip() for c in line.split("\t") if c.strip()] for line in out.splitlines()]
+    rows = [row for row in rows if len(row) >= 4 and re.fullmatch(r"\d+\.", row[0]) and row[-1] == "r"]
+    if not rows:
+        if "Nothing unused to uninstall" in out:
+            return 0, 0
+        raise Refused("Couldn't check which app parts are unused.")
+    _, listed = run(["flatpak", "list", kind, "--runtime", "--all", "--columns=ref,size"], 60)
+    sizes = {}
+    for line in listed.splitlines():
+        ref, _, size = line.partition("\t")
+        name = ref.strip().split("/")
+        if len(name) == 3:
+            sizes.setdefault((name[0], name[2]), []).append(to_bytes(size))
+    total = 0
+    for row in rows:
+        size = sizes.get((row[1], row[-2]), [])
+        # The same part for two kinds of processor: can't tell which one it is
+        if len(size) != 1 or size[0] is None:
+            return len(rows), None
+        total += size[0]
+    return len(rows), total
+
+
+def runtimes_job(delete):
+    """(how many, size or None, how many times it failed)"""
+    count, size, failed = 0, 0, 0
+    for kind in ("--system", "--user"):
+        n, amount = unused_parts(kind)
+        if n and delete and run(["flatpak", "uninstall", kind, "--unused", "--noninteractive"], 1800)[0] != 0:
+            failed += 1
+            continue
+        count += n
+        size = None if amount is None or size is None else size + amount
+    return count, size, failed
+
+
+def system_job(delete):
+    """rpm-ostree's package lists. Only --repomd: it never touches a system version, unlike --pending and --rollback."""
+    seen, trouble = set(), []
+    try:
+        fd = open_folder(SYSTEM_CACHE)
+    except FileNotFoundError:
+        return 0, 0
+    except OSError:
+        raise Refused("Couldn't check for old system downloads.")
+    try:
+        size = sum(space(st, seen) for _, _, st in walk(fd, trouble) if stat.S_ISREG(st.st_mode))
+    finally:
+        os.close(fd)
+    if trouble and not size:
+        raise Refused("Couldn't check for old system downloads.")
+    if delete and size and run(["rpm-ostree", "cleanup", "--repomd"], 900)[0] != 0:
+        return 0, 1
+    return size, 0
+
+
+# ---------- storage ----------
+
+def drive_space():
+    s = os.statvfs(home())
+    return s.f_bavail * s.f_frsize, s.f_blocks * s.f_frsize
+
+
+def downloads_folder():
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home(), ".config")
+    found = re.search(r'^\s*XDG_DOWNLOAD_DIR="(.*)"\s*$', read(os.path.join(config, "user-dirs.dirs")) or "", re.M)
+    path = re.sub(r"\\(.)", r"\1", found[1]).replace("$HOME", home(), 1) if found else os.path.join(home(), "Downloads")
+    path = os.path.realpath(path)
+    return path if path != home() and os.path.isdir(path) else None
+
+
+def biggest_downloads(most=3):
+    """Only to show them. Nothing here is ever offered for deletion."""
+    folder = downloads_folder()
+    if not folder:
+        return None
+    fd = open_folder(folder)
+    try:
+        files = [(space(st, set()), name) for _, name, st in walk(fd, []) if stat.S_ISREG(st.st_mode)]
+    finally:
+        os.close(fd)
+    files = sorted((f for f in files if f[0] >= 50 * MB), key=lambda f: -f[0])[:most]
+    return {"folder": plain(folder, 300), "files": [{"name": plain(n, 48), "bytes": s} for s, n in files]}
+
+
+def history_space():
+    """What File History measured last, at most once a day. None if there is nothing to say, which hides the line."""
+    try:
+        known = json.loads(read(HISTORY) or "")
+        size = known["used_bytes"] if known["available"] and known["versions"] else None
+        return size if type(size) is int and size > 0 else None
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return None
+
+
+def measure(item, before):
+    """(size or None if unknown, why it can't be cleaned, one more sentence)"""
+    if item == "trash":
+        size, kept, lost = trash_job(before, delete=False)
+        more = [f"{things(kept)} can't be deleted from here."] if kept else []
+        more += [f"{things(lost)} without a record of where it came from will stay."] if lost else []
+        return size, "", " ".join(more)
+    if item == "thumbnails":
+        return cache_job(THUMBNAILS, False, any_age=True)[0], "", ""
+    if item == "browser":
+        folders = brave_folders()
+        if folders and brave_is_open():
+            return None, "Close Brave first, then measure again.", ""
+        return cache_job(folders, False)[0], "", ""
+    if item == "apps":
+        return cache_job(APPS, False)[0], "", ""
+    if item == "runtimes":
+        return runtimes_job(False)[1], "", ""
+    return system_job(False)[0], "", ""
+
+
+def storage():
+    at, items = now(), []
+    for item, (name, note) in ITEMS.items():
+        try:
+            size, why, more = measure(item, at)
+        except Refused as e:
+            size, why, more = None, str(e), ""
+        except OSError:
+            size, why, more = None, "Couldn't check this.", ""
+        items.append({"id": item, "name": name, "note": f"{note} {more}".strip(), "bytes": size, "ready": not why and size != 0, "why": why})
+    try:
+        free, total = drive_space()
+    except OSError:
+        free = total = None
+    try:
+        downloads = biggest_downloads()
+    except OSError:
+        downloads = None
+    return {"measuredAt": at, "free": free, "total": total, "items": items, "downloads": downloads, "history": history_space()}
+
+
+# ---------- cleaning ----------
+
+def clean_one(item, before):
+    """(size or None if unknown, what to say about things that stayed)"""
+    if item == "trash":
+        size, kept, _ = trash_job(before, delete=True)
+        return size, f"{things(kept)} from the bin couldn't be deleted." if kept else ""
+    if item == "runtimes":
+        _, size, failed = runtimes_job(True)
+        return size, "The unused app parts couldn't be removed." if failed else ""
+    if item == "system":
+        size, failed = system_job(True)
+        return size, "The old system downloads couldn't be removed." if failed else ""
+    if item == "browser":
+        folders = brave_folders()
+        if folders and brave_is_open():
+            raise Refused("Brave is open, so its cache was left alone.")
+    else:
+        folders = THUMBNAILS if item == "thumbnails" else APPS
+    size, failed = cache_job(folders, True, any_age=item == "thumbnails")
+    return size, f"{things(failed, 'file')} couldn't be deleted." if failed else ""
+
+
+def clean(items, before):
+    total, known, notes, lock = 0, True, [], None
+    if fcntl:
+        lock = open_folder(home())
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(lock)
+            return {"ok": False, "bytes": 0, "text": "Another cleanup is still running."}
+    try:
+        for item in dict.fromkeys(items):
+            try:
+                size, note = clean_one(item, before)
+                notes += [note] if note else []
+                known = known and size is not None
+                total += size or 0
+            except Refused as e:
+                notes.append(f"{ITEMS[item][0]}: {e}")
+            except OSError:
+                notes.append(f"{ITEMS[item][0]}: something went wrong, so the rest of it was left alone.")
+    finally:
+        if lock is not None:
+            os.close(lock)
+    if total:
+        done = f"Deleted {'' if known else 'more than '}{'less than 1 MB' if total < MB else size_text(total)}."
+    else:
+        done = "Nothing was deleted." if known else "Cleaned up."
+    return {"ok": not notes, "bytes": total, "text": " ".join([done, *notes])}
+
+
+# ---------- health ----------
+# Every check returns (ok, notice, problem or unknown; one or two short sentences)
+
+def unknown(what):
+    return "unknown", f"Couldn't check {what}."
+
+
+def check_space():
+    try:
+        free, total = drive_space()
+    except OSError:
+        return unknown("the free space")
+    if total <= 0:
+        return unknown("the free space")
+    text = f"{size_text(free)} of {size_text(total)} is free."
+    if free < min(3 * GB, total * 0.04):
+        return "problem", f"The drive is almost full: {text} Clean up or move big files now, or updates and saving can fail."
+    if free < min(10 * GB, total * 0.1):
+        return "notice", f"The drive is getting full: {text} Clean up or move big files."
+    return "ok", text
+
+
+def check_drive():
+    """UDisks2 reads the drive's own health report. Reading it needs no password."""
+    code, out = run(["busctl", "--system", "--json=short", "call", "org.freedesktop.UDisks2", "/org/freedesktop/UDisks2",
+                     "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"])
+    if code != 0:
+        return unknown("the drive's health")
+    drives, unread, worst = [], False, None
+    for faces in json.loads(out)["data"][0].values():
+        drive = {k: v["data"] for k, v in faces.get("org.freedesktop.UDisks2.Drive", {}).items()}
+        # Sticks and outside drives come and go. This is about the computer's own drives
+        if not drive or drive.get("Removable") or drive.get("Optical") or drive.get("ConnectionBus") in ("usb", "sdio", "ieee1394"):
+            continue
+        face = faces.get("org.freedesktop.UDisks2.Drive.Ata") or faces.get("org.freedesktop.UDisks2.NVMe.Controller") or {}
+        drives.append((plain(drive.get("Model") or "", 40), {k: v["data"] for k, v in face.items()}))
+    for name, smart in drives:
+        warnings = smart.get("SmartCriticalWarning")
+        if not smart.get("SmartUpdated") or ("SmartFailing" not in smart and warnings is None):
+            unread = True  # the other values mean nothing before the first reading
+        elif smart.get("SmartFailing") or set(warnings or ()) - {"temperature"}:
+            return "problem", f"The drive {name} says it is failing. Copy your files somewhere else now, then have it replaced."
+        elif smart.get("SmartNumBadSectors", 0) > 0 or smart.get("SmartNumAttributesFailing", 0) > 0:
+            worst = "notice", f"The drive {name} has some worn spots. It still works, but keep a copy of your files somewhere else."
+        elif warnings:
+            worst = worst or ("notice", f"The drive {name} is too warm. Keep the air openings free.")
+    if worst:
+        return worst
+    return unknown("the drive's health") if unread or not drives else ("ok", "The drive reports no problems.")
+
+
+def check_battery():
+    try:
+        supplies = sorted(POWER.iterdir())
+    except OSError:
+        return unknown("the battery")
+    # "Device" is the battery of a mouse or headset
+    found = [s for s in supplies if read(s / "type") == "Battery" and read(s / "scope") != "Device" and read(s / "present") != "0"]
+    if not found:
+        return "ok", "This computer has no battery."
+    left = []
+    for s in found:
+        for kind in ("energy", "charge"):
+            full, new = number(s / f"{kind}_full"), number(s / f"{kind}_full_design")
+            if full and new and full > 0 and new > 0:
+                left.append(min(100, round(100 * full / new)))
+                break
+        else:
+            return unknown("the battery's wear")
+    if min(left) < 50:
+        return "notice", f"The battery holds {min(left)}% of what it did when new, so it runs empty much sooner. A new battery fixes that."
+    return "ok", f"The battery holds {min(left)}% of what it did when new."
+
+
+def deployments():
+    """The system versions on this computer in the order they start, and which one is running."""
+    code, out = run(["rpm-ostree", "status", "--json"])
+    try:
+        found = json.loads(out)["deployments"] if code == 0 else []
+        return found, next(i for i, d in enumerate(found) if d.get("booted"))
+    except (ValueError, KeyError, TypeError, AttributeError, StopIteration):
+        return None, None
+
+
+def newer(a, b):
+    """Is system version a newer than b? None if that can't be told."""
+    def parts(d):
+        return [int(n) for n in d["version"].split(".")] if re.fullmatch(r"[0-9]+(\.[0-9]+)+", str(d.get("version"))) else None
+    if parts(a) and parts(b) and parts(a) != parts(b):
+        return parts(a) > parts(b)
+    if a.get("timestamp") and b.get("timestamp") and a["timestamp"] != b["timestamp"]:
+        return a["timestamp"] > b["timestamp"]
+    return False if a.get("checksum") and a.get("checksum") == b.get("checksum") else None
+
+
+def went_back():
+    """The note kizzos-startcheck leaves after three failed starts: None without a note, else the day or an empty text."""
+    if not os.path.lexists(WENT_BACK):
+        return None
+    try:
+        fd = os.open(WENT_BACK, os.O_RDONLY | O_FILE)
+        try:
+            at = json.loads(os.read(fd, 4096).decode("utf-8"))["time"] if stat.S_ISREG(os.fstat(fd).st_mode) else None
+        finally:
+            os.close(fd)
+        return time.strftime("%d %b", time.localtime(at)) if type(at) is int and at > 0 else ""
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
+        return ""  # broken, but it is there, so it did happen
+
+
+def check_updates():
+    if went_back() is not None:
+        return "ok", "Updates are paused."  # the system version says why
+    if os.path.lexists(PAUSED):
+        return "notice", "Updates are paused because you went back a version. Turn them on again when you're ready."
+    code, out = run(["systemctl", "show", "kizzos-update.service", "--timestamp=unix", "-p", "LoadState", "-p", "ActiveState",
+                     "-p", "Result", "-p", "ExecMainExitTimestamp"])
+    state = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+    if code != 0 or state.get("LoadState") != "loaded" or not state.get("Result"):
+        return unknown("the last update")
+    if state.get("ActiveState") == "activating":
+        return "ok", "Looking for updates right now."
+    if state["Result"] != "success":
+        return "notice", "The last update check didn't work. Make sure you're online, then press Check now."
+    when = re.fullmatch(r"@(\d+)", state.get("ExecMainExitTimestamp", ""))
+    if not when:
+        return "ok", "No update check yet since the computer started. It runs by itself."
+    return "ok", f"The last update check worked, on {time.strftime('%d %b %H:%M', time.localtime(int(when[1])))}."
+
+
+def check_restart():
+    found, running = deployments()
+    if found is None:
+        return unknown("if a restart is waiting")
+    return "ok", "Another system version is ready. It starts when you restart." if running else "No restart is waiting."
+
+
+def check_version():
+    day = went_back()
+    if day is not None:
+        return "notice", f"The last update didn't start, so kizzOS went back{f' on {day}' if day else ''}. Your files are fine. Updates are paused until you turn them on again."
+    found, running = deployments()
+    if found is None:
+        return unknown("the system version")
+    here = found[running]
+    name = "kizzOS " + plain(here.get("version") or "of an unknown version", 30)
+    if os.path.lexists(PAUSED) or any(d.get("staged") for d in found):
+        return "ok", f"Running {name}."  # the user went back on purpose, or an update is ready for the next restart
+    for i, d in enumerate(found):
+        later = newer(d, here) if i != running else False
+        if later is None:
+            return unknown("if this is the newest version on this computer")
+        if later:
+            todo = "Restart to use it. If this message stays, the newest one may not start well." if i < running else "Press Check now to get the newest one."
+            return "notice", f"Running {name}, but this computer also has a newer version. {todo}"
+    return "ok", f"Running {name}."
+
+
+def check_services():
+    names = []
+    for kind in ("--system", "--user"):
+        code, out = run(["systemctl", kind, "list-units", "--type=service", "--state=failed", "--output=json", "--no-pager"])
+        if code != 0:
+            return unknown("the background services")
+        # Apps that were started from the menu and crashed aren't part of the system
+        names += [plain(u.get("description") or u["unit"], 50) for u in json.loads(out) if not u["unit"].startswith("app-")]
+    if not names:
+        return "ok", "All background services work."
+    shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+    return "notice", f"{things(len(names), 'background service')} stopped with an error: {shown}. Restart the computer. If it comes back, the last update may be the cause."
+
+
+def check_memory():
+    waits = {k: float(v) for k, v in re.findall(r"^(some|full) .*avg300=([\d.]+)", read(PRESSURE) or "", re.M)}
+    info = {k: int(v) for k, v in re.findall(r"^(MemTotal|MemAvailable):\s*(\d+) kB", read(MEMINFO) or "", re.M)}
+    if len(waits) != 2 or len(info) != 2 or not info["MemTotal"]:
+        return unknown("the memory")
+    left = size_text(1024 * info["MemAvailable"])
+    if waits["full"] >= 10:
+        return "problem", "Memory is full and that slows everything down. Close apps you don't need. The task manager shows the biggest ones."
+    if waits["some"] >= 10 or info["MemAvailable"] < 0.05 * info["MemTotal"]:
+        return "notice", f"Memory is nearly full, {left} is left. Close apps you don't need."
+    return "ok", f"There is enough memory, {left} is left."
+
+
+def check_heat():
+    hottest = None
+    for chip in HWMON.iterdir():
+        if read(chip / "name") not in ("coretemp", "k10temp", "zenpower"):
+            continue
+        for sensor in chip.glob("temp*_input"):
+            heat, most = number(sensor), number(str(sensor)[:-len("input")] + "crit")
+            if heat is None or not 0 < heat < 150000:
+                continue
+            room = (most if most and 60000 <= most <= 130000 else 100000) - heat
+            if hottest is None or room < hottest[1]:
+                hottest = heat, room
+    if hottest is None:
+        return unknown("the temperature")
+    text = f"{round(hottest[0] / 1000)} °C"
+    if hottest[1] <= 5000:
+        return "notice", f"The processor is very hot, {text}. Keep the air openings free and close heavy apps. If it stays, the fan may be dusty."
+    return "ok", f"The processor is at {text}, which is fine."
+
+
+CHECKS = [("space", "Free space", check_space), ("drive", "Drive", check_drive), ("battery", "Battery", check_battery),
+          ("updates", "Updates", check_updates), ("restart", "Restart", check_restart), ("version", "System version", check_version),
+          ("services", "Background services", check_services), ("memory", "Memory", check_memory), ("heat", "Temperature", check_heat)]
+
+
+def health():
+    checks = []
+    for name, title, check in CHECKS:
+        try:
+            status, text = check()
+        except Exception:  # one odd answer must not hide the other checks, and must never look fine
+            status, text = unknown(title.lower())
+        # The one thing Control Center can put right with a button
+        action = "resume" if name == "version" and went_back() is not None else ""
+        checks.append({"id": name, "name": title, "status": status, "text": text, "action": action})
+    bad = [c for c in checks if c["status"] in ("notice", "problem")]
+    blind = [c["name"].lower() for c in checks if c["status"] == "unknown"]
+    if len(blind) == len(checks):
+        summary = "Couldn't check anything."
+    else:
+        summary = f"{things(len(bad))} to look at." if bad else "No problems found."
+        summary += f" Couldn't check: {', '.join(blind)}." if blind else ""
+    status = "problem" if any(c["status"] == "problem" for c in bad) else "notice" if bad else "unknown" if blind else "ok"
+    return {"status": status, "summary": summary, "checks": checks}
+
+
+# ---------- command ----------
+
+def show_storage(s):
+    lines = ["Couldn't check the free space." if s["free"] is None else f"{size_text(s['free'])} free of {size_text(s['total'])}", ""]
+    for i in s["items"]:
+        lines.append(f"{i['id']:<11} {i['name']}: {i['why'] or size_text(i['bytes'])}\n{'':<11} {i['note']}")
+    if s["downloads"] and s["downloads"]["files"]:
+        lines += ["", "Biggest files in Downloads. They are never deleted from here:"]
+        lines += [f"  {size_text(f['bytes'])}  {f['name']}" for f in s["downloads"]["files"]]
+    return "\n".join(lines)
+
+
+def show_health(h):
+    return "\n".join([h["summary"], ""] + [f"{c['status']:<8} {c['name']}: {c['text']}" for c in h["checks"]])
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="kizz-care", description="Storage cleanup and a health check.")
+    sub = p.add_subparsers(dest="action", required=True)
+    for name in ("storage", "health"):
+        sub.add_parser(name).add_argument("--json", action="store_true")
+    c = sub.add_parser("clean")
+    c.add_argument("items", nargs="+", choices=list(ITEMS), metavar="ITEM", help=" ".join(ITEMS))
+    c.add_argument("--json", action="store_true")
+    c.add_argument("--measured-at", type=float, help="things that went into the bin after this moment stay")
+    sub.add_parser("open-downloads")
+    a = p.parse_args(argv)
+    if me() == 0:
+        print("Run this as yourself, not as admin.", file=sys.stderr)
+        return 2
+    if a.action == "open-downloads":
+        folder = downloads_folder()
+        if not folder:
+            print("There is no Downloads folder.", file=sys.stderr)
+            return 1
+        os.execvp("dolphin", ["dolphin", folder])
+    code = 0
+    if a.action == "clean":
+        moment = now()
+        # "not <=" also catches a time that isn't a number
+        before = moment if a.measured_at is None or not a.measured_at <= moment else a.measured_at
+        result = clean(a.items, before)
+        code, text = 0 if result["ok"] else 1, result["text"]
+    else:
+        result = storage() if a.action == "storage" else health()
+        text = show_storage(result) if a.action == "storage" else show_health(result)
+    try:
+        print(json.dumps(result) if a.json else text, flush=True)
+    except BrokenPipeError:
+        # The window was closed meanwhile. The work is done
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

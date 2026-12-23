@@ -8,7 +8,6 @@ ApplicationWindow {
     readonly property var s: Backend.s
     readonly property var system: s.system ?? ({})
     readonly property var lookInfo: s.looks ?? ({})
-    property var ticked: []
     property bool looksOpen: false
 
     width: 440
@@ -226,40 +225,7 @@ ApplicationWindow {
                 }
             }
 
-            Card {
-                title: "Storage"
-                Note { visible: Backend.storage.length === 0; text: "See what can be cleaned up. Nothing is deleted until you pick it." }
-                Repeater {
-                    model: Backend.storage
-                    delegate: Tick {
-                        required property var modelData
-                        text: modelData.name + "  \u00b7  " + modelData.size
-                        detail: modelData.note
-                        enabled: !modelData.empty && Backend.busy === ""
-                        checked: root.ticked.indexOf(modelData.id) >= 0
-                        onToggled: root.ticked = checked ? root.ticked.concat([modelData.id]) : root.ticked.filter(i => i !== modelData.id)
-                    }
-                }
-                Flow {
-                    spacing: 8
-                    Layout.fillWidth: true
-                    PushButton {
-                        enabled: Backend.busy === ""
-                        text: Backend.storage.length ? "Measure again" : "Measure"
-                        onClicked: Backend.measureStorage()
-                    }
-                    PushButton {
-                        visible: Backend.storage.length > 0
-                        enabled: root.ticked.length > 0 && Backend.busy === ""
-                        strong: true
-                        text: "Clean up"
-                        onClicked: {
-                            const names = Backend.storage.filter(i => root.ticked.indexOf(i.id) >= 0).map(i => i.name + " (" + i.size + ")")
-                            root.ask("Delete these for good?", names.join("\n"), "Delete", () => { Backend.clean(root.ticked); root.ticked = [] })
-                        }
-                    }
-                }
-            }
+            CareCard { onAsks: (heading, body, button, action) => root.ask(heading, body, button, action) }
 
             Card {
                 title: "Kizz Scan"

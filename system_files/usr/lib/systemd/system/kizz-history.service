@@ -1,0 +1,14 @@
+[Unit]
+Description=File History: keep earlier versions of files at home
+RequiresMountsFor=/var/home /var/lib/kizz-history
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kizz-history-helper tick
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=10
+TimeoutStartSec=30min
+# It runs every 5 minutes. Only what it really does ends up in the log
+SyslogLevel=notice
+LogLevelMax=notice

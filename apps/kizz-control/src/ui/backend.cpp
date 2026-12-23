@@ -1,15 +1,15 @@
 #include "backend.h"
 
+#include "care.h"
 #include "parse.h"
 
-#include <QDir>
 #include <QFileInfo>
 #include <QHash>
 #include <QProcess>
 #include <QProcessEnvironment>
-#include <QtConcurrentRun>
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -173,6 +173,22 @@ void Backend::refreshSystem()
         put(u"scan"_s, code == 0 ? QString::fromUtf8(out.trimmed()) : u"Kizz Scan isn't available."_s);
     });
     refreshLooks();
+    refreshHealth();
+}
+
+void Backend::refreshHealth()
+{
+    if (m_checking) {
+        m_checkAgain = true; // something changed after this check began
+        return;
+    }
+    m_checking = true;
+    run(u"kizz-care"_s, {u"health"_s, u"--json"_s}, [this](int, const QByteArray &out) {
+        put(u"health"_s, kizz::parseHealth(out));
+        m_checking = false;
+        if (std::exchange(m_checkAgain, false))
+            refreshHealth();
+    }, 180000); // it gives every program it asks up to 20 seconds
 }
 
 void Backend::refreshLooks()
@@ -301,6 +317,7 @@ void Backend::open(const QString &what)
         {u"startup"_s, {u"kizz-taskmanager"_s, u"--tab"_s, u"startup"_s}},
         {u"scan"_s, {u"kizz-scan"_s, u"window"_s}},
         {u"bios"_s, {u"kizz-bios"_s}},
+        {u"downloads"_s, {u"kizz-care"_s, u"open-downloads"_s}},
     };
     const QStringList cmd = known.value(what);
     if (m_demo || cmd.isEmpty())
@@ -367,43 +384,52 @@ void Backend::measureStorage()
     if (m_demo || !m_busy.isEmpty())
         return;
     setBusy(u"Measuring."_s);
-    QtConcurrent::run([home = QDir::homePath()] {
-        QVariantList list;
-        const auto items = kizz::cleanItems(home);
-        for (const auto &item : items) {
-            qint64 size = 0;
-            for (const QString &folder : item.folders)
-                size += kizz::folderSize(folder);
-            list << QVariantMap{{u"id"_s, item.id}, {u"name"_s, item.name}, {u"note"_s, item.note},
-                                {u"size"_s, kizz::sizeText(size)}, {u"empty"_s, size == 0}};
-        }
-        return list;
-    }).then(this, [this](const QVariantList &list) {
-        m_storage = list;
+    run(u"kizz-care"_s, {u"storage"_s, u"--json"_s}, [this](int, const QByteArray &out) {
+        const QVariantMap info = kizz::parseStorage(out);
+        m_storage = info.value(u"items"_s).toList();
+        put(u"storageInfo"_s, info);
         Q_EMIT storageChanged();
         setBusy({});
-    });
+        if (m_storage.isEmpty())
+            say(u"The storage couldn't be measured."_s);
+    }, 300000);
 }
 
 void Backend::clean(const QStringList &ids)
 {
-    if (m_demo || ids.isEmpty() || !m_busy.isEmpty())
+    if (m_demo || !m_busy.isEmpty())
+        return;
+    // Only what was measured and can be cleaned. Things that went into the bin after measuring stay
+    const QString moment = QString::number(m_state.value(u"storageInfo"_s).toMap().value(u"measuredAt"_s).toDouble(), 'f', 6);
+    QStringList args = {u"clean"_s, u"--json"_s, u"--measured-at"_s, moment};
+    const qsizetype none = args.size();
+    for (const QVariant &v : std::as_const(m_storage)) {
+        const QVariantMap item = v.toMap();
+        if (!item.value(u"empty"_s).toBool() && ids.contains(item.value(u"id"_s).toString()))
+            args << item.value(u"id"_s).toString();
+    }
+    if (args.size() == none)
         return;
     say({});
     setBusy(u"Cleaning up."_s);
-    QtConcurrent::run([ids, home = QDir::homePath()] {
-        int failed = 0;
-        const auto items = kizz::cleanItems(home);
-        for (const auto &item : items)
-            if (ids.contains(item.id))
-                for (const QString &folder : item.folders)
-                    failed += kizz::emptyFolder(folder);
-        return failed;
-    }).then(this, [this](int failed) {
+    // No parent and no time limit, like changing the look: it finishes on its own when the window closes
+    auto *p = new QProcess;
+    p->setStandardInputFile(QProcess::nullDevice());
+    p->setStandardErrorFile(QProcess::nullDevice());
+    const auto finish = [this, p] {
+        const QString text = kizz::parseCleaned(p->readAllStandardOutput());
+        p->deleteLater();
         setBusy({});
-        say(failed ? u"Cleaned up, but %1 things were in use and are still there."_s.arg(failed) : u"Cleaned up."_s);
+        say(text.isEmpty() ? u"The cleanup didn't work."_s : text);
         measureStorage();
+        refreshHealth();
+    };
+    connect(p, &QProcess::finished, this, finish);
+    connect(p, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart)
+            finish();
     });
+    p->start(u"kizz-care"_s, args);
 }
 
 void Backend::fillDemo()
@@ -422,9 +448,8 @@ void Backend::fillDemo()
         looks << QVariantMap{{u"id"_s, names[i]}, {u"name"_s, names[i + 1]}, {u"note"_s, names[i + 2]}, {u"dark"_s, i < 6}, {u"preview"_s, QString()}, {u"current"_s, i == 0}};
     m_state.insert(u"looks"_s, QVariantMap{{u"known"_s, true}, {u"current"_s, u"mix"_s}, {u"name"_s, u"Your mix"_s}, {u"effects"_s, u"full"_s},
                                            {u"wallpaper"_s, u"own"_s}, {u"canUndo"_s, true}, {u"unfinished"_s, false}, {u"looks"_s, looks}});
-    const auto items = kizz::cleanItems(QString());
-    const QList<qint64> sizes = {1'400'000'000, 86'000'000, 640'000'000, 0};
-    for (qsizetype i = 0; i < items.size(); ++i)
-        m_storage << QVariantMap{{u"id"_s, items[i].id}, {u"name"_s, items[i].name}, {u"note"_s, items[i].note},
-                                 {u"size"_s, kizz::sizeText(sizes[i])}, {u"empty"_s, sizes[i] == 0}};
+    const QVariantMap info = kizz::parseStorage(kizz::demoStorage());
+    m_storage = info.value(u"items"_s).toList();
+    m_state.insert(u"storageInfo"_s, info);
+    m_state.insert(u"health"_s, kizz::parseHealth(kizz::demoHealth()));
 }

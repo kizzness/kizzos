@@ -10,7 +10,7 @@ include(CTest)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Concurrent)
 qt_standard_project_setup(REQUIRES 6.8)
 
-add_library(kizz-control-core STATIC src/core/parse.cpp src/core/parse.h src/core/cleanup.cpp src/core/cleanup.h)
+add_library(kizz-control-core STATIC src/core/parse.cpp src/core/parse.h src/core/cleanup.cpp src/core/cleanup.h src/core/care.cpp src/core/care.h)
 target_include_directories(kizz-control-core PUBLIC src/core)
 target_link_libraries(kizz-control-core PUBLIC Qt6::Core)
 target_compile_options(kizz-control-core PRIVATE -Wall -Wextra)
@@ -21,7 +21,7 @@ qt_add_qml_module(kizz-control
     URI Kizz.Control
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
-    QML_FILES qml/Main.qml qml/Theme.qml qml/Card.qml qml/Tile.qml qml/PushButton.qml qml/Level.qml qml/Tick.qml qml/Look.qml)
+    QML_FILES qml/Main.qml qml/Theme.qml qml/Card.qml qml/Tile.qml qml/PushButton.qml qml/Level.qml qml/Tick.qml qml/Look.qml qml/CareCard.qml)
 target_compile_definitions(kizz-control PRIVATE KIZZ_VERSION="${PROJECT_VERSION}")
 target_compile_options(kizz-control PRIVATE -Wall -Wextra)
 target_link_libraries(kizz-control PRIVATE kizz-control-core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent)
@@ -44,6 +44,10 @@ if(BUILD_TESTING)
     target_include_directories(test_looks PRIVATE src/ui)
     target_link_libraries(test_looks PRIVATE kizz-control-core Qt6::Test Qt6::Concurrent)
     add_test(NAME looks_command COMMAND test_looks)
+    qt_add_executable(test_care tests/test_care.cpp src/ui/backend.cpp src/ui/backend.h)
+    target_include_directories(test_care PRIVATE src/ui)
+    target_link_libraries(test_care PRIVATE kizz-control-core Qt6::Test Qt6::Concurrent)
+    add_test(NAME care COMMAND test_care)
     add_test(NAME helper COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_helper.sh ${CMAKE_CURRENT_SOURCE_DIR}/data/kizz-control-helper)
     add_test(NAME window COMMAND kizz-control --demo --screenshot ${CMAKE_CURRENT_BINARY_DIR}/control.png)
     add_test(NAME looks COMMAND kizz-control --demo --looks --screenshot ${CMAKE_CURRENT_BINARY_DIR}/looks.png)

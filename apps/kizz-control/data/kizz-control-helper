@@ -3,10 +3,11 @@
 # Takes exactly one of three fixed words. Nothing the user types ever reaches a command.
 #   check   start the normal kizzOS update check and wait for it
 #   undo    pause updates, then make the previous system version start next time
-#   resume  let updates run again
+#   resume  let updates run again, and forget the note about a version that didn't start
 set -euo pipefail
 PATH=/usr/bin:/usr/sbin
 paused=/var/lib/kizzos/updates-paused
+went_back=/var/lib/kizzos/went-back # written by kizzos-startcheck
 [ "$#" -eq 1 ] || { echo "one action expected" >&2; exit 2; }
 
 case "$1" in
@@ -26,6 +27,8 @@ case "$1" in
     ;;
   resume)
     rm -f "$paused"
+    # Only the note itself: a link would be removed, not followed. Updates are on by now, so this can't make it fail
+    rm -f "$went_back" || echo "the note couldn't be removed" >&2
     ;;
   *)
     echo "unknown action" >&2

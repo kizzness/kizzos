@@ -11,7 +11,7 @@ Only `/usr/libexec/kizz-control-helper`, through `pkexec`. It takes one of three
 |---|---|---|
 | `check` | `systemctl start kizzos-update.service`. Refuses while updates are paused | No, when sitting at the computer |
 | `undo` | Creates `/var/lib/kizzos/updates-paused`, stops the update service, runs `bootc rollback`. If that fails, the pause is taken back | Always |
-| `resume` | Deletes `/var/lib/kizzos/updates-paused` | No, when sitting at the computer |
+| `resume` | Deletes `/var/lib/kizzos/updates-paused` and the note `/var/lib/kizzos/went-back` | No, when sitting at the computer |
 
 Everything else runs as the user: `nmcli`, `bluetoothctl`, `wpctl`, `busctl --user`, `kwriteconfig6`, `rpm-ostree status`.
 
@@ -26,9 +26,9 @@ The "Look" card uses `kizz-style`: `list --json`, `set`, `effects` and `undo`. A
 After 60 seconds the window stops waiting, but the change goes on. The sentences for exit codes 0, 1 and 3 come from `kizz-style`.
 `--looks` opens the window with the list shown.
 
-## Storage cleanup
-Can only empty the fixed folders in `cleanup.cpp`: bin, picture previews, Brave's cache and Flatpak app caches. Links are removed,
-never followed. Nothing is ticked at first, sizes come first, and it asks before deleting.
+## Storage and health
+The card shows what `kizz-care` says (`storage`, `clean` and `health`, all with `--json`). It cleans only what was measured and
+ticked, asks before deleting, and carries on when the window closes. `cleanup.cpp` is no longer used by the window.
 
 ## Not proven yet
 - **It has never been compiled.** There is no compiler on the PC it was written on. Neither set of tests has run.

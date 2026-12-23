@@ -1,7 +1,5 @@
 #pragma once
 
-#include "cleanup.h"
-
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
@@ -62,6 +60,7 @@ private:
     void setBusy(const QString &busy);
     void refreshQuick();
     void refreshLooks();
+    void refreshHealth();
     void style(const QStringList &args, const QString &busy);
     void fillDemo();
 
@@ -71,5 +70,6 @@ private:
     QString m_message, m_busy, m_display;
     int m_maxBrightness = 0;
     bool m_styling = false; // kizz-style is changing something
+    bool m_checking = false, m_checkAgain = false; // the health check is running, and once more after it
     QTimer m_timer;
 };
