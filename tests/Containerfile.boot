@@ -23,7 +23,8 @@ COPY kizz-scan/desktop.py /usr/libexec/kizz-test-scan
 COPY kizz-scan/watch.service /usr/lib/systemd/system/kizz-test-scan.service
 RUN mkdir /usr/share/kizz-test-scan && \
     printf 'Kizz.Test:0:*:%s\n' "$(printf KIZZ-HARMLESS-TEST-THREAT | od -An -v -tx1 | tr -d ' \n')" > /usr/share/kizz-test-scan/test.ndb && \
-    printf '#!/bin/sh\nexec python3 /usr/libexec/kizz-test-scan window\n' > /usr/bin/kizz-test-viruses && chmod 0755 /usr/bin/kizz-test-viruses
+    printf '#!/bin/sh\nexec python3 /usr/libexec/kizz-test-scan window\n' > /usr/bin/kizz-test-viruses && chmod 0755 /usr/bin/kizz-test-viruses && \
+    printf '#!/bin/sh\nexec python3 /usr/libexec/kizz-test-scan long\n' > /usr/bin/kizz-test-long && chmod 0755 /usr/bin/kizz-test-long
 COPY power.sh /usr/libexec/kizz-test-power
 COPY report.sh /usr/libexec/kizz-test-report
 COPY report.service /usr/lib/systemd/system/kizz-test-report.service

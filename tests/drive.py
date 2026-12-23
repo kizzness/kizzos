@@ -158,6 +158,9 @@ start("kizz-test-viruses"); shot("17m-scan-before"); keys("spc"); time.sleep(1);
 keys("tab"); time.sleep(0.5); keys("spc"); time.sleep(1); shot("17p-scan-delete-asks"); keys("tab"); time.sleep(0.5); keys("spc"); pressed("delete", "scan"); time.sleep(3); shot("17q-scan-deleted")
 keys("tab"); time.sleep(0.5); keys("tab"); time.sleep(0.5); keys("spc"); time.sleep(1); shot("17r-scan-back-asks")
 keys("tab"); time.sleep(0.5); keys("spc"); pressed("restore", "scan"); time.sleep(3); shot("17s-scan-back"); keys("esc"); time.sleep(3); shot("17t-scan-closed")
+# "Scan this" on a folder that takes minutes. The scan starts by itself, and the only button there is Stop
+start("kizz-test-long"); pressed("running", "scan"); time.sleep(5); shot("17u-scan-long"); keys("spc"); pressed("stop", "scan"); time.sleep(3); shot("17v-scan-stopped")
+keys("esc"); time.sleep(3)
 
 # Lock, unlock with the password, log out, log in again
 keys("meta_l", "l"); time.sleep(5); shot("18-lock")
@@ -198,6 +201,6 @@ missing = [name for name in ("restore", "deleted", "copy") if f"buttons: {name} 
 if missing or "buttons: FAIL" in whole:
     sys.exit(f"The buttons of the File History window didn't pass. No answer: {', '.join(missing) or 'none'}. See 17h to 17l")
 print(*re.findall(r"scan: [^\r\n]*", whole), sep="\n")
-missing = [name for name in ("found", "delete", "restore") if f"scan: {name} done" not in whole]
+missing = [name for name in ("found", "delete", "restore", "running", "stop") if f"scan: {name} done" not in whole]
 if missing or "scan: FAIL" in whole:
-    sys.exit(f"The Kizz Scan window didn't pass. No answer: {', '.join(missing) or 'none'}. See 17m to 17t")
+    sys.exit(f"The Kizz Scan window didn't pass. No answer: {', '.join(missing) or 'none'}. See 17m to 17v")
