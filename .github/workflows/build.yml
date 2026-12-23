@@ -26,6 +26,7 @@ jobs:
       - name: Quick tests
         run: |
           python3 tests/kizz-shortcuts/test_shortcuts.py
+          python3 tests/kizz-trim/test_trim.py
           node tests/kizz-shortcuts/test_windows.js
 
       - name: Free up disk space

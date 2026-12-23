@@ -64,6 +64,9 @@ BRAVE_ICON=$(sed -n 's/^Icon=//p' "$DESK" | head -1)
 BRAVE_PNG=$(rpm -ql brave-origin | grep 'product_logo_128.*\.png$' | head -1)
 python3 /ctx/makeicons.py /usr/share/icons/Kizz "$BRAVE_ICON=$BRAVE_PNG"
 
+# Fewer programs starting with the desktop. All of them can be turned back on
+python3 /ctx/trim.py
+
 # Name. ID stays "fedora" so apps and drivers still recognise the system
 sed -i \
   -e 's|^NAME=.*|NAME="kizzOS"|' \
