@@ -44,11 +44,14 @@ FocusScope {
 
     // ---- doing things
 
-    // What was opened may take a moment, so the menu goes away either way
+    // What was opened may take a moment, so the menu goes away either way. Only a search result can say that it opened
+    // nothing: some put a new search in the field instead
     function launch(model: var, row: int): void {
         if (model && row >= 0) {
-            model.trigger(row, "", null);
-            closeWanted();
+            const opened = model.trigger(row, "", null);
+            if (opened || model !== results.model) {
+                closeWanted();
+            }
         }
     }
 
@@ -58,10 +61,14 @@ FocusScope {
         }
         if (runnerModel.querying) {
             openFirst = true;
+            patience.waited = 0;
             patience.restart();
         } else if (results.count > 0) {
             openFirst = false;
-            launch(results.model, Math.max(0, results.currentIndex));
+            launch(results.model, results.row);
+        } else {
+            // The search is done and found nothing
+            openFirst = false;
         }
     }
 
@@ -108,6 +115,7 @@ FocusScope {
     }
     onSearchTextChanged: {
         openFirst = false;
+        results.chosen = false;
         results.currentIndex = 0;
     }
 
@@ -131,14 +139,25 @@ FocusScope {
             }
         }
     }
-    // Some searches look through files and take long. The apps are there well before that
+    // Some searches look through files and take long. An app is opened without waiting for them. Apps come first in the
+    // list, so if the first line isn't one they may not be in yet, and then it waits up to three times as long
     Timer {
         id: patience
+
+        property int waited: 0
+
         interval: 600
         onTriggered: {
-            if (menu.openFirst && results.count > 0) {
+            if (!menu.openFirst) {
+                return;
+            }
+            waited++;
+            const app = (results.list.itemAtIndex(results.row)?.model.favoriteId ?? "") !== "";
+            if (results.count > 0 && (app || waited >= 3)) {
                 menu.openFirst = false;
-                menu.launch(results.model, Math.max(0, results.currentIndex));
+                menu.launch(results.model, results.row);
+            } else {
+                patience.restart();
             }
         }
     }
@@ -180,6 +199,10 @@ FocusScope {
             target = model;
             itemMenu.row = row;
             pin = String(data.favoriteId ?? "");
+            // The recent apps leave out the first part, and then KDE doesn't see that an app is pinned already
+            if (pin.endsWith(".desktop") && !pin.includes(":")) {
+                pin = "applications:" + pin;
+            }
             const favourites = menu.pinnedModel;
             const own = [], known = [], items = [{ id: "open", text: "Open", icon: "document-open" }];
             for (const action of Array.from((data.hasActionList ? data.actionList : null) ?? [])) {
@@ -413,7 +436,7 @@ FocusScope {
             onAccepted: menu.launchResult()
             Keys.onUpPressed: {
                 if (menu.searching) {
-                    results.currentIndex = Math.max(0, results.currentIndex - 1);
+                    results.choose(-1);
                 } else {
                     menu.step(searchField, -1);
                 }
@@ -421,7 +444,7 @@ FocusScope {
             // From the empty field into the page, at its top
             Keys.onDownPressed: {
                 if (menu.searching) {
-                    results.currentIndex = Math.min(results.count - 1, results.currentIndex + 1);
+                    results.choose(1);
                 } else {
                     menu.step(pageButton, 1);
                 }
