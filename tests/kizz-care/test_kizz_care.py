@@ -522,8 +522,8 @@ class Health(Base):
         self.k.drive_space = mock.Mock(side_effect=OSError)
         self.k.os.statvfs = mock.Mock(side_effect=OSError) if WINDOWS else self.k.os.statvfs
         h = self.k.health()
-        self.assertEqual({c["status"] for c in h["checks"]}, {"unknown"}, h)
-        self.assertTrue(all(c["text"].startswith("Couldn't check") for c in h["checks"]))
+        self.assertEqual({c["status"] for c in h["checks"] if c["id"] != "backup"}, {"unknown"}, h)
+        self.assertTrue(all(c["text"].startswith("Couldn't check") for c in h["checks"] if c["id"] != "backup"))
         self.assertEqual((h["status"], h["summary"]), ("unknown", "Couldn't check anything."))
 
     def test_nonsense_is_never_ok(self):
@@ -533,6 +533,7 @@ class Health(Base):
         self.put("power/BAT0/type", b"Battery\n", top=self.root)
         self.put("hwmon/hwmon0/name", b"coretemp\n", top=self.root)
         self.put("hwmon/hwmon0/temp1_input", b"hot\n", top=self.root)
+        self.put(".local/state/kizz-backup/last.json", b"[]")
         for answer in ("", "nonsense", "[]", "{}", "null", '{"data": []}', '{"data": [[]]}', '{"deployments": {}}', '{"deployments": [1]}', "[1]", "[{}]"):
             with self.subTest(answer=answer):
                 self.k.run = lambda cmd, timeout=20: (0, answer)
@@ -731,6 +732,20 @@ class Health(Base):
         self.assertEqual([memory("0.10", "0.00", 4000000), memory("12.5", "2.00", 4000000), memory("0.00", "0.00", 200000), memory("40.0", "15.0", 1)],
                          ["ok", "notice", "notice", "problem"])
 
+    def test_backup_never_nags(self):
+        line = lambda: next((c["status"], c["text"]) for c in self.k.health()["checks"] if c["id"] == "backup")
+        self.assertEqual(line(), ("ok", "No backup yet."))
+        at = int(time.mktime((2026, 12, 12, 14, 5, 0, 0, 0, -1)))
+        self.k.now = lambda: at + 9 * DAY
+        note = {"time": at, "drive": "KIZZ USB", "files": 3, "not_copied": 0}
+        self.put(".local/state/kizz-backup/last.json", json.dumps(note).encode())
+        self.assertEqual(line(), ("ok", "Last backup: 12 Dec, on 'KIZZ USB'."))
+        self.k.now = lambda: at + 400 * DAY  # old, but still no warning
+        self.assertEqual(line(), ("ok", "Last backup: 12 Dec 2026, on 'KIZZ USB'."))
+        for broken in (b"", b"{", b"[]", b"{}", b'{"time": "x", "drive": "a"}', b'{"time": 5, "drive": null}', b'{"time": -1, "drive": "a"}'):
+            self.put(".local/state/kizz-backup/last.json", broken)
+            self.assertEqual(line(), ("unknown", "Couldn't check the last backup."), broken)
+
     def test_heat(self):
         self.put("hwmon/hwmon3/name", b"coretemp\n", top=self.root)
         self.put("hwmon/hwmon3/temp1_crit", b"100000\n", top=self.root)
@@ -755,7 +770,7 @@ class Output(Base):
         self.assertEqual([i["id"] for i in s["items"]], list(self.k.ITEMS))
         self.assertIsNone(s["history"])
         self.assertIn("Picture previews", self.call("storage")[1])
-        self.assertEqual(len(json.loads(self.call("health", "--json")[1])["checks"]), 9)
+        self.assertEqual(len(json.loads(self.call("health", "--json")[1])["checks"]), 10)
         self.assertIn("Free space", self.call("health")[1])
         code, out = self.call("clean", "thumbnails", "--json", "--measured-at", str(s["measuredAt"]))
         self.assertEqual((code, json.loads(out)["text"]), (0, "Deleted less than 1 MB."))

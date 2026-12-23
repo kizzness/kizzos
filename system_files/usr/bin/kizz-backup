@@ -1,0 +1,1692 @@
+#!/usr/bin/python3 -I
+"""Backup: copies your own files to a USB drive, and gets them back. Runs as you, never as admin.
+
+  kizz-backup                            the same things with windows
+  kizz-backup status [--json]            when the last backup was
+  kizz-backup drives                     the USB drives that can be used
+  kizz-backup run DRIVE [--make-room]    back up now. --make-room removes the oldest versions if the drive is full
+  kizz-backup list DRIVE                 the versions on a drive
+  kizz-backup restore DRIVE VERSION PATH [--no-settings]
+                                         put a file or folder back. PATH starts in your home folder, "." is everything
+
+DRIVE is the drive's name or its folder. Nothing runs in the background and nothing goes online.
+
+What is on the drive, in "kizzOS Backup/<computer>-<user>":
+  Latest/          the newest copy of every file, as normal files
+  Older/<backup>/  files that were changed or deleted after that backup
+  Lists/<backup>   what belongs to a backup. It is written last, so a backup without a list doesn't count
+  New <number>/    a backup that isn't finished. The next one carries on with it
+
+How files are kept safe:
+- Everything new is copied to "New", written out, and read back and compared. Only then the list is written.
+  Until that moment nothing of the earlier backups was touched. After it, files are only moved, never copied or changed.
+  Every step can be cut off anywhere: a file is looked for in all places it can be in, and its content is compared.
+- Only this one folder on the drive is ever changed. Links are never followed, not at home and not on the drive.
+- Getting a file back never replaces one. What is there now gets another name.
+"""
+import argparse, contextlib, ctypes, datetime, errno, fnmatch, gzip, hashlib, json, os, re, shutil, stat, subprocess, sys, tempfile, time, unicodedata, zlib
+
+try:
+    import fcntl
+except ImportError:  # only so the tests also run on Windows
+    fcntl = None
+
+TITLE = "Backup"
+TOP = "kizzOS Backup"
+MARKER, README, PARTIAL = "kizz-backup.json", "READ ME.txt", "partial.tmp"
+FORMAT = 1
+MB, GB = 10 ** 6, 10 ** 9
+FAT_LIMIT = 2 ** 32 - 1
+CHUNK = 1 << 20
+SPARE = 50 * MB                                    # room for the list and the drive's own housekeeping
+MEDIA = ("/run/media/", "/media/", "/mnt/")        # where Files opens drives
+KEEP_NEWEST, KEEP_DAYS = 3, 30                     # see keepers()
+SHOWN_AT_ONCE = 200
+FULL = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
+BAD_NAME = (errno.EINVAL, errno.EILSEQ, errno.ENAMETOOLONG)
+VERSION = re.compile(r"(\d{4,}) (\d{4}-\d\d-\d\d \d\d\.\d\d)")
+NEW = re.compile(r"New (\d{4,})")
+OPEN = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
+
+# Not backed up: things that are made or downloaded again by themselves, and things that only make sense on this computer
+SKIP = [p.split("/") for p in (
+    ".cache", ".thumbnails", ".local/share/Trash", ".Trash*", ".local/share/baloo",
+    ".local/share/flatpak", ".var/app/*/cache", ".var/app/*/.cache", ".local/share/containers", ".steam",
+    ".snapshots", ".kizz-history", ".local/share/kizz-scan", ".local/state/kizz-backup")]
+# Of Steam only the saved games and personal files, not the games
+STEAM = [p.split("/") for p in (".local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+                              ".var/app/com.valvesoftware.Steam/data/Steam")]
+STEAM_KEEP = [p.split("/") for p in ("userdata", "steamapps/compatdata/*/pfx/drive_c/users")]
+# Caches that programs like Brave keep between their settings. Only looked for inside hidden folders
+CACHES = {"Cache", "Code Cache", "GPUCache", "CacheStorage", "ShaderCache", "GrShaderCache", "DawnCache", "DawnGraphiteCache",
+          "DawnWebGPUCache", "GraphiteDawnCache"}
+# "This program is open on that computer". Back on another computer it would keep the program from starting
+LOCKS = {"SingletonLock", "SingletonSocket", "SingletonCookie", ".parentlock"}
+
+ANYONE = "Anyone who gets the drive can read the files on it."
+CARRIES_ON = "Your last good backup is still fine. The next backup carries on where this one stopped."
+IN_THE_WAY = "Something in the backup folder is in the way. Don't put or change anything in there. If you didn't, check the drive for errors."
+BROKEN = "It may be broken, so don't rely on it."
+PLUG_IN = "No USB drive is ready. Plug the drive in and open it once in Files. Then try again."
+
+
+class Trouble(Exception):
+    """Something to tell the user in plain words."""
+
+
+class Stopped(Exception):
+    """The user pressed Cancel."""
+
+
+class Deleted(Exception):
+    """A file at home was deleted while the backup ran. Nothing wrong with that."""
+
+
+class CantRead(Exception):
+    """One file at home can't be copied. The text says why."""
+
+
+class CantHold(Exception):
+    """The drive can't hold this one file. The text says why."""
+
+
+# ---------- words ----------
+
+def shown(text):
+    """A name that can't mess up a window: no control characters, nothing that looks like formatting."""
+    text = "".join(c if c.isprintable() else "?" for c in str(text))
+    return text.replace("<", "‹").replace(">", "›")
+
+
+def short(name, most=70):
+    name = shown(name)
+    return name if len(name) <= most else name[:most - 25] + "…" + name[-24:]
+
+
+def amount(size):
+    for unit, step in (("GB", GB), ("MB", MB), ("KB", 1000)):
+        if size >= step:
+            return f"{size / step:.1f} {unit}" if size < 10 * step else f"{size / step:.0f} {unit}"
+    return f"{size} bytes"
+
+
+def files_text(n):
+    return "1 file" if n == 1 else f"{n:,} files"
+
+
+def day_text(at, now=None):
+    then, today = time.localtime(at), time.localtime(time.time() if now is None else now)
+    return f"{then.tm_mday} {time.strftime('%b', then)}" + ("" if then.tm_year == today.tm_year else f" {then.tm_year}")
+
+
+def moment_text(at, now=None):
+    return f"{day_text(at, now)}, {time.strftime('%H:%M', time.localtime(at))}"
+
+
+# ---------- small helpers ----------
+
+def me():
+    return os.geteuid() if hasattr(os, "geteuid") else 1000
+
+
+def home_folder():
+    return os.path.realpath(os.path.expanduser("~"))
+
+
+def state_folder():
+    return os.path.join(home_folder(), ".local", "state", "kizz-backup")
+
+
+def is_link(path):
+    return os.path.islink(path) or getattr(os.path, "isjunction", lambda p: False)(path)
+
+
+def real_folder(path):
+    """A folder itself, not a link to one."""
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode) and not is_link(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
+def fold(at):
+    """The same for names that Windows drives can't tell apart."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", at).casefold())
+
+
+def good_path(path):
+    """Nothing that could climb out of the folder it starts in."""
+    return isinstance(path, str) and "\0" not in path and all(p not in ("", ".", "..") for p in path.split("/"))
+
+
+def join(top, path):
+    return os.path.join(top, *path.split("/")) if path else top
+
+
+def tree(top):
+    """({path: size} of everything that isn't a folder, [folders]) below a folder. Links are not followed."""
+    files, folders, todo = {}, [], [""]
+    while todo:
+        here = todo.pop()
+        with os.scandir(join(top, here)) as found:
+            for entry in found:
+                path = f"{here}/{entry.name}" if here else entry.name
+                if entry.is_dir(follow_symlinks=False) and not is_link(entry.path):
+                    folders.append(path)
+                    todo.append(path)
+                else:
+                    files[path] = entry.stat(follow_symlinks=False).st_size
+    return files, folders
+
+
+def prune(top, itself=False):
+    """Removes empty folders, and nothing else."""
+    if not real_folder(top):
+        return
+    for path in sorted(tree(top)[1], key=lambda p: -p.count("/")):
+        with contextlib.suppress(OSError):
+            os.rmdir(join(top, path))
+    if itself:
+        with contextlib.suppress(OSError):
+            os.rmdir(top)
+
+
+def flush(folder):
+    """Waits until everything is really on the drive. Complains if the drive didn't take it."""
+    if os.name == "nt":
+        return
+    handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        if ctypes.CDLL(None, use_errno=True).syncfs(handle):
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code), folder)
+    finally:
+        os.close(handle)
+
+
+def move(old, new):
+    """Renames, but never over something that exists."""
+    if os.name == "nt":
+        return os.rename(old, new)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(-100, os.fsencode(old), -100, os.fsencode(new), 1):  # 1 = RENAME_NOREPLACE
+        code = ctypes.get_errno()
+        if code not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+            raise OSError(code, os.strerror(code), new)
+        # This kind of drive can't check and rename in one step. Nothing else works in our folder, so two steps are fine
+        if os.path.lexists(new):
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), new)
+        os.rename(old, new)
+
+
+def hash_file(path, progress=None, fresh=False):
+    """The content's hash. fresh: read it from the drive, not from memory."""
+    handle = os.open(path, os.O_RDONLY | OPEN)
+    with os.fdopen(handle, "rb") as f:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            raise OSError(errno.EINVAL, "not a normal file", path)
+        if fresh and hasattr(os, "posix_fadvise"):
+            with contextlib.suppress(OSError):
+                os.posix_fadvise(handle, 0, 0, os.POSIX_FADV_DONTNEED)
+        h = hashlib.sha256()
+        while data := f.read(CHUNK):
+            h.update(data)
+            if progress:
+                progress(len(data))
+    return h.hexdigest()
+
+
+# ---------- names on the drive ----------
+# The same on every drive, so a backup can be copied from one drive to another. "a: b?.txt" becomes "a%3A b%3F.txt".
+# The real name is always in the list, so nothing depends on turning it back.
+
+RESERVED = re.compile(r"(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])\s*(\.|$)", re.I)
+
+
+def escaped(c):
+    code = ord(c)
+    return "%%%02X" % (code - 0xDC00 if 0xDC80 <= code <= 0xDCFF else code)
+
+
+def encode(name):
+    """A name that every drive and Windows can hold. Most names stay as they are."""
+    out = re.sub(r"%(?=[0-9A-Fa-f]{2}|~)", "%25", name)
+    out = re.sub(r'[<>:"\\|?*\x00-\x1f\x7f\udc80-\udcff]', lambda m: escaped(m[0]), out)
+    out = re.sub(r"[. ]$", lambda m: escaped(m[0]), out)
+    if RESERVED.match(out):
+        out = escaped(out[0]) + out[1:]
+    return tagged(name, out) if len(out.encode("utf-8", "replace")) > 240 else out
+
+
+def tagged(name, out):
+    """The name with a short mark, for two names that look the same to the drive, or one that is too long."""
+    mark = "%~" + hashlib.sha256(name.encode("utf-8", "surrogateescape")).hexdigest()[:8]
+    stem, ending = os.path.splitext(out)
+    if len(ending.encode()) > 20:
+        stem, ending = out, ""
+    while len((stem + mark + ending).encode()) > 240:
+        stem = stem[:-1]
+    return stem + mark + ending
+
+
+def decode(name):
+    """The real name again, unless it was too long."""
+    name = re.sub(r"%~[0-9a-f]{8}", "", name)
+    return re.sub(rb"%([0-9A-F]{2})", lambda m: bytes([int(m[1], 16)]), name.encode()).decode("utf-8", "surrogateescape")
+
+
+# ---------- the home folder ----------
+
+class Home:
+    """Reads the home folder. Paths are lists of names. Links are never followed."""
+
+    def __init__(self, top):
+        self.top = top
+
+    def names(self, parts):
+        return os.listdir(os.path.join(self.top, *parts))
+
+    def look(self, parts):
+        path = os.path.join(self.top, *parts)
+        st = os.lstat(path)
+        return "link" if is_link(path) else "folder" if stat.S_ISDIR(st.st_mode) else "file" if stat.S_ISREG(st.st_mode) else "other", st
+
+    def link(self, parts):
+        return os.readlink(os.path.join(self.top, *parts))
+
+    def open(self, parts):
+        handle = os.open(os.path.join(self.top, *parts), os.O_RDONLY | OPEN)
+        return os.fdopen(handle, "rb", 0)
+
+    def stat(self, f):
+        return os.fstat(f.fileno())
+
+
+def matches(parts, pattern):
+    return len(parts) == len(pattern) and all(fnmatch.fnmatchcase(a, b) for a, b in zip(parts, pattern))
+
+
+def wanted(parts, folder):
+    name, hidden = parts[-1], parts[0].startswith(".")
+    if name.startswith(".kizz-restore-") or any(matches(parts, p) for p in SKIP):
+        return False
+    if parts[-2:] == ["steamapps", "common"]:  # games in a second Steam folder
+        return False
+    if hidden and (name in LOCKS or folder and len(parts) > 1 and name in CACHES):
+        return False
+    for steam in STEAM:
+        inside = parts[len(steam):]
+        if inside and matches(parts[:len(steam)], steam):
+            return any(matches(inside[:len(keep)], keep[:len(inside)]) for keep in STEAM_KEEP)
+    return True
+
+
+class Plan:
+    """What the next backup has to do. Making one changes nothing."""
+
+    def __init__(self):
+        self.files, self.links, self.folders = {}, {}, {}
+        self.copy, self.check = [], []    # [(path, stat, place on the drive, size)]
+        self.not_copied = []              # [(path, why)]
+        self.need = self.free = self.bytes = 0
+
+    @property
+    def count(self):
+        return len(self.files) + len(self.copy) + len(self.check)
+
+    @property
+    def fits(self):
+        return self.need <= self.free
+
+
+def scan(home, before, plan, progress=None):
+    """Walks the home folder. Returns ({path: (stat, place on the drive)}, folders and files that couldn't be read)."""
+    found, lost, old_files, places = {}, set(), before["files"], {}
+    for path, e in old_files.items():
+        if "a" in e:  # only those with another name on the drive
+            real, there = path.split("/"), e["a"].split("/")
+            for i, (a, b) in enumerate(zip(real, there)):
+                if a != b:
+                    places["/".join(real[:i + 1])] = b
+    device, todo = home.look([])[1].st_dev, [([], "")]
+    while todo:
+        parts, there = todo.pop()
+        here = "/".join(parts)
+        try:
+            names = home.names(parts)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            if not parts:
+                raise Trouble("Your home folder can't be read. Nothing was changed.")
+            plan.not_copied.append((here + "/", "the folder can't be opened"))
+            lost.add(here)
+            continue
+        kept = []
+        for name in names:
+            path = f"{here}/{name}" if here else name
+            try:
+                kind, st = home.look([*parts, name])
+                if kind == "other" or not wanted([*parts, name], kind == "folder"):
+                    continue
+                if kind == "link":
+                    plan.links[path] = home.link([*parts, name])
+                elif st.st_dev != device:
+                    plan.not_copied.append((path, "it isn't on the same drive as your home folder"))
+                else:
+                    kept.append((name, path, kind, st))
+            except FileNotFoundError:
+                continue
+            except OSError:
+                plan.not_copied.append((path, "it can't be read"))
+                lost.add(path)
+                if path in old_files or path in places:
+                    kept.append((name, path, "lost", None))
+        # A file keeps the place it already has. "A.txt" and "a.txt" are one name for most USB drives, so one gets a mark
+        used = set()
+        kept.sort(key=lambda k: (k[1] not in places, k[1] not in old_files and k[1] not in before["folders"], k[0]))
+        for name, path, kind, st in kept:
+            place = places.get(path) or encode(name)
+            if fold(place) in used:
+                place = tagged(name, encode(name))
+            used.add(fold(place))
+            place = f"{there}/{place}" if there else place
+            if kind == "folder":
+                plan.folders[path] = [stat.S_IMODE(st.st_mode) & 0o777, st.st_mtime_ns]
+                todo.append(([*parts, name], place))
+            elif kind == "file":
+                found[path] = st, place
+        if progress:
+            progress(len(found))
+    return found, lost
+
+
+# ---------- drives ----------
+
+class Drive:
+    def __init__(self, path, name, fs="", size=0, read_only=False):
+        self.path, self.name, self.fs, self.size, self.read_only = path, name, fs, size, read_only
+        self.device = None
+
+    def free(self):
+        return shutil.disk_usage(self.path).free
+
+    def cluster(self):
+        """The smallest amount a file takes. Large on some sticks."""
+        try:
+            return min(max(os.statvfs(self.path).f_frsize, 512), 2 ** 25)
+        except (AttributeError, OSError):
+            return 4096
+
+    def limit(self):
+        return FAT_LIMIT if self.fs in ("vfat", "msdos", "fat", "fat32") else None
+
+    def alive(self):
+        """Still the same drive? If it's pulled out, its folder may stay behind on the system drive."""
+        try:
+            return os.stat(self.path).st_dev == self.device
+        except OSError:
+            return False
+
+    def hold(self):
+        self.device = os.stat(self.path).st_dev
+        return self
+
+
+def ask_lsblk():
+    try:
+        out = subprocess.run(["lsblk", "--json", "--bytes", "-o", "NAME,PATH,TYPE,TRAN,RM,RO,FSTYPE,LABEL,SIZE,MODEL,MOUNTPOINTS"],
+                             stdin=subprocess.DEVNULL, capture_output=True, timeout=20, env={**os.environ, "LC_ALL": "C.UTF-8"})
+        return json.loads(out.stdout)["blockdevices"] if out.returncode == 0 else []
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        raise Trouble("Couldn't look for drives.")
+
+
+def own_drive(path):
+    """Really a drive of its own right now, and not the one the home folder is on."""
+    try:
+        here = os.stat(path).st_dev
+        return here != os.stat(os.path.dirname(path)).st_dev and here != os.stat(home_folder()).st_dev
+    except OSError:
+        return False
+
+
+def drives():
+    """USB and removable drives that are open in Files. A drive with any part of the system on it is never in here."""
+    found = []
+    for disk in ask_lsblk():
+        parts, todo = [], [disk]
+        while todo:
+            part = todo.pop(0)
+            parts.append(part)
+            todo += part.get("children") or []
+        if disk.get("type") != "disk" or not (disk.get("tran") == "usb" or disk.get("rm") in (True, 1, "1")):
+            continue
+        places = [(part, p) for part in parts for p in part.get("mountpoints") or [] if p]
+        if any(not p.startswith(MEDIA) for _, p in places):
+            continue  # "/", "/boot", "[SWAP]" and so on: this computer runs from it
+        seen = set()
+        for part, p in places:
+            if id(part) in seen or not own_drive(p) or not os.access(p, os.R_OK | os.X_OK):
+                continue
+            seen.add(id(part))
+            name = part.get("label") or (disk.get("model") or "").strip() or os.path.basename(p)
+            read_only = part.get("ro") in (True, 1, "1") or not os.access(p, os.W_OK)
+            found.append(Drive(p, name, part.get("fstype") or "", int(part.get("size") or 0), read_only))
+    return found
+
+
+def find_drive(name):
+    found = drives()
+    if not found:
+        raise Trouble(PLUG_IN)
+    hits = [d for d in found if name.rstrip("/\\") == d.path] or [d for d in found if name == d.name]
+    if len(hits) > 1:
+        raise Trouble(f"Two drives are called '{shown(name)}'. Use the folder instead: {shown(hits[0].path)}")
+    if not hits:
+        raise Trouble(f"'{shown(name)}' isn't a USB drive that is ready. These are: " + ", ".join(f"'{shown(d.name)}'" for d in found))
+    return hits[0].hold()
+
+
+# ---------- the folder on the drive ----------
+
+def computer_id():
+    """Always the same for this computer, but doesn't give away its real number."""
+    try:
+        with open("/etc/machine-id", encoding="ascii") as f:
+            number = f.read().strip()
+    except (OSError, ValueError):
+        number = ""
+    return hashlib.sha256(f"kizz-backup {number or os.environ.get('HOSTNAME') or 'computer'}".encode()).hexdigest()[:8]
+
+
+def user_name():
+    return os.path.basename(home_folder()) or "user"
+
+
+def computer_name():
+    try:
+        return os.uname().nodename
+    except AttributeError:
+        return "this computer"
+
+
+ABOUT = """This is a backup made by kizzOS. The files in it are normal files.
+You can open and copy them on any computer, without kizzOS.
+
+Latest       the newest copy of every file
+Older        files that were changed or deleted later. The folder's name says which backup
+             they were part of last
+Lists        lets kizzOS find everything again. Please keep it
+New ...      only there if a backup was interrupted. The next one carries on with it
+
+If a name has something like %3A in it: some signs aren't possible on every drive, so they
+are written as a number there. %3A is a colon and %3F a question mark. A name with %~ and
+some letters is a file that only differed from another one in big and small letters.
+
+To get everything back on kizzOS, open "Backup" and pick "Get files back".
+Please don't change or rename things in here. Copy them out instead.
+
+Anyone who gets this drive can read these files.
+"""
+
+
+class Store:
+    """One computer's and user's backups on a drive."""
+
+    def __init__(self, drive, name):
+        self.drive, self.name = drive, name
+        self.top = os.path.join(drive.path, TOP, name)
+        self.latest, self.older, self.lists = (os.path.join(self.top, n) for n in ("Latest", "Older", "Lists"))
+        self.partial = os.path.join(self.top, PARTIAL)
+        self.fine = set()  # folders that are known to be real ones
+
+    # Every folder on the way has to be a real one. A link could lead to somebody's files
+
+    def marker(self):
+        try:
+            handle = os.open(os.path.join(self.top, MARKER), os.O_RDONLY | OPEN)
+            with os.fdopen(handle, "rb") as f:
+                data = json.loads(f.read(65536))
+            return data if isinstance(data, dict) and isinstance(data.get("kizz-backup"), int) else None
+        except (OSError, ValueError, RecursionError):
+            return None
+
+    def readable(self):
+        return all(real_folder(p) for p in (os.path.dirname(self.top), self.top, self.lists)) \
+            and all(real_folder(p) or not os.path.lexists(p) for p in (self.latest, self.older))
+
+    def create(self):
+        """Makes our folder, or checks that it's really ours."""
+        above, foreign = os.path.dirname(self.top), Trouble(f"There is already something called '{TOP}/{shown(self.name)}' on the drive that "
+                                                            "isn't a backup. It was left alone. Rename it, then try again.")
+        for folder in (above, self.top):
+            if not os.path.lexists(folder):
+                os.mkdir(folder, 0o755)
+            elif not real_folder(folder):
+                raise foreign
+        mark = self.marker()
+        if mark is None:
+            if set(os.listdir(self.top)) - {PARTIAL}:
+                raise foreign
+            self.write(MARKER, json.dumps({"kizz-backup": FORMAT, "computer": computer_name(), "user": user_name(),
+                                           "about": "Written by kizzOS Backup. This file shows that the folder is a backup."}, indent=1).encode())
+        elif mark["kizz-backup"] > FORMAT:
+            raise Trouble("This backup was made by a newer kizzOS. Update this computer first.")
+        for folder in (self.latest, self.older, self.lists):
+            if not os.path.lexists(folder):
+                os.mkdir(folder, 0o755)
+            elif not real_folder(folder):
+                raise foreign
+        if not os.path.lexists(os.path.join(self.top, README)):
+            self.write(README, ABOUT.replace("\n", "\r\n").encode())
+
+    def write(self, name, data):
+        """A small file of our own: complete under another name first."""
+        handle = os.open(self.partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | OPEN, 0o644)
+        with os.fdopen(handle, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        if hash_file(self.partial, fresh=True) != hashlib.sha256(data).hexdigest():
+            raise Trouble(f"The drive gave back something else than what was saved on it. {BROKEN}")
+        os.replace(self.partial, join(self.top, name))
+
+    def sure(self, top, path):
+        """The full path if all folders on the way are real ones, else None."""
+        folder = top
+        for part in path.split("/")[:-1]:
+            folder = os.path.join(folder, part)
+            if folder not in self.fine:
+                if not real_folder(folder):
+                    return None
+                self.fine.add(folder)
+        return join(top, path)
+
+    def seat(self, top, path):
+        """Makes the folders for a path. None if something else is in the way."""
+        folder = top
+        for part in path.split("/")[:-1]:
+            folder = os.path.join(folder, part)
+            if folder not in self.fine:
+                if not real_folder(folder):
+                    if os.path.lexists(folder):
+                        return None
+                    os.mkdir(folder, 0o755)
+                self.fine.add(folder)
+        return join(top, path)
+
+    # ---------- versions ----------
+
+    def versions(self):
+        """{number: name} of all finished backups, oldest first."""
+        return self.named(os.listdir(self.lists), ".json.gz") if real_folder(self.lists) else {}
+
+    def named(self, names, ending):
+        hits = ((VERSION.fullmatch(n[:len(n) - len(ending)]), n) for n in names if n.endswith(ending))
+        return dict(sorted((int(m[1]), m[0]) for m, _ in hits if m))
+
+    def old_folders(self):
+        """{number: name} of the folders in Older."""
+        if not real_folder(self.older):
+            return {}
+        return self.named([n for n in os.listdir(self.older) if real_folder(os.path.join(self.older, n))], "")
+
+    def new_folder(self, number):
+        return os.path.join(self.top, f"New {number:04d}")
+
+    def load(self, number, ending=".json.gz"):
+        """The list of a version, or None if it's damaged. What it says is checked, a drive can hold anything."""
+        name = (self.versions() if ending == ".json.gz" else self.named(os.listdir(self.lists), ending))[number]
+        try:
+            handle = os.open(os.path.join(self.lists, name + ending), os.O_RDONLY | OPEN)
+            with os.fdopen(handle, "rb") as f, gzip.open(f) as g:
+                data = json.loads(g.read())
+            whole = lambda n: type(n) is int
+            fine = bool(data["finished"] is True and whole(data["time"]) and data["number"] == number and VERSION.fullmatch(data["after"])
+                    and all(good_path(p) and good_path(e.get("a", p)) and whole(e["s"]) and whole(e["m"]) and whole(e["c"]) and whole(e["p"])
+                            and re.fullmatch(r"[0-9a-f]{64}", e["h"]) for p, e in data["files"].items())
+                    and all(good_path(p) and isinstance(t, str) and t and "\0" not in t for p, t in data["links"].items())
+                    and all(good_path(p) and whole(mode) and whole(at) for p, (mode, at) in data["folders"].items())
+                    and all(isinstance(h, str) for h in data["home"]) and isinstance(data["not_copied"], list))
+            return data if fine else None
+        except (OSError, EOFError, zlib.error, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            if not self.drive.alive():
+                raise
+            return None
+
+    def base(self):
+        """(newest readable list, can the files in Latest be trusted to belong to it)."""
+        numbers = sorted(self.versions(), reverse=True)
+        for n in numbers:
+            if data := self.load(n):
+                return data, n == numbers[0]
+        return {"files": {}, "folders": {}, "links": {}, "number": 0}, not numbers
+
+    def next_number(self):
+        return max([0, *self.versions(), *self.old_folders(), *self.named(os.listdir(self.lists), ".removing")]) + 1
+
+    def copies(self, number, e, path):
+        """All places where this file of that version can be, the most likely first."""
+        at = e.get("a", path)
+        tops = [os.path.join(self.older, name) for n, name in self.old_folders_once.items() if n >= number]
+        for top in [*tops, self.latest, *self.new_once]:
+            if real_folder(top) and (full := self.sure(top, at)):
+                with contextlib.suppress(FileNotFoundError):
+                    if stat.S_ISREG(os.lstat(full).st_mode) and not is_link(full):
+                        yield full
+
+    def ready_to_read(self):
+        self.old_folders_once = self.old_folders()
+        self.new_once = [self.new_folder(n) for n in self.versions() if os.path.isdir(self.new_folder(n))]
+
+    # ---------- moving files into place ----------
+
+    def settle(self):
+        """The second half of a backup, after its list was written: old files move to Older, new ones to Latest.
+        Can be cut off and started again anywhere."""
+        numbers = list(self.versions())
+        if not numbers or not os.path.lexists(self.new_folder(numbers[-1])):
+            return
+        number, new = numbers[-1], self.new_folder(numbers[-1])
+        data = self.load(number)
+        if not real_folder(new):
+            raise Trouble(IN_THE_WAY)
+        if data is None:
+            # That backup is lost, but its files aren't. The next one takes them over after comparing each with the original
+            return os.rename(new, self.new_folder(self.next_number()))
+        self.fine.clear()
+        keep, waiting = {fold(e.get("a", p)) for p, e in data["files"].items()}, tree(new)[0]
+        moving = {fold(p) for p in waiting}
+        aside = os.path.join(self.older, data["after"])
+        for path in tree(self.latest)[0]:
+            if fold(path) in keep and fold(path) not in moving:
+                continue
+            if not os.path.lexists(aside):
+                os.mkdir(aside, 0o755)
+            elif not real_folder(aside):
+                raise Trouble(IN_THE_WAY)
+            for i in range(1, 100):  # something can only be there already if the drive lost track of itself
+                there = self.seat(aside, path if i == 1 else f"{path} ({i})")
+                try:
+                    if there:
+                        move(join(self.latest, path), there)
+                        break
+                except FileExistsError:
+                    pass
+            else:
+                raise Trouble(IN_THE_WAY)
+        prune(self.latest)
+        self.fine.clear()
+        flush(self.top)
+        for path in waiting:
+            there = self.seat(self.latest, path)
+            if not there or os.path.lexists(there):
+                raise Trouble(IN_THE_WAY)
+            move(join(new, path), there)
+        flush(self.top)
+        prune(new, itself=True)
+        self.fine.clear()
+
+    # ---------- removing old versions ----------
+
+    def drop(self, victims):
+        """Removes these versions and the files only they need. Does nothing if any list can't be read."""
+        gone = {**self.named(os.listdir(self.lists), ".removing")}
+        victims = set(victims) - set(gone)
+        left = [n for n in self.versions() if n not in victims]
+        if not left or not victims and not gone:
+            return
+        folders = {n: {fold(p): p for p in tree(os.path.join(self.older, name))[0]} for n, name in self.old_folders().items()}
+
+        def place(number, key):
+            return next((n for n in folders if n >= number and key in folders[n]), None)
+
+        may_go = set()
+        for ending, numbers in ((".json.gz", victims), (".removing", gone)):
+            for n in numbers:
+                data = self.load(n, ending)
+                if data is None and ending == ".json.gz":
+                    return
+                for p, e in (data or {"files": {}})["files"].items():
+                    key = fold(e.get("a", p))
+                    if at := place(n, key):
+                        may_go.add((at, key))
+        for n in left:
+            data = self.load(n)
+            if data is None:
+                return
+            keys = {fold(e.get("a", p)) for p, e in data["files"].items()}
+            may_go = {(at, key) for at, key in may_go if not (key in keys and place(n, key) == at)}
+        names = self.versions()
+        for n in victims:  # from here on they don't count any more
+            os.rename(os.path.join(self.lists, names[n] + ".json.gz"), os.path.join(self.lists, names[n] + ".removing"))
+        flush(self.top)
+        self.fine.clear()
+        tops = {n: os.path.join(self.older, name) for n, name in self.old_folders().items()}
+        for at, key in sorted(may_go):
+            path = self.sure(tops[at], folders[at][key])
+            if path:
+                os.unlink(path)
+        for n in {at for at, _ in may_go}:
+            prune(tops[n], itself=True)
+        self.fine.clear()
+        for name in self.named(os.listdir(self.lists), ".removing").values():
+            os.unlink(os.path.join(self.lists, name + ".removing"))
+
+    def room(self, wanted_bytes):
+        """The oldest versions that would have to go for this many bytes, or None if that's not enough. Never the newest."""
+        numbers, sizes = list(self.versions()), {n: sum(tree(os.path.join(self.older, name))[0].values()) for n, name in self.old_folders().items()}
+        for i in range(1, len(numbers)):
+            # The files in Older/N are only needed by version N and earlier ones
+            if sum(size for n, size in sizes.items() if n < numbers[i]) >= wanted_bytes:
+                return numbers[:i]
+        return None
+
+
+def keepers(times):
+    """{number: time} -> the versions that stay: the newest 3, all of the last 30 days, then the newest of each month for a year,
+    then the newest of each year. Ages are counted from the newest backup."""
+    order = sorted(times, reverse=True)
+    if len(order) > 1 and times[order[0]] - times[order[1]] > 365 * 86400:
+        return set(order)  # the clock may be wrong, or it was a long break. Nothing goes this time
+    keep, seen = set(order[:KEEP_NEWEST]), set()
+    for n in order:
+        t = time.localtime(times[n])
+        age = (times[order[0]] - times[n]) / 86400
+        span = n if age <= KEEP_DAYS else (t.tm_year, t.tm_mon) if age <= 365 else (t.tm_year,)
+        if span not in seen:
+            seen.add(span)
+            keep.add(n)
+    return keep
+
+
+def version_time(name):
+    try:
+        return time.mktime(time.strptime(VERSION.fullmatch(name)[2], "%Y-%m-%d %H.%M"))
+    except (ValueError, OverflowError):
+        return 0
+
+
+def own_store(drive):
+    return Store(drive, f"{computer_id()}-{encode(user_name())}")
+
+
+def stores(drive):
+    """All backups on a drive, this computer's own first."""
+    own, above = own_store(drive).name, os.path.join(drive.path, TOP)
+    names = sorted(os.listdir(above), key=lambda n: (n != own, n)) if real_folder(above) else []
+    return [s for s in (Store(drive, n) for n in names) if s.readable() and s.versions()]
+
+
+# ---------- backing up ----------
+
+class Backup:
+    def __init__(self, drive, home=None, progress=None):
+        self.drive, self.home, self.bar = drive, home or Home(home_folder()), progress
+        self.store, self.done, self.total = own_store(drive), 0, 0
+
+    def tick(self, more=0):
+        self.done += more
+        if self.bar:
+            self.bar(self.done, self.total, f"{amount(min(self.done, self.total))} of {amount(self.total)} done")
+
+    def prepare(self):
+        """Finishes what an interrupted backup left, then says what there is to do."""
+        if self.drive.read_only:
+            raise Trouble(f"'{shown(self.drive.name)}' can only be read, so nothing can be saved on it.")
+        if os.path.lexists(self.store.top):
+            self.store.create()  # complains if the folder isn't ours
+            self.store.settle()
+            self.store.drop([])
+        plan, store = Plan(), self.store
+        ours = store.marker() is not None
+        before, trust = store.base() if ours else ({"files": {}, "folders": {}, "links": {}, "number": 0}, True)
+        there = {fold(p): size for p, size in tree(store.latest)[0].items()} if ours else {}
+        new = store.new_folder(store.next_number()) if ours else None
+        half = {fold(p): size for p, size in tree(new)[0].items()} if new and real_folder(new) else {}
+
+        def looking(n):
+            if self.bar:
+                self.bar(0, 0, f"Looking at your files: {n:,}")
+
+        found, lost = scan(self.home, before, plan, looking)
+        limit, cluster = self.drive.limit(), self.drive.cluster()
+        for path, (st, place) in found.items():
+            old = before["files"].get(path)
+            kept = old and old.get("a", path) == place and there.get(fold(place)) == old["s"]
+            if limit and st.st_size > limit:
+                self.leave_out(plan, path, f"it's {amount(st.st_size)}, and this kind of drive only takes files up to 4 GB", old if kept else None)
+                continue
+            plan.bytes += st.st_size
+            item = path, st, place, st.st_size
+            if kept and old["s"] == st.st_size:
+                if trust and (old["m"], old["c"]) == (st.st_mtime_ns, st.st_ctime_ns):
+                    plan.files[path] = {k: v for k, v in old.items() if k != "o"}
+                    continue
+                plan.check.append((*item, old))
+            else:
+                plan.copy.append(item)
+            if half.get(fold(place)) != st.st_size:
+                plan.need += -(-st.st_size // cluster) * cluster
+        # Something that can't be read right now isn't deleted. Its last copy stays part of the backup
+        for path, old in before["files"].items() if lost else ():
+            ups = path.split("/")
+            if path not in found and any("/".join(ups[:i]) in lost for i in range(1, len(ups) + 1)) and there.get(fold(old.get("a", path))) == old["s"]:
+                plan.files[path] = {**old, "o": 1}
+        for now, then in ((plan.links, before["links"]), (plan.folders, before["folders"])) if lost else ():
+            for path, what in then.items():
+                ups = path.split("/")
+                if any("/".join(ups[:i]) in lost for i in range(1, len(ups) + 1)):
+                    now.setdefault(path, what)
+        plan.free = self.drive.free()
+        if plan.copy or plan.check:
+            plan.need += SPARE
+        self.before, self.trust = before, trust
+        return plan
+
+    @staticmethod
+    def leave_out(plan, path, why, old):
+        if old:
+            plan.files[path] = {**old, "o": 1}
+            why += ". The copy from an earlier backup was kept"
+        plan.not_copied.append((path, why))
+
+    def read(self, path, st, write=None):
+        """Reads a file at home from start to end. Returns (hash, stat). Complains if it changed meanwhile."""
+        try:
+            f = self.home.open(path.split("/"))
+        except FileNotFoundError:
+            raise Deleted
+        except OSError:
+            raise CantRead("it can't be read")
+        with f:
+            first, h, size = self.home.stat(f), hashlib.sha256(), 0
+            if not stat.S_ISREG(first.st_mode) or (first.st_dev, first.st_ino) != (st.st_dev, st.st_ino):
+                raise CantRead("it changed while it was being copied")
+            if (limit := self.drive.limit()) and first.st_size > limit:
+                raise CantHold("it's too big for this kind of drive")
+            while True:
+                try:
+                    data = f.read(CHUNK)
+                except OSError:
+                    raise CantRead("it can't be read")
+                if not data:
+                    break
+                size += len(data)
+                h.update(data)
+                if write:
+                    write(data)
+                self.tick(len(data) if size <= st.st_size else 0)
+            last = self.home.stat(f)
+        mark = lambda s: (s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+        if mark(first) != mark(last) or size != last.st_size:
+            raise CantRead("it changed while it was being copied")
+        return h.hexdigest(), last
+
+    def copy_in(self, path, st, place):
+        """One file into the New folder: under another name, written out, read back and compared, then renamed."""
+        store = self.store
+        there = store.seat(self.new, place)
+        if there is None:  # left over from an interrupted backup, when this was a file and not a folder
+            self.clear_way(place)
+            there = store.seat(self.new, place)
+        with contextlib.suppress(FileNotFoundError):
+            left = os.lstat(there)
+            if stat.S_ISREG(left.st_mode) and not is_link(there) and left.st_size == st.st_size:
+                want, now = self.read(path, st)
+                if hash_file(there, fresh=True) == want:
+                    return want, now
+                self.done -= st.st_size
+            if real_folder(there):
+                self.clear_way(place, itself=True)
+        handle = os.open(store.partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | OPEN, 0o644)
+        with os.fdopen(handle, "wb", 0) as g:
+            def write(data):
+                view = memoryview(data)
+                while view:
+                    view = view[g.write(view):]
+            try:
+                want, now = self.read(path, st, write)
+            except OSError as e:
+                if e.errno == errno.EFBIG:
+                    raise CantHold("it's too big for this kind of drive")
+                raise
+            os.fsync(g.fileno())
+        if hash_file(store.partial, fresh=True) != want:
+            raise Trouble("The drive gave back something else than what was saved on it. " + BROKEN)
+        with contextlib.suppress(OSError):
+            os.utime(store.partial, ns=(now.st_mtime_ns, now.st_mtime_ns))
+        os.replace(store.partial, there)
+        return want, now
+
+    def clear_way(self, place, itself=False):
+        """Only inside the unfinished New folder, which holds nothing but second copies."""
+        parts = place.split("/")
+        for i in range(1, len(parts) + itself):
+            path = join(self.new, "/".join(parts[:i]))
+            if real_folder(path):
+                if i == len(parts):
+                    for p in tree(path)[0]:
+                        os.unlink(join(path, p))
+                    prune(path, itself=True)
+            elif os.path.lexists(path):
+                os.unlink(path)
+        self.store.fine.clear()
+
+    def one(self, plan, path, st, place, old=None):
+        """Copies one file, or finds out that it didn't really change. Tries twice."""
+        for again in (False, True):
+            start = self.done
+            try:
+                if again:
+                    st = self.look_again(path)
+                if old and old["s"] == st.st_size:
+                    want, now = self.read(path, st)
+                    if want == old["h"] and (self.trust or hash_file(join(self.store.latest, place)) == want):
+                        return self.enter(plan, path, now, place, want)
+                    self.done = start
+                want, now = self.copy_in(path, st, place)
+                self.fresh[fold(place)] = now.st_size
+                return self.enter(plan, path, now, place, want)
+            except Deleted:
+                self.done = start + st.st_size
+                return
+            except CantRead as e:
+                why = str(e)
+                self.done = start
+            except CantHold as e:
+                why = str(e)
+                break
+            except OSError as e:
+                if e.errno not in BAD_NAME or not self.drive.alive():
+                    raise
+                why = "the drive can't take its name"
+                break
+        self.done = start + st.st_size
+        self.leave_out(plan, path, why, old or self.old_copy(path, place))
+
+    def look_again(self, path):
+        try:
+            kind, st = self.home.look(path.split("/"))
+        except FileNotFoundError:
+            raise Deleted
+        except OSError:
+            raise CantRead("it can't be read")
+        if kind != "file":
+            raise Deleted
+        return st
+
+    def old_copy(self, path, place):
+        old = self.before["files"].get(path)
+        with contextlib.suppress(OSError):
+            if old and old.get("a", path) == place and os.lstat(join(self.store.latest, place)).st_size == old["s"]:
+                return old
+
+    @staticmethod
+    def enter(plan, path, st, place, want):
+        e = {"s": st.st_size, "m": st.st_mtime_ns, "c": st.st_ctime_ns, "p": stat.S_IMODE(st.st_mode) & 0o777, "h": want}
+        plan.files[path] = e if place == path else {**e, "a": place}
+
+    def run(self, plan):
+        """Does what the plan says. Returns the finished list."""
+        store = self.store
+        if not plan.fits:
+            raise Trouble(self.no_room(plan))
+        store.create()
+        number, self.fresh = store.next_number(), {}
+        self.new = store.new_folder(number)
+        if not os.path.lexists(self.new):
+            os.mkdir(self.new, 0o755)
+        elif not real_folder(self.new):
+            raise Trouble(IN_THE_WAY)
+        store.fine.clear()
+        self.done, self.total = 0, sum(i[3] for i in plan.copy) + sum(i[3] for i in plan.check)
+        for path, st, place, _, *old in plan.copy + plan.check:
+            if not self.drive.alive():
+                raise OSError(errno.ENODEV, "the drive is gone")
+            self.tick()
+            self.one(plan, path, st, place, *old)
+        # Everything new is on the drive. Look once more that it's complete, then write the list. That makes it count
+        for path in tree(self.new)[0]:
+            if fold(path) not in self.fresh:
+                os.unlink(join(self.new, path))
+        flush(store.top)
+        if {fold(p): size for p, size in tree(self.new)[0].items()} != self.fresh or not self.drive.alive():
+            raise Trouble("The drive lost some of the new files. " + BROKEN)
+        names, at = {**store.old_folders(), **store.versions()}, int(time.time())
+        data = {"finished": True, "number": number, "time": at, "after": names[max(names)] if names else "0000 1970-01-01 00.00",
+                "home": sorted({self.home.top, os.path.expanduser("~")}), "files": plan.files, "links": plan.links, "folders": plan.folders,
+                "not_copied": plan.not_copied}
+        name = f"{number:04d} {time.strftime('%Y-%m-%d %H.%M', time.localtime(at))}"
+        store.write(f"Lists/{name}.json.gz", gzip.compress(json.dumps(data).encode("ascii"), 6))
+        flush(store.top)
+        store.settle()
+        versions = store.versions()
+        store.drop(set(versions) - keepers({n: version_time(v) for n, v in versions.items()}))
+        flush(store.top)
+        return data
+
+    def no_room(self, plan):
+        return (f"This needs {amount(plan.need)}, but '{shown(self.drive.name)}' only has {amount(plan.free)} free. "
+                "Free up space on it or use a bigger drive. Your earlier backups weren't touched.")
+
+
+@contextlib.contextmanager
+def plain_errors(drive):
+    """Turns what can go wrong with the drive into plain words."""
+    try:
+        yield
+    except (KeyboardInterrupt, Stopped):
+        raise Trouble("Stopped. " + (CARRIES_ON if stores_quietly(drive) else "The next backup carries on where this one stopped."))
+    except OSError as e:
+        if not drive.alive():
+            raise Trouble("The drive was taken out before the backup was finished. If you had a good backup on it, that one is still fine. "
+                          "Plug it in, open it once in Files, and start again. It carries on where it stopped.")
+        if e.errno in FULL:
+            raise Trouble("The drive is full. " + (CARRIES_ON if stores_quietly(drive) else "Free up space on it or use a bigger drive."))
+        if e.errno == errno.EROFS:
+            raise Trouble("The drive doesn't allow changes any more. It may have errors. Take it out safely, plug it in and try again.")
+        raise Trouble(f"Something went wrong: {e.strerror or 'unknown reason'}. Earlier backups on the drive weren't changed.")
+
+
+def stores_quietly(drive):
+    try:
+        return bool(own_store(drive).versions())
+    except OSError:
+        return False
+
+
+@contextlib.contextmanager
+def only_one():
+    """Two backups at once would get in each other's way."""
+    os.makedirs(state_folder(), mode=0o700, exist_ok=True)
+    with open(os.path.join(state_folder(), "lock"), "w") as f:
+        if fcntl:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise Trouble("A backup is already running.")
+        yield
+
+
+@contextlib.contextmanager
+def awake():
+    """The computer doesn't go to sleep by itself meanwhile. Ends with this program, whatever happens."""
+    try:
+        p = subprocess.Popen(["systemd-inhibit", "--what=sleep:idle", "--who=Backup", "--why=Backing up your files", "cat"],
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        p = None
+    try:
+        yield
+    finally:
+        if p:
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                p.stdin.close()
+                p.wait(5)
+
+
+# ---------- what this computer remembers ----------
+
+def last_backup():
+    try:
+        with open(os.path.join(state_folder(), "last.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if type(data["time"]) is int and isinstance(data["drive"], str) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def remember(drive, data):
+    """Only for showing it. If this fails, the backup is still good."""
+    note = {"time": data["time"], "drive": drive.name, "files": len(data["files"]), "not_copied": len(data["not_copied"])}
+    path = os.path.join(state_folder(), "last.json")
+    with contextlib.suppress(OSError):
+        with open(path + ".new", "w", encoding="utf-8") as f:
+            json.dump(note, f)
+        os.replace(path + ".new", path)
+
+
+def status_text():
+    last = last_backup()
+    if not last:
+        return "No backup yet."
+    return f"Last backup: {moment_text(last['time'])}, on '{shown(last['drive'])}'."
+
+
+def result_text(data, drive):
+    text = f"The backup is finished. {files_text(len(data['files']))} {'is' if len(data['files']) == 1 else 'are'} safe on '{shown(drive.name)}'."
+    if data["not_copied"]:
+        n = len(data["not_copied"])
+        text += f"\n\n{n} {'thing' if n == 1 else 'things'} couldn't be copied."
+    return text
+
+
+def list_text(rows):
+    return "\n".join(f"{shown(path)}: {why}" for path, why in rows)
+
+
+def plan_text(plan, drive):
+    new = len(plan.copy) + len(plan.check)
+    if not new:
+        return f"Nothing new to copy. All {files_text(plan.count)} are already on '{shown(drive.name)}'. A new version is still noted."
+    return (f"You have {files_text(plan.count)} to keep safe. {files_text(new)} {'is' if new == 1 else 'are'} new or changed.\n"
+            f"This needs up to {amount(plan.need)} on '{shown(drive.name)}'. {amount(plan.free)} is free"
+            + (", so it fits." if plan.fits else ", so it doesn't fit."))
+
+
+# ---------- getting files back ----------
+
+def named(name, note, folder):
+    """"letter.odt" -> "letter (note).odt". Hidden files get the note at the very end, so that programs don't load the old one too."""
+    stem, ending = (name, "") if folder else os.path.splitext(name)
+    if len(os.fsencode(ending)) > 40:
+        stem, ending = name, ""
+    room_left = 255 - len(os.fsencode(f" ({note}) 99{ending}"))
+    while len(os.fsencode(stem)) > room_left:
+        stem = stem[:-1]
+    return stem, ending
+
+
+class Restore:
+    def __init__(self, store, number, home=None, progress=None, now=None):
+        self.store, self.number, self.home, self.bar = store, number, home or home_folder(), progress
+        self.data = store.load(number)
+        if self.data is None:
+            raise Trouble("The list of this version is damaged. Pick another version. You can also open the drive in Files and copy "
+                          f"what you need from the folder '{TOP}'.")
+        store.ready_to_read()
+        t = time.localtime(now or time.time())
+        self.note = f"before restore {t.tm_mday} {time.strftime('%b %H.%M', t)}"
+        self.instead, self.made = {}, []
+        self.back, self.same, self.kept, self.failed = 0, 0, [], []
+
+    def pick(self, path, settings=True):
+        """All files, links and folders at or below a path."""
+        hit = lambda p: (not path or p == path or p.startswith(path + "/")) and (settings or not p.startswith("."))
+        return tuple({p: v for p, v in self.data[kind].items() if hit(p)} for kind in ("files", "links", "folders"))
+
+    def folder(self, parts):
+        """The folder at home for these parts, made if needed. If a file or a link is there, another name is used."""
+        here = self.home
+        for i, part in enumerate(parts):
+            key = tuple(parts[:i + 1])
+            if key not in self.instead:
+                want = os.path.join(here, part)
+                for n in range(1, 100):
+                    path = want if n == 1 else f"{want} (from backup)" + ("" if n == 2 else f" {n - 1}")
+                    if real_folder(path):
+                        break
+                    if not os.path.lexists(path):
+                        os.mkdir(path, 0o700)
+                        self.made.append(("/".join(key), path))
+                        break
+                self.instead[key] = path
+            here = self.instead[key]
+        return here
+
+    def aside(self, target, hidden):
+        """Gives what is there now another name. Returns it."""
+        parent, name = os.path.split(target)
+        stem, ending = named(name, self.note, hidden or real_folder(target))
+        for n in range(1, 100):
+            kept = os.path.join(parent, f"{stem} ({self.note}){'' if n == 1 else f' {n}'}{ending}")
+            try:
+                move(target, kept)
+                return kept
+            except FileExistsError:
+                pass
+        raise CantRead("there are too many restored copies already")
+
+    def place(self, fresh, target, hidden):
+        """Puts a finished copy in its place. What was there is kept, and comes back if this doesn't work."""
+        kept = self.aside(target, hidden) if os.path.lexists(target) else None
+        try:
+            move(fresh, target)
+        except OSError:
+            if kept:
+                move(kept, target)
+            raise
+        if kept:
+            self.kept.append(kept)
+        self.back += 1
+
+    def fetch(self, path, e, folder):
+        """A checked copy next to where it goes. Returns (path of it, is it complete)."""
+        damaged = None
+        for source in self.store.copies(self.number, e, path):
+            handle, fresh = tempfile.mkstemp(prefix=".kizz-restore-", dir=folder)
+            keep = False
+            try:
+                h, size = hashlib.sha256(), 0
+                with os.fdopen(handle, "wb") as g:
+                    try:
+                        with os.fdopen(os.open(source, os.O_RDONLY | OPEN), "rb") as f:
+                            while data := f.read(CHUNK):
+                                h.update(data)
+                                size += len(data)
+                                self.write(g, data)
+                    except OSError:
+                        if not self.store.drive.alive():
+                            raise
+                        size = -1  # the drive can't read it any more
+                    g.flush()
+                    os.fsync(g.fileno())
+                if h.hexdigest() == e["h"] and size == e["s"]:
+                    keep = True
+                    return fresh, True
+                if size > 0 and not damaged:
+                    damaged, keep = fresh, True
+            finally:
+                if not keep:
+                    os.unlink(fresh)
+                if damaged and damaged != fresh and (keep or sys.exc_info()[0]):
+                    os.unlink(damaged)
+        return damaged, False
+
+    @staticmethod
+    def write(g, data):
+        try:
+            g.write(data)
+        except OSError as e:
+            raise Trouble("There isn't enough free space on this computer. What is already back stays."
+                          if e.errno in FULL else "This computer's drive reported a problem. What is already back stays.")
+
+    def file(self, path, e):
+        *above, name = path.split("/")
+        hidden, folder = path.startswith("."), self.folder(above)
+        target = os.path.join(folder, name)
+        if os.path.lexists(target) and not is_link(target) and stat.S_ISREG(os.lstat(target).st_mode) \
+                and os.lstat(target).st_size == e["s"] and hash_file(target) == e["h"]:
+            self.same += 1
+            return
+        fresh, complete = self.fetch(path, e, folder)
+        if not fresh:
+            raise CantRead("its copy is missing or damaged on the drive")
+        try:
+            os.utime(fresh, ns=(e["m"], e["m"]))
+            os.chmod(fresh, e["p"] & 0o777 | 0o400)  # never brings back a file that runs with somebody else's rights
+            if complete:
+                self.place(fresh, target, hidden)
+            else:
+                stem, ending = named(name, "damaged copy", False)
+                self.place(fresh, os.path.join(folder, f"{stem} (damaged copy){ending}"), hidden)
+                self.failed.append((path, "its copy on the drive is damaged. What could be read is next to it as \"damaged copy\""))
+        finally:
+            with contextlib.suppress(OSError):
+                if os.path.lexists(fresh):
+                    os.unlink(fresh)
+
+    def link(self, path, to):
+        *above, name = path.split("/")
+        for old in sorted(self.data["home"], key=len, reverse=True):  # the user may have another name now
+            if to == old or old and to.startswith(old + "/"):
+                to = self.home + to[len(old):]
+                break
+        folder = self.folder(above)
+        target = os.path.join(folder, name)
+        if is_link(target) and os.readlink(target) == to:
+            self.same += 1
+            return
+        if os.path.lexists(target) and not is_link(target):
+            raise CantRead("it's a link to another place, and there is something with this name now, which was left alone")
+        box = tempfile.mkdtemp(prefix=".kizz-restore-", dir=folder)
+        try:
+            os.symlink(to, os.path.join(box, "link"))
+            self.place(os.path.join(box, "link"), target, path.startswith("."))
+        finally:
+            with contextlib.suppress(OSError):
+                if os.path.lexists(os.path.join(box, "link")):
+                    os.unlink(os.path.join(box, "link"))
+            os.rmdir(box)
+
+    def run(self, path, settings=True):
+        files, links, folders = self.pick(path, settings)
+        if not (files or links or folders):
+            raise Trouble(f"'{shown(path)}' isn't in this version.")
+        need = sum(e["s"] for p, e in files.items() if not os.path.lexists(join(self.home, p)) or os.lstat(join(self.home, p)).st_size != e["s"])
+        if need + 200 * MB > shutil.disk_usage(self.home).free and need:
+            raise Trouble(f"This needs {amount(need)}, and this computer doesn't have that much free space. Nothing was changed.")
+        total, done = sum(e["s"] for e in files.values()), 0
+        jobs = [(p, self.file, e) for p, e in files.items()] + [(p, self.link, to) for p, to in links.items()] \
+            + [(p, lambda p, _: self.folder(p.split("/")), None) for p in folders]
+        for p, job, what in jobs:
+            if self.bar:
+                self.bar(done, total, f"{amount(done)} of {amount(total)} done")
+            if not self.store.drive.alive():
+                raise Trouble("The drive was taken out. What is already back stays. Plug it in, open it once in Files, and do this again for the rest.")
+            try:
+                job(p, what)
+            except CantRead as e:
+                self.failed.append((p, str(e)))
+            except OSError as e:
+                if e.errno in FULL:
+                    raise Trouble("There isn't enough free space on this computer. What is already back stays.")
+                if self.store.drive.alive():
+                    self.failed.append((p, f"it couldn't be put back ({e.strerror or 'unknown reason'})"))
+                else:
+                    self.failed.append((p, "the drive was taken out"))
+            done += what["s"] if isinstance(what, dict) else 0
+        for p, place in reversed(self.made):  # deepest last made, so first done
+            mode, at = self.data["folders"].get(p, (0o755, None))
+            with contextlib.suppress(OSError):
+                if at is not None:
+                    os.utime(place, ns=(at, at))
+                os.chmod(place, mode & 0o777 | 0o700)
+        return self
+
+    def text(self):
+        if self.made and not (self.back or self.failed or self.same):
+            return "The folder is back."
+        if not self.back and not self.failed:
+            return "Nothing to do. What you have now is the same as in the backup."
+        lines = [f"{files_text(self.back)} put back." if self.back else "Nothing was put back."]
+        if self.same:
+            lines.append(f"{files_text(self.same)} {'was' if self.same == 1 else 'were'} already the same.")
+        if len(self.kept) == 1:
+            lines.append(f"What you had before is still there. It's now called '{short(os.path.basename(self.kept[0]))}'.")
+        elif self.kept:
+            lines.append(f"{files_text(len(self.kept))} you had before are still there, next to the others. Their names say '{self.note}'.")
+        if self.failed:
+            lines.append(f"{files_text(len(self.failed))} couldn't be put back.")
+        return "\n".join(lines)
+
+
+def inside(path):
+    """The user's path, starting in the home folder. "" for all of it."""
+    home = home_folder()
+    path = path.replace(os.sep, "/")
+    for top in (home, os.path.expanduser("~")):
+        top = top.replace(os.sep, "/")
+        if path == top or path.startswith(top + "/"):
+            path = path[len(top) + 1:]
+            break
+    path = re.sub(r"/+", "/", path).removeprefix("./").rstrip("/")
+    if path in ("", "."):
+        return ""
+    if path.startswith("/") or not good_path(path):
+        raise Trouble("That isn't in your home folder.")
+    return path
+
+
+def find_version(drive, text):
+    """"7" for this computer's own, or "<computer>-<user>/7"."""
+    found = stores(drive)
+    if not found:
+        raise Trouble("There is no backup on this drive.")
+    name, _, number = text.rpartition("/")
+    own = own_store(drive).name
+    hits = [s for s in found if s.name == (name or own)] or ([] if name or len(found) > 1 else found)
+    if not hits or not number.isdecimal() or int(number) not in hits[0].versions():
+        raise Trouble("That version isn't on the drive. See: kizz-backup list DRIVE")
+    return hits[0], int(number)
+
+
+# ---------- windows (kdialog, already part of the system) ----------
+
+def dialog(*args):
+    try:
+        out = subprocess.run(["kdialog", "--title", TITLE, *args], capture_output=True, text=True, errors="replace")
+    except OSError:
+        raise SystemExit("The windows can't open because kdialog is missing. See: kizz-backup --help")
+    return out.returncode, out.stdout.strip()
+
+
+def menu(text, items):
+    """items are names. Returns the number of the picked one, or None."""
+    code, pick = dialog("--menu", text, *[x for i, name in enumerate(items) for x in (str(i), f" {name}" if name.startswith("-") else name)])
+    return int(pick) if code == 0 and pick.isdecimal() and int(pick) < len(items) else None
+
+
+class Progress:
+    def __init__(self, text):
+        out = subprocess.run(["kdialog", "--title", TITLE, "--progressbar", text, "100"], capture_output=True, text=True).stdout.split()
+        self.ref, self.last = out[:2], 0
+        self.call("showCancelButton", "true")
+
+    def call(self, *args):
+        if len(self.ref) != 2:
+            return ""
+        try:
+            return subprocess.run(["qdbus-qt6", *self.ref, *args], capture_output=True, text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
+    def __call__(self, done, total, text):
+        if time.time() - self.last < 0.5:
+            return
+        self.last = time.time()
+        if self.call("wasCancelled") == "true":
+            raise Stopped
+        self.call("setLabelText", text)
+        self.call("Set", "org.kde.kdialog.ProgressDialog", "value", str(min(done, total) * 100 // max(total, 1)))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.call("close")
+
+
+def pick_drive():
+    found = drives()
+    if not found:
+        raise Trouble(PLUG_IN)
+    if len(found) == 1:
+        return found[0].hold()
+    pick = menu("Which drive?", [f"{short(d.name)} ({amount(d.size)})" for d in found])
+    return None if pick is None else found[pick].hold()
+
+
+def window_backup():
+    drive = pick_drive()
+    if not drive:
+        return
+    with only_one(), awake(), plain_errors(drive):
+        with Progress("Looking at your files. This can take a minute.") as bar:
+            job = Backup(drive, progress=bar)
+            plan = job.prepare()
+        if not plan.fits:
+            going = job.store.room(plan.need - plan.free) if job.store.marker() else None
+            if not going:
+                raise Trouble(job.no_room(plan))
+            oldest = "the oldest version" if len(going) == 1 else f"the {len(going)} oldest versions"
+            if dialog("--warningcontinuecancel", f"{plan_text(plan, drive)}\n\nRemove {oldest} of your files from the drive to make room? "
+                      "Your newest backup stays.", "--continue-label", "Remove and back up")[0]:
+                return
+            job.store.drop(going)
+            plan.free = drive.free()
+        else:
+            told = os.path.join(state_folder(), "told")
+            text = plan_text(plan, drive) + "\n\nNothing else on the drive is changed. Close your programs first, so their files are complete."
+            if not os.path.exists(told):
+                text += f"\n\n{ANYONE}"
+            if dialog("--yesno", text, "--yes-label", "Back up now", "--no-label", "Cancel")[0]:
+                return
+            with contextlib.suppress(OSError), open(told, "w"):
+                pass
+        with Progress("Copying your files.") as bar:
+            job.bar = bar
+            data = job.run(plan)
+        remember(drive, data)
+    text = result_text(data, drive) + "\n\nBefore you unplug the drive, remove it safely in Files."
+    if data["not_copied"]:
+        dialog("--detailedsorry", text, list_text(data["not_copied"]))
+    else:
+        dialog("--msgbox", text)
+
+
+def window_restore():
+    drive = pick_drive()
+    if not drive:
+        return
+    found = stores(drive)
+    if not found:
+        raise Trouble(f"There is no backup on '{shown(drive.name)}'.")
+    store, own = found[0], own_store(drive).name
+    if len(found) > 1 or store.name != own:
+        marks = [s.marker() or {} for s in found]
+        pick = menu("Whose files?", [f"{short(m.get('user', s.name))} on {'this computer' if s.name == own else short(m.get('computer', 'another computer'))}"
+                                     for s, m in zip(found, marks)])
+        if pick is None:
+            return
+        store = found[pick]
+    versions = sorted(store.versions().items(), reverse=True)
+    pick = menu("From which backup?", [moment_text(version_time(name)) + (" (newest)" if i == 0 else "") for i, (_, name) in enumerate(versions)])
+    if pick is None:
+        return
+    job, day = Restore(store, versions[pick][0]), moment_text(version_time(versions[pick][1]))
+    chosen = browse(job.data, day)
+    if chosen is None:
+        return
+    path, settings = chosen
+    what = f"'{short(path.rsplit('/', 1)[-1])}'" if path else "all your files and app settings" if settings else "all your files"
+    more = "\n\nClose your programs first. Afterwards, restart the computer." if not path and settings else ""
+    if dialog("--yesno", f"Put back {what} from {day}?\n\nNothing you have now is replaced. If a file is different now, it stays next to the old one "
+              f"under a new name.{more}", "--yes-label", "Put back", "--no-label", "Cancel")[0]:
+        return
+    with awake(), Progress("Putting your files back.") as bar:
+        job.bar = bar
+        try:
+            job.run(path, settings)
+        except (Stopped, KeyboardInterrupt):
+            raise Trouble("Stopped. What is already back stays.")
+    if job.failed:
+        dialog("--detailedsorry", job.text(), list_text(job.failed))
+    else:
+        dialog("--msgbox", job.text())
+
+
+def children(data, path):
+    """(folders, files) directly inside a folder of a version."""
+    start, folders, files = path + "/" if path else "", set(), set()
+    for kind in ("folders", "files", "links"):
+        for p in data[kind]:
+            if p.startswith(start):
+                name, more, _ = p[len(start):].partition("/")
+                (folders if more or kind == "folders" else files).add(name)
+    order = lambda names: sorted(names, key=lambda n: (n.startswith("."), n.casefold()))
+    return order(folders), order(files - folders)
+
+
+def browse(data, day):
+    """Lets the user walk through a version. Returns (path, with settings), or None."""
+    path, page = "", 0
+    while True:
+        folders, files = children(data, path)
+        rows = [("into", n) for n in folders] + [("file", n) for n in files]
+        items = [("all", "All my files"), ("settings", "All my files and app settings")] if not path else \
+            [("up", "◂ Back"), ("folder", "✓ Put this whole folder back")]
+        items += rows[page * SHOWN_AT_ONCE:(page + 1) * SHOWN_AT_ONCE]
+        if len(rows) > (page + 1) * SHOWN_AT_ONCE:
+            items.append(("more", f"▸ Show more ({len(rows) - (page + 1) * SHOWN_AT_ONCE:,})"))
+        label = {"into": lambda n: f"▸ {short(n)}", "file": lambda n: f"    {short(n)}"}
+        pick = menu(f"Your files from {day}. {'What do you want back?' if not path else 'In: ' + short(path)}",
+                    [label[kind](n) if kind in label else n for kind, n in items])
+        if pick is None:
+            return None
+        kind, name = items[pick]
+        if kind == "more":
+            page += 1
+            continue
+        if kind in ("all", "settings"):
+            return "", kind == "settings"
+        if kind == "folder":
+            return path, True
+        if kind == "file":
+            return f"{path}/{name}" if path else name, True
+        path, page = (path.rpartition("/")[0] if kind == "up" else f"{path}/{name}" if path else name), 0
+
+
+def window():
+    while True:
+        pick = menu(status_text(), ["Back up now", "Get files back"])
+        if pick is None:
+            return 0
+        try:
+            [window_backup, window_restore][pick]()
+        except Trouble as e:
+            dialog("--sorry", str(e))
+        except Stopped:
+            pass
+        except OSError as e:
+            dialog("--sorry", f"That didn't work: {e.strerror or 'unknown reason'}.")
+
+
+# ---------- command ----------
+
+def command(a):
+    if a.action == "status":
+        last = last_backup()
+        print(json.dumps({"last": last, "text": status_text()}) if a.json else status_text())
+    elif a.action == "drives":
+        found = drives()
+        for d in found:
+            print(f"{shown(d.name)}: {amount(d.free())} free of {amount(d.size)}, {shown(d.path)}" + (" (can only be read)" if d.read_only else ""))
+        if not found:
+            print(PLUG_IN)
+    elif a.action == "run":
+        drive = find_drive(a.drive)
+        with only_one(), awake(), plain_errors(drive):
+            job = Backup(drive)
+            plan = job.prepare()
+            print(plan_text(plan, drive), flush=True)
+            if not plan.fits and a.make_room and job.store.marker() and (going := job.store.room(plan.need - plan.free)):
+                job.store.drop(going)
+                plan.free = drive.free()
+                print(f"Removed old versions: {len(going)}")
+            data = job.run(plan)
+            remember(drive, data)
+        print(result_text(data, drive))
+        if data["not_copied"]:
+            print(list_text(data["not_copied"]))
+        print(ANYONE)
+    elif a.action == "list":
+        drive = find_drive(a.drive)
+        own, found = own_store(drive).name, stores(drive)
+        for s in found:
+            for n, name in sorted(s.versions().items(), reverse=True):
+                print(f"{n if s.name == own else f'{s.name}/{n}'}  {moment_text(version_time(name))}")
+        if not found:
+            print("There is no backup on this drive.")
+    elif a.action == "restore":
+        store, number = find_version(find_drive(a.drive), a.version)
+        job = Restore(store, number).run(inside(a.path), not a.no_settings)
+        print(job.text())
+        if job.failed:
+            print(list_text(job.failed))
+            return 1
+    return 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="kizz-backup", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="action")
+    sub.add_parser("window")
+    sub.add_parser("status").add_argument("--json", action="store_true")
+    sub.add_parser("drives")
+    r = sub.add_parser("run")
+    r.add_argument("drive")
+    r.add_argument("--make-room", action="store_true")
+    sub.add_parser("list").add_argument("drive")
+    b = sub.add_parser("restore")
+    for name in ("drive", "version", "path"):
+        b.add_argument(name)
+    b.add_argument("--no-settings", action="store_true")
+    a = p.parse_args(argv)
+    if me() == 0:
+        print("Run this as yourself, not as admin.", file=sys.stderr)
+        return 2
+    try:
+        return window() if a.action in (None, "window") else command(a)
+    except Trouble as e:
+        print(e, file=sys.stderr)
+        return 3
+    except KeyboardInterrupt:
+        print("Stopped.", file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())

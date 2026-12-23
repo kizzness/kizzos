@@ -1,0 +1,31 @@
+# Kizz Backup on drives with real formats: stopped in the middle, pulled out in the middle, and everything back again
+name: Backup on real drive formats
+on:
+  push:
+    branches: ["backup-*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  drive:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [ext4, btrfs, exfat, vfat, ntfs, offered]
+    name: drive (${{ matrix.kind }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Get the tools for drives
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q dmsetup btrfs-progs exfatprogs dosfstools ntfs-3g
+          sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" || echo "::warning::No extra kernel parts, so some formats may be missing"
+      - name: The quick tests on Linux too
+        run: PYTHONDONTWRITEBYTECODE=1 python3 tests/kizz-backup/test_kizz_backup.py
+      - name: Back up, interrupt, pull out, get everything back
+        run: sudo python3 tests/kizz-backup/real.py ${{ matrix.kind }}
+      - name: What the kernel said
+        if: failure()
+        run: sudo dmesg | tail -40

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Backup
+Comment=Copy your files to a USB drive and get them back
+Exec=/usr/bin/kizz-backup
+Icon=org.kizzos.backup
+Terminal=false
+Categories=System;Utility;
+Keywords=backup;restore;usb;file history;save;copy;

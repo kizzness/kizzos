@@ -813,6 +813,21 @@ def note(path):
         os.close(fd)
 
 
+def check_backup():
+    """From the note kizz-backup leaves. Having no backup is never a warning: it's up to the user."""
+    try:
+        last = note(os.path.join(home(), ".local", "state", "kizz-backup", "last.json"))
+    except FileNotFoundError:
+        return "ok", "No backup yet."
+    except (OSError, ValueError, RecursionError):
+        last = None
+    at = last.get("time") if isinstance(last, dict) else None
+    if type(at) is not int or not 0 < at < 2 ** 40 or not isinstance(last.get("drive"), str):
+        return unknown("the last backup")
+    year = "" if time.localtime(at).tm_year == time.localtime(now()).tm_year else time.strftime(" %Y", time.localtime(at))
+    return "ok", f"Last backup: {time.localtime(at).tm_mday} {time.strftime('%b', time.localtime(at))}{year}, on '{plain(last['drive'], 40)}'."
+
+
 def went_back():
     """The note kizzos-startcheck leaves after three failed starts: None without a note, else the day or an empty text."""
     if not os.path.lexists(WENT_BACK):
@@ -1047,7 +1062,8 @@ def check_heat():
 
 CHECKS = [("space", "Free space", check_space), ("drive", "Drive", check_drive), ("battery", "Battery", check_battery),
           ("updates", "Updates", check_updates), ("restart", "Restart", check_restart), ("version", "System version", check_version),
-          ("services", "Background services", check_services), ("memory", "Memory", check_memory), ("heat", "Temperature", check_heat)]
+          ("services", "Background services", check_services), ("memory", "Memory", check_memory), ("heat", "Temperature", check_heat),
+          ("backup", "Backup", check_backup)]
 
 
 def health():
@@ -1062,7 +1078,7 @@ def health():
         checks.append({"id": name, "name": title, "status": status, "text": text, "detail": more[0] if more else "", "action": action})
     bad = [c for c in checks if c["status"] in ("notice", "problem")]
     blind = [c["name"].lower() for c in checks if c["status"] == "unknown"]
-    if len(blind) == len(checks):
+    if all(c["status"] == "unknown" for c in checks if c["id"] != "backup"):  # that one says nothing about the computer
         summary = "Couldn't check anything."
     else:
         summary = f"{things(len(bad))} to look at." if bad else "No problems found."
