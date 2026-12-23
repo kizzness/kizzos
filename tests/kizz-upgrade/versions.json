@@ -2,10 +2,10 @@
   "tag": "ghcr.io/kizzness/kizzos:testing",
   "from": {
     "released": {
-      "name": "kizzOS 0.5",
-      "image": "ghcr.io/kizzness/kizzos@sha256:e97ea3e9b876980b9fe17a8171f0e5b6aa6aa30fab7daa315e99bbd80eac7c29",
+      "name": "kizzOS 0.6",
+      "image": "ghcr.io/kizzness/kizzos@sha256:a4343c8f0897bab0fff293d78532c1f405429cd7adca9875f879471ce35009a5",
       "follows": "ghcr.io/kizzness/kizzos:testing",
-      "commit": "7b32a96",
+      "commit": "437d0c9",
       "look": "4",
       "look_file": ".config/kizzos-taskbar-version"
     },
@@ -17,7 +17,7 @@
     }
   },
   "to": {
-    "name": "kizzOS 0.6",
+    "name": "kizzOS 0.7",
     "look": "4",
     "look_file": ".config/kizzos-taskbar-version",
     "widgets": ["org.kizzos.start", "org.kizzos.taskbarpop"],
