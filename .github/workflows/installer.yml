@@ -18,7 +18,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Make the installer
         run: |
-          sudo podman run --rm -v "$PWD:/w" registry.fedoraproject.org/fedora:45 bash /w/installer/build.sh
+          # The startup part for UEFI is a small drive image, and mounting that needs loop devices
+          sudo podman run --rm --privileged -v /dev:/dev -v "$PWD:/w" registry.fedoraproject.org/fedora:45 bash /w/installer/build.sh
           sha256sum kizzos-installer.iso | tee kizzos-installer.iso.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
