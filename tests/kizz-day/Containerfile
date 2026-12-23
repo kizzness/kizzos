@@ -1,0 +1,9 @@
+# Test-only copy of the image with a user that signs in by itself, for a day without touching anything. Never uploaded.
+# Build it from the folder tests
+ARG IMAGE
+FROM ${IMAGE}
+COPY test-user.sh /tmp/test-user.sh
+RUN bash /tmp/test-user.sh && rm /tmp/test-user.sh
+COPY kizz-day/clock.sh /usr/libexec/kizz-test-clock
+COPY kizz-day/clock.service /usr/lib/systemd/system/kizz-test-clock.service
+RUN systemctl enable kizz-test-clock.service

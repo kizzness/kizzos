@@ -54,6 +54,22 @@ if mode == "memory":
     print(*re.findall(r"memory: [^\r\n]*", text), sep="\n")
     sys.exit(0 if "memory: done" in text else "The measurement didn't finish")
 
+if mode == "day":
+    # Another test image, see kizz-day. Nobody touches it; the mouse only keeps the screen from locking, except at the end of each hour
+    begun, text = time.time(), ""
+    while time.time() - begun < 5 * 3600 + 600:
+        time.sleep(60)
+        minute = int(time.time() - begun) // 60
+        text = log.read_text(errors="replace") if log.exists() else ""
+        if minute % 60 < 40 or minute % 60 >= 55:
+            mouse(0.5, 0.4 + minute % 2 * 0.1)
+        if minute % 60 == 30:
+            shot(f"day-{minute}-minutes")
+        if "day: done" in text:
+            break
+    print(*re.findall(r"day: [^\r\n]*", text), sep="\n")
+    sys.exit(0 if "day: done" in text else "The day didn't end")
+
 if mode == "slow":
     # Another test image, see kizz-slow. It answers in the log; the moving mouse keeps the screen from locking
     for i in range(480):

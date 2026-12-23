@@ -1,0 +1,45 @@
+name: A day without touching it
+# Lists who a kizzOS machine talks to by itself. Uses an image that is already built and uploads no image
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: The image, sha256:...
+        required: true
+  push:
+    branches: ["day-*"]
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # 0.9
+  DIGEST: ${{ inputs.digest || 'sha256:be0b6ecb5cd3be6b1705a6eff90684cb6990a67f828ba373fd232fda76656f26' }}
+jobs:
+  day:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Free up disk space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - name: Get the test tools and the image
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "That isn't a digest"; exit 1; }
+          sudo podman pull -q "ghcr.io/kizzness/kizzos@$DIGEST" & pull=$!
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 ovmf
+          wait $pull
+      - name: Leave it alone for a day
+        run: |
+          sudo podman build --layers=false --build-arg IMAGE="ghcr.io/kizzness/kizzos@$DIGEST" -t localhost/kizz-day -f tests/kizz-day/Containerfile tests
+          sudo bash tests/boot.sh localhost/kizz-day day day
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-day
+          path: shots/
+          if-no-files-found: ignore

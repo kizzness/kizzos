@@ -1,0 +1,12 @@
+[Unit]
+Description=Test only: lets a day and a week pass
+After=graphical.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/bash /usr/libexec/kizz-test-clock
+StandardOutput=file:/dev/ttyS0
+StandardError=inherit
+
+[Install]
+WantedBy=graphical.target
