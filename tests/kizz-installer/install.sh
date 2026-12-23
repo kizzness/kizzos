@@ -31,5 +31,13 @@ else
   start_machine installs "$out"; watch installs 600 "installer: done" || true
   sleep 60; python3 "$here/watch.py" "$PWD/installs.sock" "$out" installs-end "$(cat installs.pid)" 15 || true
   grep -a 'installer: ' "$out/installs-serial.log" || true
+  if ! grep -aq 'installer: done' "$out/installs-serial.log"; then
+    echo "The check said nothing. What the installed system wrote down:"
+    pid=$(cat installs.pid); kill "$pid"; while kill -0 "$pid" 2>/dev/null; do sleep 1; done
+    loop=$(losetup -Pf --show installs.raw); mkdir -p look; mount -o ro,subvolid=5 "${loop}p3" look; ls look
+    journalctl --no-pager -q -D "$(find look -type d -path '*log/journal' | head -1)" > "$out/installs-journal.txt" || true
+    grep -iE 'kizz-check|avc.*denied|preset|Failed' "$out/installs-journal.txt" | head -60 || true
+    umount look; losetup -d "$loop"
+  fi
   grep -aq 'installer: done' "$out/installs-serial.log" && ! grep -aq 'installer: FAIL' "$out/installs-serial.log"
 fi
