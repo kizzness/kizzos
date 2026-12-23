@@ -2,7 +2,7 @@
 
 A snapshot is what upgrade.py read from the machine. A value that couldn't be read is None, and None never passes.
 """
-PASSED, FAILED, NOT_CHECKED = "passed", "FAILED", "NOT CHECKED"
+PASSED, FAILED, NOT_CHECKED, ACCEPTED = "passed", "FAILED", "NOT CHECKED", "accepted"
 TASKBAR = "org.kde.plasma.icontasks"
 OWN = [("shortcuts", "Own keyboard shortcuts"), ("colours", "Chosen colour scheme"), ("note", "File in the home folder")]
 
@@ -38,7 +38,8 @@ class Report:
             return f"FAILED: {failed} checks failed, {unchecked} were not checked"
         if unchecked:
             return f"PASSED, BUT INCOMPLETE: {unchecked} checks were not made"
-        return "PASSED: everything was checked"
+        accepted = self.count(ACCEPTED)
+        return "PASSED: everything was checked" + (f", {accepted} known failures of the test machine were accepted" if accepted else "")
 
     def text(self):
         out = [self.verdict()]
@@ -166,13 +167,35 @@ def new_parts(report, after, expect):
     report.check("Window frame", value_problem(expect["frame"], after.get("frame")))
 
 
-def services(report, failed, before, allowed=()):
-    """failed and before are lists of names, or None when they couldn't be read"""
+# Failures that come from the virtual machine. The sentence has to be in the service's log for every failed attempt
+VM_ONLY = {
+    "mcelog.service": ("CPU is unsupported", "mcelog doesn't support the processor of this test machine"),
+    "grub-boot-success.service": ("Creating tmpfile failed: Read-only file system",
+                                  "this test disk has /boot on the root partition, where it's read-only"),
+}
+
+
+def vm_reason(name, log, boot, root):
+    """Why this failure is accepted, or an empty text. boot and root are the devices of /boot and the root partition"""
+    sentence, reason = VM_ONLY.get(name, ("", ""))
+    if not sentence or not log or log.count(sentence) < max(1, log.count("Failed with result")):
+        return ""
+    if name == "grub-boot-success.service" and not (boot and boot == root):
+        return ""
+    return reason
+
+
+def services(report, failed, before, allowed=(), accepted=None):
+    """failed and before are lists of names, or None when they couldn't be read. accepted: name and reason"""
+    accepted = accepted or {}
     if failed is None:
         report.check("No failed services", "the list couldn't be read")
         return
-    known = [f"{s} (it also failed before the update)" if s in (before or []) else s for s in failed if s not in allowed]
-    report.check("No failed services", ", ".join(known))
+    known = [f"{s} (it also failed before the update)" if s in (before or []) else s
+             for s in failed if s not in allowed and s not in accepted]
+    report.check("No other failed services" if accepted else "No failed services", ", ".join(known))
+    for s, reason in accepted.items():
+        report.add(ACCEPTED, f"Service {s} failed", reason)
     for s in failed:
         if s in allowed:
             report.add(NOT_CHECKED, f"Service {s}", "it failed, and this run was told to accept that")

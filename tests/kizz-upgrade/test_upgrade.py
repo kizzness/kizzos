@@ -186,9 +186,17 @@ class Laptop:
         if "flatpak list" in c:
             return "md.obsidian.Obsidian\ncom.dec05eba.gpu_screen_recorder"
         if "is-failed" in c:
-            return "" if "--user" in c else None
+            return "" if ("--user" in c) != ("mcelog" in c) else None
         if "ExecMainStatus" in c:
-            return "Result=exit-code\nExecMainStatus=1\nno such device"
+            return "Result=exit-code\nExecMainStatus=1"
+        if c.startswith("findmnt"):
+            return "/dev/vda2" if self.fault == "vm, own /boot" and "/boot" in c else "/dev/vda3"
+        if "journalctl" in c and "-u " in c:
+            if self.fault == "vm, other reason" or "guard" in c:
+                return "no such device\nFailed with result 'exit-code'."
+            return ("CPU is unsupported" if "mcelog" in c else "Creating tmpfile failed: Read-only file system") + "\nFailed with result 'exit-code'."
+        if "--failed" in c and self.fault.startswith("vm"):
+            return ("grub-boot-success" if "--user" in c else "mcelog") + ".service loaded failed failed x"
         if "--failed" in c:
             return "kizz-guard.service loaded failed failed x" if self.fault == "service" and "--user" in c and self.booted == NEW else ""
         if "skopeo inspect" in c:
@@ -288,8 +296,25 @@ class Flow(unittest.TestCase):
     def test_reason_of_a_failed_service_is_in_the_result(self):
         for route in ("0.2", "fedora"):
             report, _, _ = play("service", rollback=False, route=route)
-            self.assertIn("Why kizz-guard.service failed\n  Result=exit-code\n  ExecMainStatus=1\n  no such device", report.text())
+            self.assertIn("Why kizz-guard.service failed\n  Result=exit-code\n  ExecMainStatus=1\n  no such device\n  Failed with result", report.text())
             self.assertEqual(report.text().count("Why kizz-guard.service failed"), 1)
+
+    def test_failures_of_the_test_machine_are_accepted_with_their_reason(self):
+        for route, times in (("0.2", 6), ("fedora", 4)):
+            report, _, _ = play("vm", route=route)
+            self.assertTrue(report.verdict().startswith("PASSED: everything was checked, "), report.text())
+            self.assertIn("accepted: Service mcelog.service failed: mcelog doesn't support the processor", report.text())
+            self.assertEqual(names(report, "accepted").count("Service grub-boot-success.service failed"), times)
+            self.assertNotIn("No failed services", names(report, "passed"))
+
+    def test_other_reasons_for_the_same_services_fail(self):
+        for route in ("0.2", "fedora"):
+            report, _, _ = play("vm, other reason", route=route)
+            self.assertIn("No failed services", names(report, "FAILED"))
+            self.assertEqual(names(report, "accepted"), [])
+            report, _, _ = play("vm, own /boot", route=route)
+            failed = [detail for status, name, detail in report.lines if status == "FAILED"]
+            self.assertTrue(failed and all("grub-boot-success" in d and "mcelog" not in d for d in failed), failed)
 
     def test_accepted_service_is_reported_as_not_checked(self):
         report, _, _ = play("service", rollback=False, allow=["kizz-guard.service"])
@@ -349,6 +374,18 @@ class Comparison(unittest.TestCase):
         more["desktop"]["panels"][0]["widgets"].append({"id": 50, "type": "new"})
         self.assertIn("unexpected new", compare.widgets_problem(self.snap(), more))
         self.assertEqual(compare.widgets_problem(self.snap(), more, ["new"]), "")
+
+    def test_accepted_reasons_are_narrow(self):
+        ro, cpu, end = "Creating tmpfile failed: Read-only file system\n", "CPU is unsupported\n", "Failed with result 'exit-code'.\n"
+        reason = lambda name, log, boot="/dev/vda3": compare.vm_reason(name + ".service", log, boot, "/dev/vda3")
+        self.assertTrue(reason("grub-boot-success", ro + end))
+        self.assertTrue(reason("mcelog", cpu + end + cpu + end))
+        for wrong in (reason("grub-boot-success", ro + end, "/dev/vda2"), reason("grub-boot-success", ro + end, ""),
+                      reason("grub-boot-success", ro + end + "other\n" + end), reason("grub-boot-success", cpu + end),
+                      reason("mcelog", ro + end), reason("mcelog", ""), reason("mcelog", None),
+                      reason("bootloader-update", ro + end), reason("kizz-guard", cpu + end)):
+            self.assertEqual(wrong, "")
+        self.assertEqual(compare.vm_reason("grub-boot-success.service", ro + end, "", ""), "")
 
     def test_empty_report_is_not_a_pass(self):
         self.assertTrue(compare.Report().verdict().startswith("FAILED"))

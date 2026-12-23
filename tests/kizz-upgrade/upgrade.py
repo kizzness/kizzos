@@ -246,19 +246,28 @@ def failed_services(m):
     return found
 
 
+def device(m, folder):
+    code, out, _ = m.run(f"findmnt -nvo SOURCE {folder} | tail -n 1")
+    return out.strip() if code == 0 else ""
+
+
 def services(m, report, failed, before, allowed=()):
     """Checks for failed services and puts the end of each one's log in the result file"""
-    compare.services(report, failed, before, allowed)
+    accepted, logs = {}, {}
     for name in failed or []:
         quoted = shlex.quote(name)
-        said = ""
         for scope, user in (("", None), ("--user ", USER)):  # it's one of the system's or one of the user's
-            state = m.run(f"systemctl {scope}is-failed --quiet {quoted}", user)[0]
-            if state == 0:
-                said = m.run(f"systemctl {scope}show {quoted} -p Result -p ExecMainStatus; "
-                             f"journalctl {scope}-b -u {quoted} -o cat --no-pager | tail -20", user)[1].strip()
+            if m.run(f"systemctl {scope}is-failed --quiet {quoted}", user)[0] == 0:
+                show = m.run(f"systemctl {scope}show {quoted} -p Result -p ExecMainStatus", user)[1].strip()
+                log = m.run(f"journalctl {scope}-b -u {quoted} -o cat --no-pager", user)[1].strip()
+                logs[name] = "\n".join([show] + log.splitlines()[-20:]).strip()
+                reason = compare.vm_reason(name, log, device(m, "/boot"), device(m, "/sysroot"))
+                if reason and name not in allowed:
+                    accepted[name] = reason
                 break
-        report.note(f"Why {name} failed", said or "its log couldn't be read")
+    compare.services(report, failed, before, allowed, accepted)
+    for name in failed or []:
+        report.note(f"Why {name} failed", logs.get(name) or "its log couldn't be read")
 
 
 def snapshot(m, version, apps=True):
@@ -480,6 +489,7 @@ def other_look(m, report, args, v, state):
     log_in_again(m)
     chosen = snapshot(m, v["to"], state["apps"])
     evidence(m, args.out, "7-other-look", chosen)
+    services(m, report, chosen["failed"], state["before"]["failed"], args.allow_failed)
 
     def same(now, when):
         report.check(f"Pinned apps {when}", compare.pins_problem(compare.pins(chosen), compare.pins(now)))
@@ -491,10 +501,12 @@ def other_look(m, report, args, v, state):
     back = snapshot(m, v["from"], state["apps"])
     evidence(m, args.out, "7-other-look-back", back)
     same(back, f"with {look} in the old version")
+    services(m, report, back["failed"], state["before"]["failed"], args.allow_failed)
     other_version(m, report, "Returning to the new version", args.new)
     again = snapshot(m, v["to"], state["apps"])
     evidence(m, args.out, "7-other-look-again", again)
     same(again, f"with {look} after returning")
+    services(m, report, again["failed"], state["before"]["failed"], args.allow_failed)
 
 
 # ---- the laptop's own route: plain Fedora with an account, switched to kizzOS
@@ -578,6 +590,7 @@ def fedora_second_login(m, report, args, v, state):
     second = snapshot(m, v["to"], state["apps"])
     evidence(m, args.out, "4-second-login", second)
     compare.unchanged(report, state["after"], second)
+    services(m, report, second["failed"], state["failed"], args.allow_failed)
 
 
 def back_to_fedora(m, report, args, v, state):
@@ -592,6 +605,7 @@ def back_to_fedora(m, report, args, v, state):
     report.check("The desktop stays on", "" if shell(m) else "it isn't running any more")
     report.check("The account and its file", compare.value_problem(state["account"], account(m)))
     evidence(m, args.out, "5-fedora-again")
+    services(m, report, failed_services(m), state["failed"], args.allow_failed)
     usable(m, report, "in plain Fedora")
 
 
@@ -601,6 +615,7 @@ def forward_again(m, report, args, v, state):
     evidence(m, args.out, "6-kizzos-again", again)
     report.check("The account and its file", compare.value_problem(state["account"], account(m)))
     compare.unchanged(report, state["after"], again)
+    services(m, report, again["failed"], state["failed"], args.allow_failed)
     usable(m, report, "in kizzOS again")
 
 
