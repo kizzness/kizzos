@@ -3,7 +3,8 @@ Description=Put the logos of installed apps on the kizzOS icon disc
 After=kizzos-keep-looks.service
 
 [Service]
-Type=oneshot
+# Not oneshot: the startup would wait for it
+Type=exec
 Nice=15
 IOSchedulingClass=idle
 # Flatpak changes several files one after another
