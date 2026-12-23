@@ -4,7 +4,7 @@ ConditionPathExists=/boot/grub2/grub.cfg
 RequiresMountsFor=/boot
 
 [Service]
-Type=oneshot
+Type=exec
 PrivateMounts=yes
 ExecStart=/usr/libexec/kizzos-bootmenu
 Nice=10

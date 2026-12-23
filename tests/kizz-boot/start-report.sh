@@ -5,6 +5,8 @@
 count=/var/lib/kizz-test-starts
 n=$(( $(cat $count 2>/dev/null || echo 0) + 1 )); echo $n > $count; sync
 for _ in $(seq 120); do pgrep -u tester -x plasmashell > /dev/null && there=yes && break; sleep 1; done
+# The second start with kizz.menu pretends that it went wrong: nothing marks it as good
+if [ "$n" = 2 ] && grep -q kizz.menu /proc/cmdline; then systemctl stop kizzos-bootmenu.service; fi
 sleep 8
 # Only now: the text login on this line comes when the startup screen has ended, and hangs up everything opened before it
 for _ in $(seq 40); do pgrep -x plymouthd > /dev/null || break; sleep 1; done; sleep 5
@@ -26,10 +28,12 @@ echo "start: GRUB's notes: $(grub2-editenv /boot/grub2/grubenv list 2>&1 | tr '\
 last=2; grep -q kizz.once /proc/cmdline && last=1; grep -q kizz.repeat /proc/cmdline && last=8
 if grep -q kizz.menu /proc/cmdline; then
   last=3
-  [ "$n" = 1 ] || grub2-editenv /boot/grub2/grubenv list | grep -qx boot_success=0 || echo "start: FAIL GRUB didn't take the mark away"
+  env=/boot/grub2/grubenv
+  # GRUB takes the mark of the start before away. Before that, the first start waits until it's there
+  [ "$n" != 2 ] || grub2-editenv $env list | grep -qx kizz_good=0 || echo "start: FAIL GRUB didn't take the mark away"
   if [ "$n" = 1 ]; then
-    systemctl --user -M tester@ start grub-boot-success.service
-    grub2-editenv /boot/grub2/grubenv list | grep -qx boot_success=1 || echo "start: FAIL the good start couldn't be marked"
+    for _ in $(seq 60); do grub2-editenv $env list | grep -qx kizz_good=1 && break; sleep 2; done
+    grub2-editenv $env list | grep -qx kizz_good=1 || echo "start: FAIL the good start wasn't marked"
   fi
 fi
 pgrep -x plymouthd > /dev/null && echo "start: FAIL the startup screen's program is still running"

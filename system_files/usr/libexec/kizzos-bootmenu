@@ -2,8 +2,9 @@
 # Hides the startup menu after a good start, so "Booting ..." isn't shown. It comes back by itself after a start that
 # didn't get to a desktop, and with Esc right after switching on. The older version stays in it either way.
 #
-# Only adds custom.cfg, a file GRUB's own settings read if it's there. Fedora's grub-boot-success marks a good start two
-# minutes after signing in. GRUB takes the mark away again, and for that it has to be able to write to the drive.
+# Only adds custom.cfg, a file GRUB's own settings read if it's there. When a desktop has been up for half
+# a minute, this writes down kizz_good=1. GRUB takes that away at the next start, so it has to be able to write to the drive.
+# Fedora's own boot_success is no help: it's written as a normal user, and /boot is read-only on these systems.
 boot=${KIZZ_BOOT:-/boot}
 file=$boot/grub2/custom.cfg
 mark="# Written by kizzOS"
@@ -22,16 +23,21 @@ part=$boot/grub2/.kizz-custom.cfg
 if ! : 2>/dev/null > "$part"; then echo "/boot can't be written to. The startup menu stays as it is."; exit 0; fi
 cat > "$part" <<EOF
 $mark (kizzos-bootmenu). Changes here are overwritten. Delete the first line to keep your own
-if [ "\${boot_success}" = "1" -o "\${menu_hide_ok}" = "1" ]; then
+if [ "\${kizz_good}" = "1" ]; then
   if [ "\${timeout}" = "1" -o "\${timeout}" = "5" ]; then
     set timeout_style=hidden
     set timeout=1
   fi
 fi
-if [ "\${boot_success}" = "1" ]; then
-  set boot_success=0
-  save_env boot_success
+if [ "\${kizz_good}" = "1" ]; then
+  set kizz_good=0
+  save_env kizz_good
 fi
 EOF
-if cmp -s "$part" "$file"; then rm -f "$part"; exit 0; fi
-chmod 0644 "$part" && { sync "$part" 2>/dev/null || sync; } && mv -f "$part" "$file" && echo "The startup menu hides after a good start."
+if cmp -s "$part" "$file"; then rm -f "$part"
+else chmod 0644 "$part" && { sync "$part" 2>/dev/null || sync; } && mv -f "$part" "$file" && echo "The startup menu hides after a good start."; fi
+[ "${1:-}" != write ] || exit 0
+
+# Someone may sign in hours later, or not at all
+until ps -C plasmashell -o etimes= | awk '$1 >= 30 { found = 1 } END { exit !found }'; do sleep 10; done
+grub2-editenv "$boot/grub2/grubenv" set kizz_good=1 && echo "This was a good start."
