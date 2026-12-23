@@ -116,7 +116,7 @@ bash /ctx/windows.sh
 # Name. ID and ID_LIKE stay as they are ("fedora-remix", like "fedora") so apps and drivers still recognise the system
 sed -i \
   -e 's|^NAME=.*|NAME="kizzOS"|' \
-  -e 's|^PRETTY_NAME=.*|PRETTY_NAME="kizzOS 0.8"|' \
+  -e 's|^PRETTY_NAME=.*|PRETTY_NAME="kizzOS 0.9"|' \
   -e 's|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME="kizzos"|' \
   /usr/lib/os-release
 grep -q '^PRETTY_NAME="kizzOS' /usr/lib/os-release
