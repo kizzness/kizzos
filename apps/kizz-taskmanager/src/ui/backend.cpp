@@ -24,6 +24,15 @@ QString qs(const std::string &s)
     return QString::fromStdString(s);
 }
 
+// Keeps "480 MB" together when a sentence wraps.
+QString sentence(const std::string &s)
+{
+    QString out = qs(s);
+    for (const QString &unit : {u" MB"_s, u" GB"_s})
+        out.replace(unit, QChar(QChar::Nbsp) + unit.mid(1));
+    return out;
+}
+
 double steadySeconds()
 {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -301,7 +310,7 @@ QVariantMap Backend::verdict() const
         : m_verdict.fix.kind == FixKind::CloseLeftovers        ? "leftovers"
         : m_verdict.fix.kind == FixKind::LowerPriority         ? "lower"
                                                                : "";
-    return {{u"headline"_s, qs(m_verdict.headline)}, {u"reason"_s, qs(m_verdict.reason)}, {u"level"_s, QLatin1StringView(level)},
+    return {{u"headline"_s, qs(m_verdict.headline)}, {u"reason"_s, sentence(m_verdict.reason)}, {u"level"_s, QLatin1StringView(level)},
             {u"fix"_s, qs(m_verdict.fix.label)}, {u"fixKind"_s, QLatin1StringView(kind)}, {u"fixApp"_s, qs(m_verdict.fix.app)}};
 }
 
@@ -370,7 +379,7 @@ QVariantMap Backend::detail() const
     bool lowered = true;
     for (const Proc &p : a->procs)
         lowered = lowered && (p.raw.nice >= Actions::kLowNice || p.kind == ProcKind::Wrapper);
-    return {{u"key"_s, m_selected}, {u"name"_s, qs(a->name)}, {u"icon"_s, icon(a->icon)}, {u"doing"_s, qs(e.doing)}, {u"why"_s, qs(e.why)},
+    return {{u"key"_s, m_selected}, {u"name"_s, qs(a->name)}, {u"icon"_s, icon(a->icon)}, {u"doing"_s, sentence(e.doing)}, {u"why"_s, qs(e.why)},
             {u"lose"_s, qs(e.lose)}, {u"unseen"_s, qs(e.unseen)}, {u"canAct"_s, canAct(*a)}, {u"paused"_s, a->paused},
             {u"leftovers"_s, static_cast<int>(a->leftovers.size())}, {u"allLeft"_s, a->leftovers.size() == a->procs.size()},
             {u"lowered"_s, lowered}, {u"vram"_s, a->vram.known > 0 && a->vram.value > 0 ? qs(formatBytes(a->vram.value)) : QString()}};
@@ -381,7 +390,7 @@ QVariantList Backend::guard() const
     QVariantList out;
     if (m_frame)
         for (const GuardNote &n : guardNotes(*m_frame))
-            out.append(QVariantMap{{u"key"_s, qs(n.app)}, {u"name"_s, qs(n.name)}, {u"icon"_s, icon(n.icon)}, {u"text"_s, qs(n.text)}, {u"would"_s, qs(n.would)}});
+            out.append(QVariantMap{{u"key"_s, qs(n.app)}, {u"name"_s, qs(n.name)}, {u"icon"_s, icon(n.icon)}, {u"text"_s, sentence(n.text)}, {u"would"_s, qs(n.would)}});
     return out;
 }
 
@@ -391,7 +400,7 @@ QVariantList Backend::history() const
     for (const HistoryMinute &m : m_history.minutes(QDateTime::currentSecsSinceEpoch())) {
         const QString time = QDateTime::fromSecsSinceEpoch(m.minute * 60).toString(u"h:mm AP"_s);
         out.append(QVariantMap{{u"time"_s, time}, {u"seen"_s, m.seen}, {u"mem"_s, m.memPercent / 100.0}, {u"cpu"_s, m.cpuPercent.value_or(0) / 100.0},
-                               {u"slow"_s, History::wasSlow(m)}, {u"text"_s, qs(History::describe(m))}});
+                               {u"slow"_s, History::wasSlow(m)}, {u"text"_s, sentence(History::describe(m))}});
     }
     return out;
 }

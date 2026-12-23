@@ -128,7 +128,7 @@ Frame frame(const std::string &scene)
     f.sys.swapTotal = static_cast<uint64_t>(8 * 1024 * MB);
     f.sys.swapFree = static_cast<uint64_t>((calm ? 8.0 : 5.9) * 1024 * MB);
     f.sys.swapIsZram = true;
-    f.sys.cpu = calm ? 11 : 43;
+    f.sys.cpu = calm ? 19 : 43;
     f.sys.gpu = calm ? 6 : 29;
     f.sys.netRxBps = calm ? 0.2 * MB : 5.1 * MB;
     f.sys.netTxBps = 0.1 * MB;

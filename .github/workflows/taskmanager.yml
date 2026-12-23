@@ -89,7 +89,7 @@ jobs:
           kizz-taskmanager --demo --scene calm --tab guard --screenshot shots/guard-calm.png
           kizz-taskmanager --demo --dialog close --screenshot shots/dialog-close.png
           kizz-taskmanager --demo --dialog force --screenshot shots/dialog-force.png
-          kizz-taskmanager --demo --size 680x460 --screenshot shots/apps-small.png
+          kizz-taskmanager --demo --size 760x460 --screenshot shots/apps-small.png
           kizz-taskmanager --demo --size 1500x900 --screenshot shots/apps-large.png
           kizz-taskmanager --screenshot shots/apps-real.png
 

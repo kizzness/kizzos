@@ -251,11 +251,11 @@ ColumnLayout {
                 property bool keyed: false
                 onActiveFocusChanged: if (activeFocus) keyed = true
                 Component.onCompleted: { forceActiveFocus(); keyed = false }
-                Keys.onPressed: event => { keyed = true; event.accepted = false }
                 Accessible.role: Accessible.List
                 Accessible.name: "Apps"
 
                 function step(by) {
+                    keyed = true
                     Backend.selectNext(by)
                     const row = Backend.rowOf(Backend.selected)
                     if (row >= 0)
