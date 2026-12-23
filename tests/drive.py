@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Moves the mouse, presses keys and takes screenshots of a test machine through QEMU's QMP socket."""
-import pathlib, sys, time
+import pathlib, re, sys, time
 
 from screen import Screen
 
@@ -32,7 +32,7 @@ text = ""
 for i in range(1, 15):  # what someone sees while the computer starts
     time.sleep(3)
     shot(f"0-start-{i * 3:02}s")
-for _ in range(80):
+for _ in range(150):
     time.sleep(5)
     text = log.read_text(errors="replace") if log.exists() else ""
     if "KIZZ-REPORT-END" in text:
@@ -109,6 +109,13 @@ corner("aqua")
 start("kizz-style set bare"); time.sleep(8); corner("bare")
 start("kizz-style set mix"); time.sleep(8); s.edge(0.5); time.sleep(3); shot("16-mix-again"); corner("mix")
 
+# File History: the right-click menu of a file and of a folder, and both windows
+start("kizz-test-open"); shot("17b-history-files"); keys("compose"); time.sleep(2); shot("17c-history-file-menu"); keys("esc"); time.sleep(1)
+keys("esc"); time.sleep(1); keys("alt", "up"); time.sleep(3); keys("compose"); time.sleep(2); shot("17d-history-folder-menu"); keys("esc"); time.sleep(1)
+keys("alt", "f4"); time.sleep(2)
+start("kizz-test-window"); shot("17e-history-versions"); keys("ret"); time.sleep(3); shot("17f-history-buttons"); keys("esc"); time.sleep(2); keys("esc"); time.sleep(2)
+start("kizz-test-missing"); shot("17g-history-deleted"); keys("esc"); time.sleep(2)
+
 # Lock, unlock with the password, log out, log in again
 keys("meta_l", "l"); time.sleep(5); shot("18-lock")
 mouse(0.4, 0.4); time.sleep(0.3); mouse(0.5, 0.45); time.sleep(2); shot("18b-lock-password")
@@ -135,3 +142,5 @@ report = text.partition("KIZZ-REPORT-START")[2].partition("KIZZ-REPORT-END")[0]
 print(report)
 if "desktop: running" not in report:
     sys.exit("The desktop did not start")
+if "history: FAIL" in report or not re.search(r"^history: \d+ passed, 0 failed", report, re.M):
+    sys.exit("File History didn't pass, see the lines with FAIL above")

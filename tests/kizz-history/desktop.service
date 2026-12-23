@@ -1,0 +1,16 @@
+[Unit]
+Description=Test only: gives the home folders their own part of the drive
+DefaultDependencies=no
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=systemd-user-sessions.service display-manager.service kizz-history.service kizz-history.timer kizzos-keep-looks.service kizzos-start-count.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/libexec/kizz-test-history before
+StandardOutput=append:/run/kizz-test-history.log
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target
