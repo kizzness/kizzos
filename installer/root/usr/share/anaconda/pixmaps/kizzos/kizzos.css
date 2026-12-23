@@ -66,3 +66,7 @@ AnacondaLayoutIndicator #anaconda-layout-label, AnacondaLayoutIndicator image { 
 button:disabled label { background-color: transparent; }
 link, *:link, button.link label { color: #ff9aa6; }
 separator { background-color: #58434a; }
+/* The links on the drive page are fixed to dark blue inside the installer, so they get a light button */
+revealer button.flat { background-image: none; background-color: #f1dfe2; }
+revealer button.flat:hover, revealer button.flat:focus { background-color: #ffffff; }
+revealer button.flat label { color: #2a1b1f; }

@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [asks, clicks, installs]
+        what: [asks, used, clicks, installs]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -47,7 +47,7 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" -n kizzos-installer & got=$!
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-system-x86 ovmf dosfstools mtools
+          sudo apt-get install -y -q qemu-system-x86 ovmf dosfstools mtools gdisk ntfs-3g
           wait $got; sha256sum -c kizzos-installer.iso.sha256
       - name: Try it
         run: sudo bash tests/kizz-installer/install.sh ${{ matrix.what }}
