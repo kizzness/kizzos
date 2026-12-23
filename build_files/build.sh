@@ -74,7 +74,9 @@ python3 /ctx/makeicons.py /usr/share/icons/Kizz "$BRAVE_ICON=$BRAVE_PNG"
 
 # The other looks: pictures, previews and icon colors
 python3 /ctx/makestyles.py
-dnf5 remove -y librsvg2-tools
+# Logos of all other apps go on the same disc. The tool for drawing them stays, for apps installed later
+chmod 0755 /usr/libexec/kizzos-app-icons
+/usr/libexec/kizzos-app-icons --build
 
 # Fewer programs starting with the desktop. All of them can be turned back on
 python3 /ctx/trim.py
@@ -91,7 +93,7 @@ grep -q '^PRETTY_NAME="kizzOS' /usr/lib/os-release
 for unit in bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; do
   if systemctl cat "$unit" >/dev/null 2>&1; then systemctl disable "$unit"; systemctl mask "$unit"; fi
 done
-systemctl enable kizzos-update.timer kizzos-first-boot.service kizzos-keep-looks.service kizzos-start-count.service kizzos-start-watch.service
+systemctl enable kizzos-update.timer kizzos-first-boot.service kizzos-keep-looks.service kizzos-start-count.service kizzos-start-watch.service kizzos-app-icons.service kizzos-app-icons.path
 
 # A converted laptop starts with no account, so the setup screen has to be there
 systemctl cat plasma-setup.service >/dev/null

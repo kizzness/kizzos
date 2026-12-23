@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Puts the logo of every other app on the same disc as ours, in each of our icon themes.
+
+kizzos-app-icons           apps the user installed. Runs when Flatpak changes something
+kizzos-app-icons --build   apps that come with the system, while the image is built
+"""
+import base64, os, pathlib, re, shutil, subprocess, sys
+
+try:
+    import pwd
+except ImportError:  # only for the tests on Windows
+    pwd = None
+
+ROOT = pathlib.Path(os.environ.get("KIZZ_ROOT", "/"))
+SHARE, LOCAL, FLATPAK = ROOT / "usr/share", ROOT / "usr/local/share", ROOT / "var/lib/flatpak/exports/share"
+MODEL = "apps/scalable/org.kizzos.Control.svg"  # our own icon to take the disc from, so its colors fit the look
+GLYPH = re.compile(r'<g transform="translate\(16\.4 16\.4\).*?</g>', re.S)
+NAME = re.compile(r"[\w.+-]+")
+
+
+def wanted(folder):
+    """Icon names of the apps that show up in menus"""
+    names = set()
+    for file in sorted((folder / "applications").glob("*.desktop")):
+        try:
+            entry = file.read_text(encoding="utf-8", errors="replace").partition("[Desktop Entry]")[2].partition("\n[")[0]
+        except OSError:
+            continue
+        keys = dict(line.split("=", 1) for line in entry.splitlines() if "=" in line)
+        keys = {k.strip(): v.strip() for k, v in keys.items()}
+        if keys.get("NoDisplay", "").lower() != "true" and keys.get("Type") == "Application" and NAME.fullmatch(keys.get("Icon", "")):
+            names.add(keys["Icon"])
+    return names
+
+
+def picture(name, folder):
+    """The logo as PNG data, or None"""
+    found = {}
+    for size in (folder / "icons/hicolor").glob("*x*"):
+        file = size / "apps" / f"{name}.png"
+        if size.name.split("x")[0].isdigit() and "@" not in size.name and file.is_file():
+            found[int(size.name.split("x")[0])] = file
+    big = [s for s in sorted(found) if s >= 96]
+    drawn = [folder / f"icons/hicolor/scalable/apps/{name}.svg", *(folder / f"icons/breeze/apps/{s}/{name}.svg" for s in (64, 48))]
+    if big:
+        return found[big[0]].read_bytes()
+    for file in drawn:
+        if file.is_file():
+            made = subprocess.run(["rsvg-convert", "-w", "128", "-h", "128", str(file)], capture_output=True, timeout=30)
+            if made.returncode == 0 and made.stdout.startswith(b"\x89PNG"):
+                return made.stdout
+    if found:
+        return found[max(found)].read_bytes()
+    file = folder / f"pixmaps/{name}.png"
+    return file.read_bytes() if file.is_file() else None
+
+
+def on_disc(model, png):
+    data = base64.b64encode(png).decode()
+    image = f'<image x="14" y="14" width="36" height="36" xlink:href="data:image/png;base64,{data}"/>'
+    made, times = GLYPH.subn(lambda _: image, model)
+    if times != 1:
+        raise SystemExit("Our own icons look different now, so the disc can't be taken from them")
+    return made
+
+
+def put(file, text):
+    """True if it changed"""
+    if file.is_file() and file.read_text(encoding="utf-8") == text:
+        return False
+    file.parent.mkdir(parents=True, exist_ok=True)
+    part = file.with_suffix(".part")
+    part.write_text(text, encoding="utf-8")
+    part.chmod(0o644)
+    os.replace(part, file)
+    return True
+
+
+def tell_desktops():
+    """Programs keep icons in memory until they hear about new ones"""
+    for bus in (ROOT / "run/user").glob("*/bus"):
+        try:
+            name = pwd.getpwuid(int(bus.parent.name)).pw_name
+            for group in range(6):
+                subprocess.run(["runuser", "-u", name, "--", "env", f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}", "busctl", "--user", "emit",
+                                "/KIconLoader", "org.kde.KIconLoader", "iconChanged", "i", str(group)], capture_output=True, timeout=10)
+        except (KeyError, ValueError, OSError, subprocess.TimeoutExpired):
+            continue
+
+
+def main(build):
+    source = SHARE if build else FLATPAK
+    themes = [t for t in sorted((SHARE / "icons").glob("Kizz*")) if (t / MODEL).is_file()]
+    if not themes:
+        raise SystemExit("Our icon themes aren't there")
+    names = {n for n in wanted(source) if not (themes[0] / f"apps/scalable/{n}.svg").exists() and not (themes[0] / f"places/scalable/{n}.svg").exists()}
+    pictures = {}
+    for name in sorted(names):
+        try:
+            png = picture(name, source)
+        except (OSError, subprocess.TimeoutExpired):
+            png = None
+        if png:
+            pictures[name] = png
+        else:
+            print(f"no logo found: {name}")
+    changed = 0
+    for theme in themes:
+        model = (theme / MODEL).read_text(encoding="utf-8")
+        folder = theme / "apps/scalable" if build else LOCAL / "icons" / theme.name / "others/scalable"
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, png in pictures.items():
+            changed += put(folder / f"{name}.svg", on_disc(model, png))
+        if not build:
+            for old in folder.iterdir():
+                if old.stem not in pictures or old.suffix != ".svg":
+                    old.unlink()
+                    changed += 1
+    print(f"{len(pictures)} apps on our disc, {changed} files changed")
+    if changed and not build:
+        if shutil.which("restorecon"):
+            subprocess.run(["restorecon", "-R", str(LOCAL / "icons")], capture_output=True)
+        tell_desktops()
+
+
+if __name__ == "__main__":
+    main("--build" in sys.argv)

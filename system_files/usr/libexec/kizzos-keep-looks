@@ -13,7 +13,8 @@ shopt -s nullglob
 bad=0
 for item in aurorae/themes/Kizz* color-schemes/Kizz* icons/Kizz* plasma/desktoptheme/kizz-* plasma/look-and-feel/org.kizzos.* \
             plasma/plasmoids/org.kizzos.* plasma/wallpapers/org.kizzos.* wallpapers/Kizz*; do
-  diff -rq "$item" "$to/$item" >/dev/null 2>&1 && continue
+  # "others" holds the logos of installed apps, which kizzos-app-icons makes again if they are gone
+  diff -rq -x others "$item" "$to/$item" >/dev/null 2>&1 && continue
   # Complete first, then swapped in: half a look would hide the good one in /usr/share
   part="$to/${item%/*}/.kizz-part"
   if mkdir -p "$to/${item%/*}" && rm -rf "$part" && cp -r "$item" "$part"; then

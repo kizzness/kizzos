@@ -1,0 +1,14 @@
+[Unit]
+Description=Put the logos of installed apps on the kizzOS icon disc
+After=kizzos-keep-looks.service
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=idle
+# Flatpak changes several files one after another
+ExecStartPre=/usr/bin/sleep 3
+ExecStart=/usr/libexec/kizzos-app-icons
+
+[Install]
+WantedBy=multi-user.target

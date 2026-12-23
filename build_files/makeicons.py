@@ -120,7 +120,7 @@ Name=Kizz
 Comment=One dark disc, one white symbol
 Inherits=breeze-dark,breeze,hicolor
 FollowsColorScheme=false
-Directories=apps/scalable,places/scalable
+Directories=apps/scalable,places/scalable,others/scalable
 
 [apps/scalable]
 Size=48
@@ -135,5 +135,12 @@ MinSize=16
 MaxSize=512
 Type=Scalable
 Context=Places
+
+[others/scalable]
+Size=48
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications
 """, encoding="utf-8")
 print("icons:", sum(1 for _ in OUT.rglob("*.svg")))
