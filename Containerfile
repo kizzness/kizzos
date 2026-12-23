@@ -11,7 +11,7 @@ COPY apps /src
 RUN set -e; for app in /src/*/; do \
       name=$(basename "$app"); \
       cmake -S "$app" -B "/build/$name" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr; \
-      cmake --build "/build/$name"; \
+      cmake --build "/build/$name" -- -k 0; \
       ctest --test-dir "/build/$name" --output-on-failure; \
       DESTDIR=/out cmake --install "/build/$name" --strip; \
     done

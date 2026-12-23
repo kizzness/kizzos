@@ -20,7 +20,8 @@ list(TRANSFORM shared PREPEND "${KIZZTM_CORE_DIR}/")
 list(TRANSFORM shared APPEND .cpp)
 add_library(kizz-guard-shared STATIC ${shared})
 target_include_directories(kizz-guard-shared PUBLIC ${KIZZTM_CORE_DIR})
-target_compile_definitions(kizz-guard-shared PUBLIC _GNU_SOURCE)
+# The shared files use "signals" as a normal word, which Qt would otherwise replace
+target_compile_definitions(kizz-guard-shared PUBLIC _GNU_SOURCE QT_NO_KEYWORDS)
 
 add_library(kizz-guard-core STATIC
     src/core/facts.cpp src/core/facts.h src/core/guard.cpp src/core/guard.h src/core/never.cpp src/core/never.h
