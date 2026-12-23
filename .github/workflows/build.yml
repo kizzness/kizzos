@@ -73,7 +73,7 @@ jobs:
       - name: Build
         run: |
           # Saving a step takes minutes with an image this big, so it's saved once at the end
-          sudo podman build --pull=newer --layers=false \
+          sudo podman build --pull=newer --layers=false --jobs=3 \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.version=0.3.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}" \
             -t "${IMAGE}:${TAG}" .
@@ -102,7 +102,10 @@ jobs:
           '
 
       - name: Switch through all looks with Plasma's real tools
-        run: sudo podman run --rm -v "$PWD/tests/kizz-styles:/t:ro,z" "${IMAGE}:${TAG}" bash /t/check_image.sh
+        run: |
+          sudo podman run --rm -v "$PWD/tests/kizz-styles:/t:ro,z" "${IMAGE}:${TAG}" bash -ec '
+            dnf5 install -y -q dbus-daemon # only for this test, the system itself uses dbus-broker
+            bash /t/check_image.sh'
 
       - name: Test Kizz Scan with the real scanner
         run: |
