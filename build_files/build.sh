@@ -8,6 +8,12 @@ chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look /usr/libexec/
 # Approved basics: photo viewer, video player, camera, snipping, account setup on first start
 dnf5 install -y gwenview haruna kamoso spectacle plasma-setup librsvg2-tools
 
+# The bootloader updater, in the version that plain Fedora has. With the base image's older one, its service failed after
+# switching from Fedora. The newer one also writes its list of updates in a new form, so the list is made again
+dnf5 upgrade -y bootupd
+bootupctl backend generate-update-metadata
+grep -q '"evr"' /usr/lib/bootupd/updates/EFI.json
+
 # Browser: Brave Origin from Brave's own signed source. /opt has to be a real folder
 # in the image, otherwise the browser's files are lost when it is installed
 if [ -L /opt ]; then rm /opt; mkdir /opt; fi
