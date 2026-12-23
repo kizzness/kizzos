@@ -1,0 +1,35 @@
+#!/usr/bin/bash
+# The only part of Control Center that runs as admin, started through pkexec.
+# Takes exactly one of three fixed words. Nothing the user types ever reaches a command.
+#   check   start the normal kizzOS update check and wait for it
+#   undo    pause updates, then make the previous system version start next time
+#   resume  let updates run again
+set -euo pipefail
+PATH=/usr/bin:/usr/sbin
+paused=/var/lib/kizzos/updates-paused
+[ "$#" -eq 1 ] || { echo "one action expected" >&2; exit 2; }
+
+case "$1" in
+  check)
+    [ ! -e "$paused" ] || { echo "updates are paused" >&2; exit 3; }
+    systemctl start kizzos-update.service
+    ;;
+  undo)
+    # Paused first: otherwise the daily check would bring the undone version straight back
+    was=no; [ ! -e "$paused" ] || was=yes
+    mkdir -p "${paused%/*}"
+    touch "$paused"
+    systemctl stop kizzos-update.service
+    if ! bootc rollback; then
+      [ "$was" = yes ] || rm -f "$paused"
+      exit 4
+    fi
+    ;;
+  resume)
+    rm -f "$paused"
+    ;;
+  *)
+    echo "unknown action" >&2
+    exit 2
+    ;;
+esac
