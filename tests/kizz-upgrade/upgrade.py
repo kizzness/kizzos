@@ -511,17 +511,27 @@ def other_look(m, report, args, v, state):
 
 
 def keeps_failing(m, report, args, v, state):
-    """The notes of three failed starts are written by hand. Everything after that is real"""
+    """The new version's desktop is really broken here, like by a bad update, and nothing is known about the version before"""
     notes = "/var/lib/kizzos/starts.json"
     status = as_json(m.run("bootc status --json", limit=2 * MINUTE)[1]) or {}
     try:
         new, old = (status["status"][part]["ostree"]["checksum"] for part in ("booted", "rollback"))
     except (KeyError, TypeError):
         raise Stop("The versions on the disk couldn't be read")
-    kept = as_json(m.run(f"cat {notes}")[1]) or {}
-    report.check("It remembered that the new version works here", "" if new in kept.get("good", []) else f"it has {kept}")
-    failed = json.dumps({"good": [old], "tries": {new: 3}})
-    must(m, "Pretending three starts failed", f"printf %s {shlex.quote(failed)} > {notes} && rm -f /var/lib/kizzos/updates-paused")
+
+    def kept():
+        return as_json(m.run(f"cat {notes}")[1]) or {}
+    report.check("It remembered that the new version works here", "" if new in kept().get("good", []) else f"it has {kept()}")
+    # /etc belongs to this version, so the one before keeps its desktop
+    must(m, "Breaking the desktop", f"rm -f {notes} /var/lib/kizzos/updates-paused && systemctl --global mask plasma-plasmashell.service")
+    for i in (1, 2, 3):
+        restart(m)
+        m.sleep(80)  # longer than a working desktop needs to count as one
+        now, notes_now = system(m)["booted"], kept()
+        fine = now == args.new and notes_now == {"good": [old], "tries": {new: i}} and not shell(m)
+        report.check(f"Failed start {i} is counted, and nothing else happens", "" if fine else f"it runs {now} and has {notes_now}")
+        if not fine:
+            return
     restart(m)
     try:
         wait(m, "The version before comes back", lambda: system(m)["booted"] == args.old, 10 * MINUTE)
@@ -532,7 +542,6 @@ def keeps_failing(m, report, args, v, state):
     wait_desktop(m)
     report.check("The broken version isn't downloaded again", "" if m.run("test -e /var/lib/kizzos/updates-paused")[0] == 0 else "updates aren't paused")
     evidence(m, args.out, "8-failed-starts")
-
 
 # ---- the laptop's own route: plain Fedora with an account, switched to kizzOS
 

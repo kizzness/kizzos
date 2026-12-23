@@ -21,7 +21,7 @@ class Laptop:
         self.booted, self.staged, self.back, self.tag, self.user, self.started = OLD, None, None, OLD, False, 0
         self.look, self.theme, self.colours, self.note, self.keys, self.number = None, "default", "KizzMix", None, {}, 0
         self.shots, self.desktop, self.deadline = [], {"panels": [], "desktops": []}, 10 ** 6
-        self.updated, self.failed_starts = False, False
+        self.updated, self.broken, self.tries = False, False, 0
         self.fresh()
 
     def now(self):
@@ -107,9 +107,11 @@ class Laptop:
                 self.booted, self.back = (OLD, NEW) if self.booted == NEW else (NEW, OLD)
                 if self.fault == "account lost" and self.booted == OLD:
                     self.account = None
-            if self.failed_starts and self.fault != "stays broken":
-                self.booted, self.failed_starts = OLD, False
-            if self.user:
+            if self.broken:
+                self.tries += self.fault != "not counted"
+                if self.tries > 3 and self.fault != "stays broken":
+                    self.booted, self.broken = OLD, False
+            if self.user and not self.broken:
                 self.log_in()
                 if self.booted == NEW and self.fault == "no desktop":
                     self.login_time = None
@@ -157,9 +159,11 @@ class Laptop:
             other = OLD if self.booted == NEW else NEW
             return json.dumps({"status": {"booted": image(self.booted), "staged": image(self.staged), "rollback": image(other)}})
         if c.startswith("cat") and "starts.json" in c:
-            return None if self.fault == "nothing remembered" else json.dumps({"good": ["sum of " + NEW], "tries": {}})
-        if "starts.json" in c:
-            self.failed_starts = json.loads(re.search(r"'(\{.*\})'", c)[1])["tries"] == {"sum of " + NEW: 3}
+            if self.fault == "nothing remembered" and not self.broken:
+                return None
+            return json.dumps({"good": ["sum of " + OLD], "tries": {"sum of " + NEW: self.tries}} if self.broken else {"good": ["sum of " + NEW], "tries": {}})
+        if "mask plasma-plasmashell" in c:
+            self.broken = True
             return ""
         if c.startswith("test -e") and "updates-paused" in c:
             return None if self.fault == "comes back again" else ""
@@ -318,6 +322,7 @@ class Flow(unittest.TestCase):
 
     def test_a_version_that_keeps_failing(self):
         for fault, check in {"nothing remembered": "It remembered that the new version works here",
+                             "not counted": "Failed start 1 is counted, and nothing else happens",
                              "stays broken": "The version before comes back by itself",
                              "comes back again": "The broken version isn't downloaded again"}.items():
             report, _, _ = play(fault)

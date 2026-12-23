@@ -11,6 +11,7 @@ import json, os, pathlib, subprocess, sys, time
 
 FOLDER = pathlib.Path(os.environ.get("KIZZ_STATE", "/var/lib/kizzos"))
 STATE, PAUSED, NOTE = FOLDER / "starts.json", FOLDER / "updates-paused", FOLDER / "went-back"
+HOMES = pathlib.Path(os.environ.get("KIZZ_HOMES", "/var/home"))
 FAILED_STARTS = 3
 STEADY = 60  # seconds the same desktop has to run
 
@@ -24,13 +25,14 @@ def run(*cmd, timeout=60):
 
 
 def versions():
-    """The running version and the one before it, or None if that can't be read"""
+    """The running version, the one before it, and whether the next start already uses the other one. None if that can't be read"""
     code, out = run("bootc", "status", "--json")
     try:
         status = json.loads(out)["status"] if code == 0 else {}
-        return tuple(((status.get(k) or {}).get("ostree") or {}).get("checksum") for k in ("booted", "rollback"))
+        now, before = (((status.get(k) or {}).get("ostree") or {}).get("checksum") for k in ("booted", "rollback"))
+        return now, before, status.get("rollbackQueued") is True
     except (ValueError, KeyError, AttributeError, TypeError):
-        return None, None
+        return None, None, False
 
 
 def load():
@@ -55,9 +57,17 @@ def save(state):
     os.replace(part, STATE)
 
 
+def desktop_worked_before():
+    """0.3 didn't keep these notes, but it left this file for everyone who reached its desktop"""
+    return any(HOMES.glob("*/.config/kizzos-taskbar-version"))
+
+
 def count():
-    now, before = versions()
+    now, before, queued = versions()
+    first = not STATE.exists()
     state = load()
+    if first and now and before and desktop_worked_before():
+        state["good"] = [before]
     if not now or now in state["good"]:
         return
     tries = state["tries"].get(now, 0) + 1
@@ -70,7 +80,8 @@ def count():
         return
     was_paused = PAUSED.exists()
     PAUSED.touch()  # or the next update would bring the broken version straight back
-    if run("bootc", "rollback", timeout=300)[0] != 0:
+    # If someone picked this version in the startup menu, the other one is next anyway. Asking again would undo that
+    if not queued and run("bootc", "rollback", timeout=300)[0] != 0:
         if not was_paused:
             PAUSED.unlink()
         print("Going back didn't work.")
@@ -97,7 +108,7 @@ def running():
 
 
 def watch(limit=900, clock=time.monotonic, sleep=time.sleep):
-    now, _ = versions()
+    now, *_ = versions()
     state = load()
     if not now or now in state["good"]:
         return

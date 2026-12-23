@@ -12,15 +12,18 @@ class Computer:
         loader.exec_module(self.m)
         self.m.FOLDER = folder
         self.m.STATE, self.m.PAUSED, self.m.NOTE = folder / "starts.json", folder / "updates-paused", folder / "went-back"
+        self.m.HOMES = folder / "home"
         self.m.os.sync = lambda: None
         self.m.run = self.run
         self.booted, self.before, self.reboots, self.rollback_works, self.status_works, self.t = "fedora", None, 0, True, True, 0
+        self.queued, self.rollbacks = False, 0
 
     def run(self, *cmd, timeout=60):
         if cmd[:2] == ("bootc", "status"):
             part = lambda c: {"ostree": {"checksum": c}} if c else None
-            return (0, json.dumps({"status": {"booted": part(self.booted), "rollback": part(self.before)}})) if self.status_works else (1, "")
+            return (0, json.dumps({"status": {"booted": part(self.booted), "rollback": part(self.before), "rollbackQueued": self.queued}})) if self.status_works else (1, "")
         if cmd == ("bootc", "rollback"):
+            self.rollbacks += 1
             if self.rollback_works:
                 self.booted, self.before = self.before, self.booted
             return (0 if self.rollback_works else 1), ""
@@ -112,6 +115,38 @@ class Starts(unittest.TestCase):
         for _ in range(8):
             self.c.start(desktop=False)
         self.assertEqual((self.c.booted, self.c.reboots, self.c.m.PAUSED.exists()), ("A", 0, False))
+
+    def used_version_without_notes(self, version):
+        """0.3 has no notes, but its desktop ran"""
+        self.c.booted = version
+        file = self.c.m.HOMES / "someone/.config/kizzos-taskbar-version"
+        file.parent.mkdir(parents=True)
+        file.write_text("3")
+
+    def test_first_update_from_a_version_without_notes(self):
+        self.used_version_without_notes("0.3")
+        self.c.update("0.4")
+        for _ in range(4):
+            self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots), ("0.3", 1))
+
+    def test_old_notes_are_not_guessed_again(self):
+        """Only the very first start may take the version before for good"""
+        self.used_version_without_notes("0.3")
+        self.c.start()  # makes the notes, with 0.3 as good
+        self.c.update("B")
+        self.c.start(desktop=False)
+        self.c.update("C")
+        for _ in range(6):
+            self.c.start(desktop=False)
+        self.assertEqual((self.c.booted, self.c.reboots), ("C", 0))
+
+    def test_broken_version_picked_in_the_startup_menu(self):
+        self.good_then("B")
+        self.c.m.save(dict(good=["A"], tries={"B": 4}))
+        self.c.queued = True  # A is next already
+        self.c.m.count()
+        self.assertEqual((self.c.rollbacks, self.c.reboots), (0, 1))
 
     def test_failed_rollback_leaves_updates_on(self):
         self.good_then("B")
