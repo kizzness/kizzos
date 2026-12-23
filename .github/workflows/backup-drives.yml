@@ -25,6 +25,7 @@ jobs:
       - name: The quick tests on Linux too
         run: PYTHONDONTWRITEBYTECODE=1 python3 tests/kizz-backup/test_kizz_backup.py
       - name: Back up, interrupt, pull out, get everything back
+        if: ${{ !cancelled() }}
         run: sudo python3 tests/kizz-backup/real.py ${{ matrix.kind }}
       - name: What the kernel said
         if: failure()

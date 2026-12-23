@@ -1065,6 +1065,8 @@ class Backup:
         versions = store.versions()
         store.drop(set(versions) - keepers({n: version_time(v) for n, v in versions.items()}))
         flush(store.top)
+        if not self.drive.alive():  # cleaning up ignores small errors, so one may have been the drive going away
+            raise OSError(errno.ENODEV, "the drive is gone")
         return data
 
     def no_room(self, plan):

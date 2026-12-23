@@ -150,6 +150,13 @@ class Base(unittest.TestCase):
         self.root = pathlib.Path(tmp.name).resolve()
         self.k = load()
         self.os = self.k.os = PretendOs()
+        if os.name != "nt":  # there it renames through libc, and that has to count as a change too
+            real_move, pretend = self.k.move, self.os
+
+            def move(old, new):
+                pretend.step(old, new)
+                real_move(old, new)
+            self.k.move = move
         self.k.SPARE = 1000
         self.k.home_folder = lambda: str(self.root / "home/kim")
         self.k.me = lambda: 1000
@@ -445,15 +452,17 @@ class Interrupted(Base):
         self.assertEqual(os.listdir(self.drive.path), [])
 
     def test_pulled_out(self):
-        home = PretendHome(HOME)
-        self.backup(home)
-        changed(home)
         for step in (3, 9, 20, 30):
+            self.tearDown(); self.setUp()  # the steps left depend on how far the one before came
+            home = PretendHome(HOME)
+            self.backup(home)
+            changed(home)
             self.os.steps, self.os.stop_at, self.os.what = 0, step, OSError(errno.EIO, "gone")
             real = self.os.step
             with self.assertRaisesRegex(self.k.Trouble, "taken out"), mock.patch.object(self.k.Drive, "alive", lambda d: self.os.steps < step):
                 with self.k.plain_errors(self.drive):
                     self.backup(home)
+            self.assertGreaterEqual(self.os.steps, step)
             self.os.stop_at = None
             self.assertEqual(self.saved(1), HOME)
 
