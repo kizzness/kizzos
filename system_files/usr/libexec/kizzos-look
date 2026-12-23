@@ -3,6 +3,8 @@
 # typing anything. After that the user's own changes are left alone.
 # "kizzos-look NAME" switches to another look and its taskbar. Pinned apps are kept either way.
 set -u
+# The setup screen runs as a throwaway user that shouldn't get our taskbar
+[ "$(id -un)" = plasma-setup ] && exit 0
 want=3
 mark="${XDG_CONFIG_HOME:-$HOME/.config}/kizzos-look-version"
 scripts="${KIZZ_SCRIPTS:-/usr/share/kizzos}"

@@ -1,0 +1,14 @@
+Show the system's own name (NAME in os-release) on the first setup screen.
+The sentence stays KDE's, so its translations keep working. Only the bold name in it is swapped.
+
+--- a/src/qml/LandingComponent.qml
++++ b/src/qml/LandingComponent.qml
+@@ -133,7 +133,7 @@
+                 Layout.fillWidth: true
+                 text: Kirigami.Settings.isMobile
+                     ? i18n("Welcome to<br/><b>Plasma Mobile</b>")
+-                    : i18n("Welcome to<br/><b>Plasma Desktop</b>")
++                    : i18n("Welcome to<br/><b>Plasma Desktop</b>").replace(/<b>.*<\/b>/, "<b>" + InitialStartUtil.distroName + "</b>")
+ 
+                 horizontalAlignment: Text.AlignHCenter
+                 wrapMode: Text.Wrap

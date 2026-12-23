@@ -16,10 +16,15 @@ RUN set -e; for app in /src/*/; do \
       DESTDIR=/out cmake --install "/build/$name" --strip; \
     done
 
+# KDE's first setup screen with our name on it
+FROM registry.fedoraproject.org/fedora:45 AS welcome
+COPY build_files/welcome /welcome
+RUN bash /welcome/build.sh /out || { echo "::warning::Welcome screen not built. This image keeps Fedora's"; mkdir -p /out/usr; }
+
 FROM ghcr.io/ublue-os/kinoite-main:45
 
 COPY --from=apps /out/usr /usr
-
+COPY --from=welcome /out/usr /usr
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache \
     --mount=type=cache,dst=/var/log \

@@ -87,3 +87,6 @@ systemctl enable kizzos-update.timer kizzos-first-boot.service
 # A converted laptop starts with no account, so the setup screen has to be there
 systemctl cat plasma-setup.service >/dev/null
 systemctl enable plasma-setup.service
+
+# Our name on the first setup screen. One line of text must never hold back a system update
+bash /ctx/welcome/install.sh || echo "::warning::This image keeps Fedora's welcome screen"
