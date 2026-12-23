@@ -27,7 +27,10 @@ curl -fsSL "https://repo.protonvpn.com/fedora-45-stable/protonvpn-stable-release
 echo "208c0d6ebb8d17d1d9ab4d16a9b9246ff59977bf742978d56f5e65b074bf6c05  /tmp/$P" | sha256sum -c
 dnf5 install -y "/tmp/$P"
 grep -q '^gpgcheck *= *1' /etc/yum.repos.d/protonvpn-stable.repo
-dnf5 install -y proton-vpn-gnome-desktop
+# Its installer wants to start a service, which can't work during a build. SYSTEMD_OFFLINE skips that.
+# Without the optional packages it is 300 MB smaller. Split tunneling needs those, so its service is off
+SYSTEMD_OFFLINE=1 dnf5 install -y --setopt=install_weak_deps=False proton-vpn-gnome-desktop
+systemctl disable me.proton.vpn.split_tunneling.service
 sed -i 's/^enabled *= *1/enabled=0/' /etc/yum.repos.d/protonvpn-stable.repo
 
 # Virus scanner engine. Only the list updater runs, once a day; nothing stays in memory

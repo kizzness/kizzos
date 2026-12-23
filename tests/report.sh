@@ -11,6 +11,7 @@ echo "failed services:"; systemctl --failed --no-legend --plain
 echo "login manager: $(systemctl show -p Id --value display-manager.service)"
 echo "biggest processes:"; ps -eo rss,comm --sort=-rss | head -25
 echo "should be off:"; ps -eo comm | grep -E 'plasma-keyboard|xwaylandvideob|DiscoverNotifie|kdeconnectd|vmware-user'
+pgrep -a 'gnome-keyring|proton'
 echo "shortcuts:"; grep -E '^(Overview|Walk Through Windows|Kizz [A-Za-z ]+)=' /home/tester/.config/kglobalshortcutsrc
 echo "problems:"
 journalctl -b --no-pager -o cat _UID="$(id -u tester)" | grep -iE 'qml|wallpaper|kizz|error|cannot|failed' | tail -40
