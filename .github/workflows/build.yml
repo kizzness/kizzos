@@ -16,6 +16,11 @@ permissions:
   contents: read
   packages: write
 
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/kizzos
+  # "next" is for trying things. Only main reaches real computers, as "testing"
+  TAG: ${{ github.ref_name == 'main' && 'testing' || 'next' }}
+
 jobs:
   # The pop-out icons use names from inside KDE's own taskbar. This says so when KDE changes them
   taskbar:
@@ -39,7 +44,9 @@ jobs:
 
   build:
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 60
+    outputs:
+      digest: ${{ steps.upload.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -58,19 +65,12 @@ jobs:
       - name: Free up disk space
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
 
-      - name: Name the image
-        run: |
-          owner="${GITHUB_REPOSITORY_OWNER,,}"
-          echo "IMAGE=ghcr.io/${owner}/kizzos" >> "$GITHUB_ENV"
-          echo "DAY=$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
-          # "next" is for trying things. Only main reaches real computers, as "testing"
-          if [ "$GITHUB_REF_NAME" = main ]; then echo "TAG=testing"; else echo "TAG=next"; fi >> "$GITHUB_ENV"
-
       - name: Build
         run: |
-          sudo podman build --pull=newer \
+          # Saving a step takes minutes with an image this big, so it's saved once at the end
+          sudo podman build --pull=newer --layers=false \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            --label "org.opencontainers.image.version=0.3.${DAY}.${GITHUB_RUN_NUMBER}" \
+            --label "org.opencontainers.image.version=0.3.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}" \
             -t "${IMAGE}:${TAG}" .
 
       - name: Check the result
@@ -103,34 +103,74 @@ jobs:
             KIZZ_TEST_REAL=1 KIZZ_SCAN_SCRIPT=/usr/bin/kizz-scan python3 /tmp/t/test_kizz_scan.py -v
           '
 
-      - name: Get the test tools
+      - name: Upload it for the startup tests
+        id: upload
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          echo "$TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          sudo podman push --digestfile digest "${IMAGE}:${TAG}" "docker://${IMAGE}:untested-${TAG}"
+          echo "digest=$(cat digest)" >> "$GITHUB_OUTPUT"
+
+  # Each test gets its own machine, so they run at the same time without slowing each other down
+  startup:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [desktop, fresh]
+    env:
+      TESTED: ghcr.io/${{ github.repository_owner }}/kizzos@${{ needs.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Free up disk space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Get the test tools and the image
+        run: |
+          sudo podman pull -q "$TESTED" & pull=$!
           sudo apt-get update -q
           sudo apt-get install -y -q qemu-system-x86 ovmf
+          wait "$pull"
 
       - name: Start it with a test user and take screenshots
+        if: matrix.test == 'desktop'
         run: |
-          sudo podman build --build-arg IMAGE="${IMAGE}:${TAG}" -t localhost/kizz-test -f tests/Containerfile.boot tests
+          sudo podman build --layers=false --build-arg IMAGE="$TESTED" -t localhost/kizz-test -f tests/Containerfile.boot tests
           sudo bash tests/boot.sh localhost/kizz-test desktop desktop
 
       - name: Start it fresh and look for the setup screen
-        run: sudo bash tests/boot.sh "${IMAGE}:${TAG}" fresh setup
+        if: matrix.test == 'fresh'
+        run: sudo bash tests/boot.sh "$TESTED" fresh setup
 
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.test }}
           path: shots/
           if-no-files-found: ignore
 
-      - name: Upload to GitHub's registry
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # The exact image that passed, not a new one
+  publish:
+    needs: [build, taskbar, startup]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      DIGEST: ${{ needs.build.outputs.digest }}
+      TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Give the tested image its real name
         run: |
-          echo "$TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "That isn't a digest"; exit 1; }
+          echo "$TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           if [ "$TAG" = testing ]; then
-            sudo podman tag "${IMAGE}:testing" "${IMAGE}:45-${DAY}"
-            sudo podman push "${IMAGE}:45-${DAY}"
+            skopeo copy --all --preserve-digests "docker://${IMAGE}@${DIGEST}" "docker://${IMAGE}:45-$(date -u +%Y%m%d)"
           fi
-          sudo podman push "${IMAGE}:${TAG}"
+          skopeo copy --all --preserve-digests "docker://${IMAGE}@${DIGEST}" "docker://${IMAGE}:${TAG}"
