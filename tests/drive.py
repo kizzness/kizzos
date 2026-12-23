@@ -20,13 +20,13 @@ def corner(look):
     shot(f"17-{look}-closed")
 
 
-def pressed(name):
-    """Waits until the test machine saw what a button of the File History window did"""
+def pressed(name, window="buttons"):
+    """Waits until the test machine saw what a button did. "buttons" is the File History window, "scan" is Kizz Scan"""
     for _ in range(60):
-        if f"buttons: {name} done" in log.read_text(errors="replace"):
+        if f"{window}: {name} done" in log.read_text(errors="replace"):
             return
         time.sleep(1)
-    print(f"No answer about the button: {name}", flush=True)
+    print(f"No answer about the button: {window} {name}", flush=True)
 
 
 if mode == "setup":
@@ -152,6 +152,13 @@ start("kizz-test-missing"); keys("tab"); time.sleep(0.5); keys("tab"); time.slee
 start("kizz-test-window"); keys("tab"); time.sleep(1); keys("spc"); pressed("copy"); time.sleep(10); shot("17k-history-copy-open")
 keys("alt", "f4"); time.sleep(2); keys("alt", "f4"); time.sleep(2); shot("17l-history-closed")
 
+# The Kizz Scan window with two harmless made-up threats. It opens on "Scan my downloads", and after the scan on the list
+start("kizz-test-viruses"); shot("17m-scan-before"); keys("spc"); time.sleep(1); shot("17n-scan-running"); pressed("found", "scan"); time.sleep(4); shot("17o-scan-found")
+# Tab goes to "Delete" and then to "Put it back". The second step starts on Cancel, one Tab before the real button
+keys("tab"); time.sleep(0.5); keys("spc"); time.sleep(1); shot("17p-scan-delete-asks"); keys("tab"); time.sleep(0.5); keys("spc"); pressed("delete", "scan"); time.sleep(3); shot("17q-scan-deleted")
+keys("tab"); time.sleep(0.5); keys("tab"); time.sleep(0.5); keys("spc"); time.sleep(1); shot("17r-scan-back-asks")
+keys("tab"); time.sleep(0.5); keys("spc"); pressed("restore", "scan"); time.sleep(3); shot("17s-scan-back"); keys("esc"); time.sleep(3); shot("17t-scan-closed")
+
 # Lock, unlock with the password, log out, log in again
 keys("meta_l", "l"); time.sleep(5); shot("18-lock")
 mouse(0.4, 0.4); time.sleep(0.3); mouse(0.5, 0.45); time.sleep(2); shot("18b-lock-password")
@@ -190,3 +197,7 @@ print(*re.findall(r"buttons: [^\r\n]*", whole), sep="\n")
 missing = [name for name in ("restore", "deleted", "copy") if f"buttons: {name} done" not in whole]
 if missing or "buttons: FAIL" in whole:
     sys.exit(f"The buttons of the File History window didn't pass. No answer: {', '.join(missing) or 'none'}. See 17h to 17l")
+print(*re.findall(r"scan: [^\r\n]*", whole), sep="\n")
+missing = [name for name in ("found", "delete", "restore") if f"scan: {name} done" not in whole]
+if missing or "scan: FAIL" in whole:
+    sys.exit(f"The Kizz Scan window didn't pass. No answer: {', '.join(missing) or 'none'}. See 17m to 17t")

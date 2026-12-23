@@ -4,12 +4,13 @@
 With no ClamAV around, a stand-in engine is used. In the built image, run with
 KIZZ_TEST_REAL=1 to use the real clamscan and a one-line threat list.
 """
-import importlib.machinery, importlib.util, json, os, pathlib, sys, tempfile, time, unittest
+import contextlib, importlib.machinery, importlib.util, io, json, os, pathlib, sys, tempfile, time, unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 MARK = b"KIZZ-HARMLESS-TEST-THREAT"
 REAL = os.environ.get("KIZZ_TEST_REAL") == "1"
-SCRIPT = os.environ.get("KIZZ_SCAN_SCRIPT") or str(HERE.parent / "system_files/usr/bin/kizz-scan")
+SCRIPT = os.environ.get("KIZZ_SCAN_SCRIPT") or str(HERE.parents[1] / "system_files/usr/bin/kizz-scan")
 sys.dont_write_bytecode = True
 
 
@@ -177,6 +178,188 @@ class Scan(unittest.TestCase):
         self.assertTrue(check())
         supply("AC", type="Mains", online="1")
         self.assertFalse(check())
+
+    # ---------- what the window asks ----------
+
+    def ask(self, *args):
+        """The lines the window gets"""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(self.k, "stop_auto"), \
+                mock.patch.object(self.k, "free_memory_mb", lambda: None):
+            self.k.for_window(self.db, args[0], list(args[1:]))
+        return [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def outside(self):
+        """Everything except the folder for files that were set aside, to see that nothing else is touched"""
+        return {p: p.read_bytes() for p in self.root.rglob("*")
+                if p.is_file() and "aside" not in p.parts and "state.sqlite" not in p.name}
+
+    def test_window_scan_and_page(self):
+        page, = self.ask("page")
+        self.assertEqual((page["heading"], page["items"]), ("Nothing has been scanned yet", []))
+        self.put("Downloads/bad.bin", MARK)
+        self.put("Projects/<b>thing<b>.bin" if os.name != "nt" else "Projects/thing.bin", MARK)
+        self.put("ok.txt")
+        first, *_, last = self.ask("scan", "home")
+        self.assertEqual(first, {"done": 0, "total": 3})
+        self.assertTrue(last["trouble"])
+        page, = self.ask("page")
+        self.assertIn("2 dangerous", page["text"])
+        aside, left = page["items"]
+        self.assertEqual((aside["name"], aside["place"], bool(aside["id"]), aside["file"]), ("bad.bin", "Home/Downloads", True, ""))
+        self.assertEqual((left["place"], left["id"], left["askDelete"], left["askRestore"]), ("Home/Projects", "", "", ""))
+        self.assertEqual(self.k.unquoted(left["file"]), str(next((self.home / "Projects").iterdir())))
+        self.assertEqual(page["heading"], "A dangerous file is still here")
+        # The second step names the file, its folder, and that there is no way back
+        for word in ("bad.bin", "Home/Downloads", "can't be brought back"):
+            self.assertIn(word, aside["askDelete"])
+        self.assertIn("found dangerous", aside["askRestore"])
+
+    def test_window_restores(self):
+        bad = self.put("Downloads/bad.bin", MARK)
+        self.ask("scan", "downloads")
+        key = self.k.list_aside()[0]["id"]
+        bad.write_bytes(b"new file")
+        self.assertIn("already a file", self.ask("restore", key)[0]["error"])
+        self.assertEqual((bad.read_bytes(), len(self.k.list_aside())), (b"new file", 1))
+        bad.unlink()
+        self.assertIn("found dangerous", self.ask("restore", key)[0]["text"])
+        self.assertEqual(bad.read_bytes(), MARK)
+        page, = self.ask("page")
+        self.assertEqual((page["heading"], page["items"][0]["name"]), ("1 file to be careful with", "bad.bin"))
+        # The automatic scan leaves it there, and the list says why
+        self.k.scan(self.db, [self.home], automatic=True)
+        self.assertTrue(bad.exists())
+        self.assertIn("You put this one back yourself", self.ask("page")[0]["items"][0]["why"])
+
+    def test_restore_copies_without_links(self):
+        bad = self.put("Downloads/bad.bin", MARK)
+        self.ask("scan", "downloads")
+        with mock.patch.object(self.k.os, "link", side_effect=OSError(18, "other drive")):
+            self.ask("restore", self.k.list_aside()[0]["id"])
+        self.assertEqual((bad.read_bytes(), self.k.look_aside()), (MARK, ([], [])))
+
+    def test_window_deletes_only_what_was_set_aside(self):
+        self.put("Downloads/one.bin", MARK)
+        self.put("Downloads/two.bin", MARK + b"2")
+        keep = self.put("keep.txt")
+        self.ask("scan", "downloads")
+        before = self.outside()
+        one, two = sorted(self.k.list_aside(), key=lambda i: i["path"])
+        for key in ("00000000", "../" + one["id"], "../../state.sqlite", "..", ".", "", str(keep), self.k.quoted(keep), one["id"] + "/file",
+                    one["id"].upper() + " ", one["id"] + "\n"):
+            self.assertIn("error", self.ask("delete", key)[0], key)
+        self.assertEqual(len(self.k.list_aside()), 2)
+        self.assertIn("is deleted", self.ask("delete", one["id"])[0]["text"])
+        self.assertIn("error", self.ask("delete", one["id"])[0])  # a second time
+        self.assertEqual([i["id"] for i in self.k.list_aside()], [two["id"]])
+        self.assertIn("text", self.ask("delete", two["id"])[0])
+        self.assertEqual(self.ask("page")[0]["heading"], "What was found is gone")
+        self.assertFalse((self.k.ASIDE / one["id"]).exists())
+        self.assertEqual(self.outside(), before)
+
+    def test_two_deletes_at_once(self):
+        self.put("Downloads/bad.bin", MARK)
+        self.ask("scan", "downloads")
+        before, seen = self.outside(), self.k.look_aside()
+        key = seen[0][0]["id"]
+        self.assertIn("text", self.ask("delete", key)[0])
+        with mock.patch.object(self.k, "look_aside", lambda: seen):  # the other one looked just before
+            self.assertIn("already gone", self.ask("delete", key)[0]["error"])
+        self.assertEqual(self.outside(), before)
+
+    def test_missing_halves_keep_the_list_usable(self):
+        for name in ("a.bin", "b.bin", "c.bin"):
+            self.put("Downloads/" + name, MARK + name.encode())
+        self.ask("scan", "downloads")
+        a, b, c = (i["id"] for i in sorted(self.k.list_aside(), key=lambda i: i["path"]))
+        (self.k.ASIDE / a / "file").unlink()
+        (self.k.ASIDE / b / "info.json").write_text("{broken")
+        (self.k.ASIDE / "not ours").mkdir()
+        good, *rest = self.ask("page")[0]["items"]
+        self.assertEqual(good["id"], c)
+        items = {i["id"]: i for i in rest}
+        self.assertEqual(set(items), {a, b})
+        self.assertIn("isn't there any more", items[a]["why"])
+        self.assertIn("can't be read", items[b]["why"])
+        self.assertEqual((items[a]["askRestore"], items[b]["askRestore"]), ("", ""))
+        self.assertIn("error", self.ask("restore", a)[0])
+        self.assertIn("already gone", self.ask("delete", a)[0]["text"])
+        self.assertIn("is deleted", self.ask("delete", b)[0]["text"])
+        self.assertEqual([i["id"] for i in self.ask("page")[0]["items"]], [c])
+
+    @unittest.skipIf(os.name == "nt", "needs Linux links")
+    def test_links_among_the_set_aside(self):
+        keep = self.put("keep.txt", b"mine")
+        self.put("Downloads/a.bin", MARK)
+        self.ask("scan", "downloads")
+        key = self.k.list_aside()[0]["id"]
+        file = self.k.ASIDE / key / "file"
+        file.unlink()
+        file.symlink_to(keep)
+        other = self.home / "other"
+        other.mkdir()
+        (other / "file").write_bytes(b"mine too")
+        (self.k.ASIDE / "abcdef01").symlink_to(other)
+        item, = self.ask("page")[0]["items"]
+        self.assertEqual((item["id"], item["askDelete"], item["askRestore"]), (key, "", ""))
+        for what in ("delete", "restore"):
+            for wrong in (key, "abcdef01"):
+                self.assertIn("error", self.ask(what, wrong)[0])
+        self.assertEqual((keep.read_bytes(), (other / "file").read_bytes()), (b"mine", b"mine too"))
+
+    def test_stopped_never_sounds_finished(self):
+        self.put("a.txt")
+        self.k.scan(self.db, [self.home])
+        for i in range(3):
+            self.put(f"Downloads/{i}.txt")
+
+        def stop_in(function):
+            real = getattr(self.k, function)
+
+            def stopped(*args):
+                yield from ()
+                raise KeyboardInterrupt
+            with mock.patch.object(self.k, function, stopped if function == "find_files" else lambda *a: next(stopped())):
+                answer = self.ask("scan", "downloads")[-1]
+            self.assertEqual(getattr(self.k, function), real)
+            page, = self.ask("page")
+            for text in (answer["text"], page["text"]):
+                self.assertIn("stopped before it finished", text)
+            self.assertEqual(page["heading"], "The last scan didn't finish")
+            self.assertNotIn("Looks clean", page["text"])
+        stop_in("find_files")
+        stop_in("run_engine")
+        self.assertNotIn("Looks clean", self.k.in_short({"done": False, "files": 2, "count": {"clean": 2, "careful": 0, "danger": 0, "unchecked": 0}})[1])
+
+    def test_a_stopped_automatic_scan_keeps_the_last_results(self):
+        self.put("Projects/thing.bin", MARK)
+        self.k.scan(self.db, [self.home])
+        before = self.k.read_note(self.db, "last")
+        self.put("new.txt")
+        with mock.patch.object(self.k, "run_engine", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.k.scan(self.db, [self.home], automatic=True)
+        self.assertEqual(self.k.read_note(self.db, "last"), before)
+
+    def test_window_questions_that_make_no_sense(self):
+        for args in (("nonsense",), ("scan",), ("scan", "nonsense"), ("scan", "home", "/etc"), ("scan", "paths"), ("page", "x"), ("delete",)):
+            answer, = self.ask(*args)
+            self.assertIn("error", answer, args)
+        self.assertIn("Can't find", self.ask("scan", "paths", self.k.quoted(self.home / "gone"))[0]["error"])
+        self.assertIn("isn't there", self.ask("show", self.k.quoted(self.home / "gone"))[0]["error"])
+
+    def test_show_gives_one_safe_address(self):
+        odd = self.put("a b;$(x) %.txt")
+        with mock.patch.object(self.k.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertEqual(self.ask("show", self.k.quoted(odd)), [{"text": ""}])
+        command = run.call_args.args[0]
+        self.assertTrue(command[-2].startswith("file://") and command[-2].endswith("a%20b%3B%24%28x%29%20%25.txt"), command)
+        self.assertNotIn("shell", run.call_args.kwargs)
+
+    def test_plain_windows_without_ours(self):
+        self.k.WINDOW = str(self.root / "missing")
+        self.assertFalse(self.k.own_window([]))
 
     @unittest.skipIf(os.name == "nt", "needs Linux links")
     def test_links_are_not_followed(self):

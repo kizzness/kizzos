@@ -30,4 +30,5 @@ echo "File History:"
 cat /run/kizz-test-history.log 2>/dev/null
 timeout 300 python3 /usr/libexec/kizz-test-history check 2>&1 || echo "history: FAIL the test was cut off"
 systemctl start --no-block kizz-test-buttons.service # waits for the buttons drive.py presses later
+systemctl start --no-block kizz-test-scan.service # the same for the Kizz Scan window
 echo "KIZZ-REPORT-END"

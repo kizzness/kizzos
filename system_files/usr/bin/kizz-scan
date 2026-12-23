@@ -7,10 +7,12 @@
   kizz-scan aside          files that were set aside
   kizz-scan restore ID     put one back
   kizz-scan window [PATH]  the same things with windows
+  kizz-scan for-window ... the questions of our window, see apps/kizz-scan
 
-Nothing stays running between scans, nothing is uploaded and nothing is ever deleted.
+Nothing stays running between scans and nothing is uploaded. Nothing is deleted, except a file that was set aside
+and that the user deletes in the window.
 """
-import hashlib, json, os, pathlib, shutil, signal, sqlite3, stat, subprocess, sys, tempfile, time, urllib.parse, uuid
+import hashlib, json, os, pathlib, re, select, shutil, signal, sqlite3, stat, subprocess, sys, tempfile, time, urllib.parse, uuid
 
 try:
     import fcntl
@@ -22,6 +24,7 @@ DATA = pathlib.Path(os.environ.get("KIZZ_SCAN_DATA") or
                     pathlib.Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "kizz-scan")
 ASIDE = DATA / "aside"
 DB_DIR = pathlib.Path(os.environ.get("KIZZ_SCAN_DB") or "/var/lib/clamav")
+WINDOW = "/usr/bin/kizz-scan-window"
 CLAMSCAN = json.loads(os.environ.get("KIZZ_SCAN_ENGINE") or '["clamscan"]')
 MB = 1024 * 1024
 BIGGEST = 400 * MB          # larger files are reported as not checked, never as clean
@@ -33,6 +36,8 @@ BUSY = ("robloxstudio", "steamapps/common/", "org.vinegarhq.sober")
 
 CLEAN, CAREFUL, DANGER, UNCHECKED = "clean", "careful", "danger", "unchecked"
 WORDS = {CLEAN: "Looks clean", CAREFUL: "Be careful", DANGER: "Dangerous", UNCHECKED: "Not checked"}
+
+PUT_BACK = "You put this one back yourself. "
 
 
 class Problem(Exception):
@@ -272,7 +277,7 @@ def scan(db, tops, automatic=False, progress=None):
                 if db.execute("SELECT 1 FROM allowed WHERE sha256 = ?", (digest,)).fetchone():
                     count[DANGER] -= 1
                     count[CAREFUL] += 1
-                    entry.update(result=CAREFUL, why="You put this one back yourself. " + why)
+                    entry.update(result=CAREFUL, why=PUT_BACK + why)
                 elif inside(path, downloads()):
                     # Only downloads move by themselves. A wrong alarm must not break a project
                     entry["aside"] = set_aside(path, why, st, digest)
@@ -290,25 +295,29 @@ def scan(db, tops, automatic=False, progress=None):
             progress(result["files"], len(todo))
 
     skipped = []
-    for path, st in find_files(tops, automatic):
-        if automatic and fresh(db, path, st, now):
-            continue
-        todo[path] = st
-        if st.st_size > BIGGEST:
-            skipped.append((path, "It's too big to check."))
-        elif "\n" in path or "\r" in path:
-            skipped.append((path, "Its name has a line break in it."))
-    for path, why in skipped:
-        remember(path, UNCHECKED, why)
-    gone = {p for p, _ in skipped}
-    paths = [p for p in todo if p not in gone]
     try:
+        for path, st in find_files(tops, automatic):
+            if automatic and fresh(db, path, st, now):
+                continue
+            todo[path] = st
+            if st.st_size > BIGGEST:
+                skipped.append((path, "It's too big to check."))
+            elif "\n" in path or "\r" in path:
+                skipped.append((path, "Its name has a line break in it."))
+        for path, why in skipped:
+            remember(path, UNCHECKED, why)
+        gone = {p for p, _ in skipped}
+        paths = [p for p in todo if p not in gone]
         if paths:
+            if progress:
+                progress(result["files"], len(todo))
             run_engine(paths, remember)
         result["done"] = True
     finally:
         result["ended"] = int(time.time())
-        note(db, "last", result)
+        # An automatic scan that was stopped before its first file must not hide the results before it
+        if result["done"] or result["files"] or not automatic:
+            note(db, "last", result)
         write_marks(db)
     return result
 
@@ -334,26 +343,96 @@ def set_aside(path, why, st, digest):
     return key
 
 
+def look_aside():
+    """(files that were set aside, entries where something is missing). A broken entry never hides the others"""
+    good, broken = [], []
+    for box in sorted(ASIDE.iterdir()) if ASIDE.is_dir() else []:
+        if not re.fullmatch("[0-9a-f]{8}", box.name) or not stat.S_ISDIR(os.lstat(box).st_mode):
+            continue
+        try:
+            info = json.loads((box / "info.json").read_text())
+            info = {"path": str(info["path"]), "why": str(info["why"]), "mode": int(info["mode"]),
+                    "sha256": str(info["sha256"]), "at": int(info["at"])}
+        except (OSError, ValueError, KeyError, TypeError):
+            info = None
+        try:
+            there = "file" if stat.S_ISREG(os.lstat(box / "file").st_mode) else "other"
+        except OSError:
+            there = "nothing"
+        if info and there == "file":
+            good.append({"id": box.name, **info})
+        elif info or there != "nothing":
+            broken.append({"id": box.name, "path": info and info["path"], "there": there})
+    return good, broken
+
+
 def list_aside():
-    found = []
-    for info in sorted(ASIDE.glob("*/info.json")):
-        if (info.parent / "file").exists():
-            found.append({"id": info.parent.name, **json.loads(info.read_text())})
-    return found
+    return look_aside()[0]
+
+
+def one_aside(key):
+    """Only what is in our own list. A path or an ID from anywhere else finds nothing"""
+    item = next((i for i in list_aside() if i["id"] == key), None)
+    if not item:
+        raise Problem("This file isn't set aside any more.")
+    return item
+
+
+def delete(key):
+    """For good. Only something in our own list, and only when the user says so twice in the window."""
+    good, broken = look_aside()
+    item = next((i for i in good + broken if i["id"] == key), None)
+    if not item:
+        raise Problem("This file isn't set aside any more.")
+    if item.get("there") == "other":
+        raise Problem("This isn't a normal file any more, so Kizz Scan leaves it alone.")
+    box, had_file = ASIDE / item["id"], item.get("there") != "nothing"
+    # Exactly these two names. unlink removes a link itself, never what it points to
+    try:
+        if had_file:
+            (box / "file").unlink()
+        (box / "info.json").unlink(missing_ok=True)
+        box.rmdir()
+    except FileNotFoundError:
+        raise Problem("This file was already gone.")
+    return item["path"], had_file
+
+
+def put_back(source, target):
+    """Moves a file and never replaces one, also if it appears at the last moment."""
+    try:
+        try:
+            os.link(source, target, follow_symlinks=False)
+        except FileExistsError:
+            raise
+        except (OSError, NotImplementedError):  # another drive, or one without such links
+            with open(source, "rb") as old, open(target, "xb") as new:
+                try:
+                    shutil.copyfileobj(old, new, MB)
+                    new.flush()
+                    os.fsync(new.fileno())
+                except BaseException:
+                    new.close()
+                    os.unlink(target)
+                    raise
+    except FileExistsError:
+        raise Problem(f"There is already a file at {shown(target)}. Move it first.")
+    os.unlink(source)
 
 
 def restore(db, key):
-    item = next((i for i in list_aside() if i["id"] == key), None)
-    if not item:
-        raise Problem("There is no set-aside file with that ID.")
+    item = one_aside(key)
     target = pathlib.Path(item["path"])
-    if os.path.lexists(target):
-        raise Problem(f"There is already a file at {target}. Move it first.")
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(ASIDE / key / "file", target)
+    put_back(ASIDE / item["id"] / "file", target)
     os.chmod(target, item["mode"])
     db.execute("INSERT OR REPLACE INTO allowed VALUES (?)", (item["sha256"],))
-    shutil.rmtree(ASIDE / key, ignore_errors=True)
+    shutil.rmtree(ASIDE / item["id"], ignore_errors=True)
+    # It stays on the list of finds, with the same words the next scan would use
+    st = os.lstat(target)
+    db.execute("INSERT OR REPLACE INTO files VALUES (?,?,?,?,?,?,?)",
+               (os.fsencode(target), st.st_size, st.st_mtime_ns, st.st_ctime_ns, CAREFUL, PUT_BACK + item["why"], int(time.time())))
+    write_marks(db)
     return str(target)
 
 
@@ -364,26 +443,47 @@ def shown(path):
     return "".join(c if c.isprintable() else "?" for c in str(path))
 
 
-def summary(result):
+def in_short(result):
     c, lines = result["count"], []
     if not result["done"]:
         lines.append("The scan was stopped before it finished.")
     if not result["files"]:
-        lines.append("There was nothing new to check.")
+        lines.append("There was nothing new to check." if result["done"] else "No file was checked.")
     elif c[UNCHECKED] == result["files"]:
         lines.append("Nothing could be checked, so this says nothing about these files.")
     elif not c[DANGER] and not c[CAREFUL]:
-        lines.append(f"{WORDS[CLEAN]}. Nothing bad found in {c[CLEAN]} files.")
+        lines.append(f"{WORDS[CLEAN]}. Nothing bad found in {c[CLEAN]} files." if result["done"]
+                     else f"Nothing bad in the {c[CLEAN]} files it got to. The others weren't checked.")
     else:
         lines.append(f"{c[DANGER]} dangerous, {c[CAREFUL]} to be careful with, {c[CLEAN]} look clean.")
     if c[UNCHECKED]:
         lines.append(f"{c[UNCHECKED]} couldn't be checked, usually because they're too big or in use.")
+    return lines
+
+
+def summary(result):
+    lines = in_short(result)
     for f in result["found"][:20]:
         lines.append(f"\n{WORDS[f['result']]}: {shown(f['path'])}\n  {f['why']}"
                      + ("\n  Set aside so it can't be opened by accident." if f["aside"] else ""))
     if len(result["found"]) > 20:
         lines.append(f"\n...and {len(result['found']) - 20} more.")
     return "\n".join(lines)
+
+
+def old_finds(db):
+    """Later scans skip unchanged files, so older finds have to be listed from memory. Dangerous ones first"""
+    old = [(os.fsdecode(p), r, why) for p, r, why in db.execute(
+        "SELECT path, result, why FROM files WHERE result IN (?, ?) ORDER BY result DESC, path", (DANGER, CAREFUL))]
+    return [f for f in old if os.path.lexists(f[0])]
+
+
+def list_age():
+    age = max((p.stat().st_mtime for p in threat_list()), default=None)
+    if not age:
+        return "Threat list: not downloaded yet."
+    days = int((time.time() - age) // 86400)
+    return f"Threat list: {'updated today' if days < 1 else f'{days} day(s) old'}."
 
 
 def status_text(db):
@@ -395,28 +495,192 @@ def status_text(db):
         lines.append("Nothing has been scanned yet.")
     if skipped and (not last or skipped["at"] > last["started"]):
         lines.append(f"\nThe last automatic scan was skipped: {skipped['why']}")
-    # Later scans skip unchanged files, so older finds have to be listed from memory
-    old = [(os.fsdecode(p), r) for p, r in db.execute(
-        "SELECT path, result FROM files WHERE result IN (?, ?) ORDER BY result DESC", (DANGER, CAREFUL))]
-    old = [(p, r) for p, r in old if os.path.lexists(p)]
+    old = old_finds(db)
     if old:
         lines.append("\nStill on this computer:")
-        lines += [f"  {WORDS[r]}: {shown(p)}" for p, r in old[:20]]
+        lines += [f"  {WORDS[r]}: {shown(p)}" for p, r, _ in old[:20]]
         if len(old) > 20:
             lines.append(f"  ...and {len(old) - 20} more.")
     n = len(list_aside())
     if n:
         lines.append(f"\nSet aside: {n} file(s).")
-    age = max((p.stat().st_mtime for p in threat_list()), default=None)
-    if age:
-        days = int((time.time() - age) // 86400)
-        lines.append(f"\nThreat list: {'updated today' if days < 1 else f'{days} day(s) old'}.")
-    else:
-        lines.append("\nThreat list: not downloaded yet.")
+    lines.append("\n" + list_age())
     return "\n".join(lines)
 
 
-# ---------- windows (kdialog, already part of the system) ----------
+# ---------- our window ----------
+
+MOST = 200  # lines in the window's list
+NO_WAY_BACK = "It can't be brought back from here."
+
+
+def quoted(path):
+    return urllib.parse.quote_from_bytes(os.fsencode(path))
+
+
+def unquoted(text):
+    return os.fsdecode(urllib.parse.unquote_to_bytes(text))
+
+
+def own_window(paths):
+    """True if our window opened. It writes a word as soon as it can be seen"""
+    try:
+        run = subprocess.Popen([WINDOW, *(quoted(os.path.abspath(p)) for p in paths)], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return False
+    with run:
+        if select.select([run.stdout], [], [], 20)[0] and run.stdout.readline():
+            run.wait()
+            return True
+        run.kill()
+    return False
+
+
+def place(path):
+    folder = os.path.dirname(os.path.abspath(path))
+    if not inside(folder, HOME):
+        return shown(folder)
+    rest = os.path.relpath(folder, os.path.abspath(HOME))
+    return "Home" if rest == "." else shown("Home/" + rest.replace(os.sep, "/"))
+
+
+def broken_item(entry):
+    lost = entry["there"] == "nothing"
+    name = shown(os.path.basename(entry["path"])) if entry["path"] else "A file without a name"
+    if lost:
+        why, advice = "This file was set aside, but it isn't there any more.", "There is nothing to put back. You can remove this line."
+        ask = f"Remove “{name}” from this list? The file itself is already gone."
+    elif entry["there"] == "file":
+        why, advice = "The note about where this file came from can't be read.", "It can't be put back, only deleted."
+        ask = f"Delete this file for good? Nobody knows any more where it came from. {NO_WAY_BACK}"
+    else:
+        why, advice, ask = "Something else is in the place of this file.", "Kizz Scan leaves it alone.", ""
+    return {"id": entry["id"], "file": "", "name": name, "place": place(entry["path"]) if entry["path"] else "", "result": CAREFUL,
+            "word": "Something is missing", "why": why, "done": "", "advice": advice, "askRestore": "", "askDelete": ask, "lost": lost}
+
+
+def item(path, result, why, key=""):
+    name, where = shown(os.path.basename(path)), place(path)
+    if key:
+        done, advice = "Set aside, so it can't be opened by accident.", \
+            "If you don't know this file, delete it. Put it back only if you're sure it's fine."
+    elif result == DANGER:
+        done, advice = "Left where it is, because a wrong alarm could break something you need.", \
+            "Don't open it if you don't know it. You can show it in its folder and delete it there."
+    else:
+        done, advice = "Left where it is.", "This can be a wrong alarm. Only open it if you know where it came from."
+    return {"id": key, "file": "" if key else quoted(path), "name": name, "place": where,
+            "result": result, "word": WORDS[result], "why": why, "done": done, "advice": advice, "lost": False,
+            "askRestore": f"Put “{name}” back in {where}? It was found dangerous. {why}" if key else "",
+            "askDelete": f"Delete “{name}” from {where} for good? {NO_WAY_BACK}" if key else ""}
+
+
+def page(db):
+    """Everything the window shows between two scans, with every sentence ready"""
+    last, skipped, old = read_note(db, "last"), read_note(db, "skipped"), old_finds(db)
+    (aside, broken) = look_aside()
+    aside.sort(key=lambda i: (os.path.basename(i["path"]), i["at"]))
+    items = [item(i["path"], DANGER, i["why"], i["id"]) for i in aside] + [item(*f) for f in old] \
+        + [broken_item(i) for i in broken]
+    danger = sum(1 for f in old if f[1] == DANGER)
+    files = lambda n: f"{n} file" + ("" if n == 1 else "s")
+    if danger:
+        heading = "A dangerous file is still here" if danger == 1 else f"{danger} dangerous files are still here"
+    elif aside:
+        heading = f"{files(len(aside))} set aside"
+    elif old:
+        heading = f"{files(len(old))} to be careful with"
+    elif not last:
+        heading = "Nothing has been scanned yet"
+    elif not last["done"]:
+        heading = "The last scan didn't finish"
+    elif last["files"] and last["count"][UNCHECKED] == last["files"]:
+        heading = "Nothing could be checked"
+    elif last["count"][DANGER] or last["count"][CAREFUL]:
+        heading = "What was found is gone"
+    else:
+        heading = "Nothing bad was found"
+    text = f"Last scan: {time.strftime('%d %b %H:%M', time.localtime(last['started']))}. {' '.join(in_short(last))}" if last else ""
+    notes = [list_age()]
+    if skipped and (not last or skipped["at"] > last["started"]):
+        notes.append(f"The last automatic scan was skipped: {skipped['why']}")
+    if len(items) > MOST:
+        notes.append(f"Only {MOST} of {len(items)} finds are shown.")
+    return {"heading": heading, "text": text, "notes": notes, "items": items[:MOST]}
+
+
+def show(path):
+    """Opens the file's folder with the file selected"""
+    if not os.path.lexists(path):
+        raise Problem("This file isn't there any more.")
+    try:
+        code = subprocess.run(["busctl", "--user", "call", "org.freedesktop.FileManager1", "/org/freedesktop/FileManager1",
+                               "org.freedesktop.FileManager1", "ShowItems", "ass", "1", "file://" + quoted(path), ""],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30).returncode
+    except (OSError, subprocess.SubprocessError):
+        code = 1
+    if code:
+        raise Problem("The folder couldn't be opened.")
+
+
+def tell(**answer):
+    print(json.dumps(answer), flush=True)
+
+
+def scan_for_window(db, what, paths):
+    if what == "folder":
+        code, folder = dialog("--getexistingdirectory", str(HOME))
+        if code or not folder:
+            return tell(text="")
+        tops = [folder]
+    elif what == "paths" and paths:
+        tops = [unquoted(p) for p in paths]
+    elif what in ("downloads", "home") and not paths:
+        tops = [downloads() if what == "downloads" else HOME]
+    else:
+        raise Problem("Kizz Scan doesn't know this question.")
+    last = 0
+
+    def progress(done, total):
+        nonlocal last
+        if done == 0 or time.time() - last > 0.3:
+            last = time.time()
+            tell(done=done, total=total)
+    result = scan_now(db, tops, progress)
+    # What it found is on the page, which the window asks for next
+    tell(text="", trouble=bool(result["count"][DANGER]))
+
+
+def for_window(db, what, rest):
+    """Answers in JSON. A scan writes a line now and then, and its last line is the answer"""
+    try:
+        if what == "page" and not rest:
+            tell(**page(db))
+        elif what == "scan" and rest:
+            scan_for_window(db, rest[0], rest[1:])
+        elif what == "restore" and len(rest) == 1:
+            tell(text=f"“{shown(os.path.basename(restore(db, rest[0])))}” is back where it was. It was found dangerous, so be careful."
+                      " Kizz Scan won't set it aside again unless it changes.")
+        elif what == "delete" and len(rest) == 1:
+            path, had_file = delete(rest[0])
+            name = f"“{shown(os.path.basename(path))}”" if path else "The file"
+            tell(text=f"{name} is deleted. File History may still keep an earlier version for a while." if had_file
+                 else f"{name} was already gone. It's off the list now.")
+        elif what == "show" and len(rest) == 1:
+            show(unquoted(rest[0]))
+            tell(text="")
+        else:
+            raise Problem("Kizz Scan doesn't know this question.")
+    except Problem as e:
+        tell(error=str(e))
+    except KeyboardInterrupt:
+        tell(text="The scan was stopped before it finished. What it already checked is remembered.")
+    except OSError as e:
+        tell(error=f"That didn't work: {e.strerror or 'unknown reason'}.")
+
+
+# ---------- plain windows (kdialog, already part of the system), if ours can't open ----------
 
 def dialog(*args):
     out = subprocess.run(["kdialog", "--title", "Kizz Scan", *args], capture_output=True, text=True)
@@ -507,6 +771,16 @@ def stop_auto():
         pass
 
 
+def scan_now(db, tops, progress=None):
+    missing = [p for p in tops if not os.path.lexists(p)]
+    if missing:
+        raise Problem(f"Can't find {shown(missing[0])}.")
+    stop_auto()
+    check_ready(NEED_NOW)
+    with take_lock():
+        return scan(db, tops, progress=progress)
+
+
 def auto(db):
     try:
         if on_battery():
@@ -531,13 +805,7 @@ def main(args):
         if what == "auto":
             auto(db)
         elif what == "now" and rest:
-            missing = [p for p in rest if not os.path.lexists(p)]
-            if missing:
-                raise Problem(f"Can't find {shown(missing[0])}.")
-            stop_auto()
-            check_ready(NEED_NOW)
-            with take_lock():
-                result = scan(db, rest)
+            result = scan_now(db, rest)
             print(summary(result))
             return 1 if result["count"][DANGER] else 0
         elif what == "status":
@@ -548,7 +816,9 @@ def main(args):
         elif what == "restore" and len(rest) == 1:
             print(f"Put back: {shown(restore(db, rest[0]))}")
         elif what == "window":
-            window(db, rest)
+            own_window(rest) or window(db, rest)
+        elif what == "for-window" and rest:
+            for_window(db, rest[0], rest[1:])
         else:
             print(__doc__)
             return 2

@@ -1,0 +1,6 @@
+[Unit]
+Description=Test only: checks what the buttons of the Kizz Scan window did
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/libexec/kizz-test-scan watch
+StandardOutput=file:/dev/ttyS0
