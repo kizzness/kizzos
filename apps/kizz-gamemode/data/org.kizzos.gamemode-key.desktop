@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Game Mode
+Exec=/usr/bin/kizz-gamemode
+X-KDE-Shortcuts=Meta+G
+StartupNotify=false
