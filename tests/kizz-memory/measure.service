@@ -1,0 +1,12 @@
+[Unit]
+Description=Measures the desktop's memory with and without our parts
+After=graphical.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I /usr/libexec/kizz-test-memory
+StandardOutput=file:/dev/ttyS0
+StandardError=inherit
+
+[Install]
+WantedBy=graphical.target

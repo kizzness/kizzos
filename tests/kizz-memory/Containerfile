@@ -1,0 +1,9 @@
+# Test-only copy of the image that measures the desktop's memory. Never uploaded. Build it from the folder tests
+ARG IMAGE
+FROM ${IMAGE}
+COPY test-user.sh /tmp/test-user.sh
+RUN bash /tmp/test-user.sh && rm /tmp/test-user.sh
+COPY kizz-memory/measure.py /usr/libexec/kizz-test-memory
+COPY kizz-memory/measure.service /usr/lib/systemd/system/kizz-test-memory.service
+# Installing the starter apps and updating would disturb the numbers
+RUN systemctl enable kizz-test-memory.service && systemctl mask kizzos-first-boot.service kizzos-update.timer

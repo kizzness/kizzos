@@ -37,6 +37,23 @@ if mode == "setup":
     sys.exit(0)
 
 log = out / f"{name}-serial.log"
+if mode == "memory":
+    # Another test image, see kizz-memory. It only needs pictures, and a moving mouse so the screen doesn't lock
+    seen, text = set(), ""
+    for i in range(360):
+        time.sleep(5)
+        text = log.read_text(errors="replace") if log.exists() else ""
+        for version in re.findall(r"memory: picture (\S+)", text):
+            if version not in seen:
+                seen.add(version)
+                shot(f"memory-{version}")
+        if i % 12 == 0:
+            mouse(0.5, 0.45); mouse(0.5, 0.5)
+        if "memory: done" in text or "memory: FAIL" in text:
+            break
+    print(*re.findall(r"memory: [^\r\n]*", text), sep="\n")
+    sys.exit(0 if "memory: done" in text else "The measurement didn't finish")
+
 text = ""
 for i in range(1, 15):  # what someone sees while the computer starts
     time.sleep(3)
