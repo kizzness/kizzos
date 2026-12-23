@@ -7,6 +7,7 @@ COPY kizz-slow/work.py /usr/libexec/kizz-test-work
 COPY kizz-slow/stage.py /usr/libexec/kizz-test-slow
 COPY kizz-slow/window.py /usr/libexec/kizz-test-window
 COPY kizz-slow/guard.py /usr/libexec/kizz-test-guard
+COPY kizz-slow/reader.py /usr/libexec/kizz-test-reader
 COPY kizz-slow/stage.service /usr/lib/systemd/system/kizz-test-slow.service
 # The pretend windows need it. Only in this test image
 RUN dnf5 install -y -q python3-pyqt6
