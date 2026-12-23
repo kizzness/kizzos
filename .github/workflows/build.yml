@@ -2,7 +2,7 @@ name: Build kizzOS
 
 on:
   push:
-    branches: [main]
+    branches: [main, next]
     paths-ignore: ["**/README.md"]
   schedule:
     - cron: "05 10 * * 1"
@@ -30,16 +30,18 @@ jobs:
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           echo "IMAGE=ghcr.io/${owner}/kizzos" >> "$GITHUB_ENV"
           echo "DAY=$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
+          # "next" is for trying things. Only main reaches real computers, as "testing"
+          if [ "$GITHUB_REF_NAME" = main ]; then echo "TAG=testing"; else echo "TAG=next"; fi >> "$GITHUB_ENV"
 
       - name: Build
         run: |
           sudo podman build --pull=newer \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            -t "${IMAGE}:testing" -t "${IMAGE}:45-${DAY}" .
+            -t "${IMAGE}:${TAG}" .
 
       - name: Check the result
         run: |
-          sudo podman run --rm "${IMAGE}:testing" bash -euc '
+          sudo podman run --rm "${IMAGE}:${TAG}" bash -euc '
             grep PRETTY_NAME /usr/lib/os-release
             test -s /usr/share/wallpapers/KizzFlow/contents/images/1920x1080.png
             test -f /usr/share/plasma/look-and-feel/org.kizzos.desktop/contents/defaults
@@ -49,10 +51,34 @@ jobs:
             systemctl is-enabled plasma-setup.service kizzos-update.timer kizzos-first-boot.service
           '
 
+      - name: Get the test tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 ovmf
+
+      - name: Start it with a test user and take screenshots
+        run: |
+          sudo podman build --build-arg IMAGE="${IMAGE}:${TAG}" -t localhost/kizz-test -f tests/Containerfile.boot tests
+          sudo bash tests/boot.sh localhost/kizz-test desktop desktop
+
+      - name: Start it fresh and look for the setup screen
+        run: sudo bash tests/boot.sh "${IMAGE}:${TAG}" fresh setup
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: shots/
+          if-no-files-found: ignore
+
       - name: Upload to GitHub's registry
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          sudo podman push "${IMAGE}:45-${DAY}"
-          sudo podman push "${IMAGE}:testing"
+          if [ "$TAG" = testing ]; then
+            sudo podman tag "${IMAGE}:testing" "${IMAGE}:45-${DAY}"
+            sudo podman push "${IMAGE}:45-${DAY}"
+          fi
+          sudo podman push "${IMAGE}:${TAG}"

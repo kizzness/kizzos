@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Id": "org.kizzos.flow",
+        "Name": "Kizz Flow (moving)",
+        "Description": "Drifting waves and floating bubbles. Pauses when a window covers it",
+        "Icon": "preferences-desktop-wallpaper",
+        "License": "GPL-2.0-or-later"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}

@@ -1,9 +1,7 @@
 // Desktop: our wallpaper
 var all = desktops();
 for (var i = 0; i < all.length; i++) {
-    all[i].wallpaperPlugin = "org.kde.image";
-    all[i].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    all[i].writeConfig("Image", "file:///usr/share/wallpapers/KizzFlow/");
+    all[i].wallpaperPlugin = "org.kizzos.flow";
 }
 
 // Taskbar: bottom, floating, hidden until the mouse goes there
@@ -14,6 +12,8 @@ bar.floating = true;
 bar.hiding = "autohide";
 
 var start = bar.addWidget("org.kde.plasma.kickoff");
+start.currentConfigGroup = ["General"];
+start.writeConfig("icon", "kizz-start");
 start.currentConfigGroup = ["Shortcuts"];
 start.writeConfig("global", "Alt+F1");
 

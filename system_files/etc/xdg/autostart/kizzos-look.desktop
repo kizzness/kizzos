@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=kizzOS look
+Comment=Sets up the kizzOS look once for each new version of it
+Exec=/usr/libexec/kizzos-look
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

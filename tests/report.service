@@ -1,0 +1,11 @@
+[Unit]
+Description=Test report on the serial port
+After=graphical.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kizz-test-report
+StandardOutput=file:/dev/ttyS0
+
+[Install]
+WantedBy=graphical.target
