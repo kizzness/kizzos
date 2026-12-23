@@ -94,13 +94,18 @@ jobs:
       - name: Build
         run: |
           # Saving a step takes minutes with an image this big, so it's saved once at the end
+          # The number in the system's name, so Control Center can't show another one
+          version=$(sed -n 's/.*PRETTY_NAME="kizzOS \([0-9.]*\)".*/\1/p' build_files/build.sh); test -n "$version"
           sudo podman build --pull=newer --layers=false --jobs=3 \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            --label "org.opencontainers.image.version=0.4.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}" \
+            --label "org.opencontainers.image.version=${version}.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}" \
             -t "${IMAGE}:${TAG}" .
 
       - name: Check the result
         run: |
+          name=$(sudo podman run --rm "${IMAGE}:${TAG}" bash -c '. /usr/lib/os-release; echo "$PRETTY_NAME"')
+          label=$(sudo podman inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "${IMAGE}:${TAG}")
+          echo "$name, version $label"; [[ "kizzOS $label" == "$name".* ]]
           sudo podman run --rm "${IMAGE}:${TAG}" bash -euc '
             grep PRETTY_NAME /usr/lib/os-release
             test -s /usr/share/wallpapers/KizzFlow/contents/images/1920x1080.png
