@@ -5,14 +5,14 @@ dnf5 install -y -q lorax xorriso cpio gzip gnupg2
 work=/w/installer-work; mkdir -p "$work"; cd "$work"
 # Only what Fedora signed. Fedora's key comes from Fedora's own package, which dnf checked
 rpm -q fedora-gpg-keys || dnf5 install -y -q fedora-gpg-keys
-key=$(rpm -ql fedora-gpg-keys | grep -E '/RPM-GPG-KEY-fedora-45(-primary|-x86_64)?$' | while read -r f; do if [ -s "$f" ]; then echo "$f"; fi; done | head -1)
+key=$(rpm -ql fedora-gpg-keys | grep -E '/RPM-GPG-KEY-fedora-45(-primary|-x86_64)?$' | while read -r f; do if [ -s "$f" ]; then echo "$f"; fi; done | head -1 || true)
 [ -n "$key" ] || { echo "Fedora 45's key wasn't found. The package has:"; rpm -ql fedora-gpg-keys | grep 45; exit 1; }
 echo "Key: $key"
 gpg --batch --quiet --no-default-keyring --keyring "$work/fedora.gpg" --import "$key"
 from=https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/iso/
 list=$(curl -fsSL --retry 3 "$from")
-iso=$(grep -o 'Fedora-Everything-netinst-x86_64-[0-9.-]*\.iso' <<< "$list" | sort -Vu | tail -1)
-sums=$(grep -o 'Fedora-Everything-[0-9A-Za-z._-]*CHECKSUM' <<< "$list" | sort -Vu | tail -1)
+iso=$(grep -o 'Fedora-Everything-netinst-x86_64-[0-9.-]*\.iso' <<< "$list" | sort -Vu | tail -1 || true)
+sums=$(grep -o 'Fedora-Everything-[0-9A-Za-z._-]*CHECKSUM' <<< "$list" | sort -Vu | tail -1 || true)
 [ -n "$iso" ] && [ -n "$sums" ] || { echo "Fedora's installer wasn't found at $from"; exit 1; }
 curl -fsSL --retry 3 -o sums "$from$sums"; curl -fsSL --retry 3 -o "$iso" "$from$iso"
 gpgv --keyring "$work/fedora.gpg" --output signed-sums sums
