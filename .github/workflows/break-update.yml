@@ -15,11 +15,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  DIGEST: ${{ inputs.digest || 'sha256:ad7f178b815408cee8c5fef57e8c3d105080744a6665ef493473c2c08db9ae24' }}
+  DIGEST: ${{ inputs.digest || 'sha256:be0b6ecb5cd3be6b1705a6eff90684cb6990a67f828ba373fd232fda76656f26' }}
 jobs:
   break:
     runs-on: ubuntu-26.04
-    timeout-minutes: 150
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
