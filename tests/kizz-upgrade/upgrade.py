@@ -447,6 +447,8 @@ def start_update(m):
     def service():
         shown = m.run("systemctl show kizzos-update.service -p ConditionTimestampMonotonic -p ConditionResult -p ActiveState -p Result")[1]
         return dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
+    # 0.9 forgets an update as soon as it is done, because nothing there names it any more. This name lasts until the restart
+    must(m, "Keeping the result of the update", "printf '[Unit]\\nAfter=kizzos-update.service\\n' > /run/systemd/system/kizz-test-keep.target && systemctl daemon-reload && systemctl start kizz-test-keep.target")
     before = service().get("ConditionTimestampMonotonic")
     must(m, "Starting kizzos-update.service", "systemctl start --no-block kizzos-update.service")
 
@@ -519,6 +521,8 @@ def second_login(m, report, args, v, state):
     compare.unchanged(report, state["after"], second)
     services(m, report, second["failed"], state["before"]["failed"], args.allow_failed)
     usable(m, report, "in the new version")
+    code, out, _ = m.run("systemctl start kizzos-update.service && sleep 5 && systemctl show kizzos-update.service -p ExecMainExitTimestampMonotonic --value", limit=5 * MINUTE)
+    report.check("It remembers its last update check", "" if code == 0 and out.strip() not in ("", "0") else f"the health check can't show it ({out.strip() or code})")
 
 
 def go_back(m, report, args, v, state):

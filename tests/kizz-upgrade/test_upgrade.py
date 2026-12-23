@@ -247,6 +247,10 @@ class Laptop:
             return "kizz-guard.service loaded failed failed x" if self.fault == "service" and "--user" in c and self.booted == NEW else ""
         if "skopeo inspect" in c:
             return self.tag
+        if "kizz-test-keep.target" in c:
+            return ""
+        if c.startswith("systemctl start kizzos-update.service &&"):
+            return "0" if self.fault == "update forgotten" else "123456"
         if c.startswith("systemctl start --no-block"):
             self.started += 1
             if self.fault not in ("download", "paused"):
@@ -324,7 +328,7 @@ class Flow(unittest.TestCase):
             "lost pin": "Pinned apps and their order", "order": "Pinned apps and their order", "colours": "Chosen colour scheme",
             "shortcut": "Own keyboard shortcuts", "editor": "Chosen app for text files", "unreadable": "Pinned apps and their order", "service": "No failed services",
             "taskbar part twice": "Taskbar part org.kizzos.taskbarpop", "second time": "Widgets the second time",
-            "download": "kizzos-update.service", "paused": "The test had to stop", "tag": "The tag now gives the new image",
+            "update forgotten": "It remembers its last update check", "download": "kizzos-update.service", "paused": "The test had to stop", "tag": "The tag now gives the new image",
             "old system starts": "It runs exactly the new image", "no desktop": "The test had to stop",
             "widget not added": "Own widget on the taskbar",
             "old names": "Start shows the new app names", "one old list": "Start shows the new app names",

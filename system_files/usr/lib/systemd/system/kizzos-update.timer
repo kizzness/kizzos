@@ -1,5 +1,7 @@
 [Unit]
 Description=Check for kizzOS updates once a day
+# Naming the update here keeps systemd from forgetting how it went. The health check shows that
+Before=kizzos-update.service
 
 [Timer]
 Unit=kizzos-update-when.service
