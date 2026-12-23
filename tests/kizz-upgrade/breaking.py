@@ -9,7 +9,8 @@ from upgrade import MINUTE, NOTE, USER, Stop, must, system, wait
 
 FILLER = "/var/kizz-test-filler"
 ROOM = 40  # MB left on the full drive. An update shares most files with the version before, 200 were enough for one
-RESTART_CUTS = (3, 8, 15)  # seconds after the restart was asked for
+# Seconds after the restart was asked for. After 3 the switch to the new version was already done once, so most come before that
+RESTART_CUTS = (0.3, 0.8, 1.3, 1.8, 2.4, 3, 8, 15)
 
 
 def power_cut(m):
