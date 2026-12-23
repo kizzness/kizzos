@@ -6,7 +6,8 @@ count=/var/lib/kizz-test-starts
 n=$(( $(cat $count 2>/dev/null || echo 0) + 1 )); echo $n > $count; sync
 for _ in $(seq 120); do pgrep -u tester -x plasmashell > /dev/null && there=yes && break; sleep 1; done
 sleep 8
-# Only now: the text login on this line hangs up everything that was opened before it
+# Only now: the text login on this line comes when the startup screen has ended, and hangs up everything opened before it
+for _ in $(seq 40); do pgrep -x plymouthd > /dev/null || break; sleep 1; done; sleep 5
 exec > /dev/ttyS0
 echo
 echo "start: number $n, desktop: ${there:-no}"
@@ -19,6 +20,7 @@ journalctl -b --no-pager -o cat -u 'plymouth*' | tail -20 | sed 's/^/start: plym
 coredumpctl list --no-pager 2>/dev/null | grep -i plymouth | sed 's/^/start: FAIL crashed: /'
 echo "start: failed services: $(systemctl --failed --no-legend --plain | cut -d' ' -f1 | tr '\n' ' ')"
 echo "start: the startup menu: $(systemctl show -p Result --value kizzos-bootmenu.service), $(journalctl -b --no-pager -o cat -t kizzos-bootmenu | tail -1)"
+echo "start: /boot: $(findmnt -n -o SOURCE,FSTYPE,OPTIONS /boot | tr -s ' ')"
 echo "start: GRUB's notes: $(grub2-editenv /boot/grub2/grubenv list 2>&1 | tr '\n' ' ')"
 last=2; grep -q kizz.once /proc/cmdline && last=1
 if grep -q kizz.menu /proc/cmdline; then
@@ -29,7 +31,6 @@ if grep -q kizz.menu /proc/cmdline; then
     grub2-editenv /boot/grub2/grubenv list | grep -qx boot_success=1 || echo "start: FAIL the good start couldn't be marked"
   fi
 fi
-for _ in $(seq 30); do pgrep -x plymouthd > /dev/null || break; sleep 1; done
 pgrep -x plymouthd > /dev/null && echo "start: FAIL the startup screen's program is still running"
 echo "start: end of the startup screen: $(systemctl show -p Result --value kizzos-startscreen-end.service)"
 echo "start: done $n"

@@ -32,7 +32,7 @@ jobs:
       - name: The script's own tests, with zstd
         run: |
           python3 tests/kizz-boot/test_boot.py
-          sudo apt-get install -y -q grub-common
+          sudo apt-get install -y -q grub-common attr
           bash tests/kizz-boot/test_bootmenu.sh
       - name: Add the startup screen
         run: |
