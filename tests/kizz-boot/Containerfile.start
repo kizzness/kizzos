@@ -8,9 +8,10 @@ COPY build_files/boot /tmp/boot
 RUN sed -i "s/^ModuleName=.*/ModuleName=${MODULE}/" /tmp/boot/kizz.plymouth && python3 /tmp/boot/makeboot.py splash && python3 /tmp/boot/makeboot.py startup && rm -r /tmp/boot
 # The loading screen again, because the name under the logo is new. The parts below come with the next version
 COPY system_files/usr/lib/systemd/system/plymouth-quit.service.d /usr/lib/systemd/system/plymouth-quit.service.d
+COPY system_files/usr/lib/systemd/system/plymouth-start.service.d /usr/lib/systemd/system/plymouth-start.service.d
 COPY system_files/usr/lib/systemd/system/kizzos-bootmenu.service system_files/usr/lib/systemd/system/kizzos-startscreen-end.service /usr/lib/systemd/system/
-COPY system_files/usr/libexec/kizzos-bootmenu /usr/libexec/
-RUN chmod 0755 /usr/libexec/kizzos-bootmenu && systemctl enable kizzos-bootmenu.service
+COPY system_files/usr/libexec/kizzos-bootmenu system_files/usr/libexec/kizzos-startscreen-end /usr/libexec/
+RUN chmod 0755 /usr/libexec/kizzos-bootmenu /usr/libexec/kizzos-startscreen-end && systemctl enable kizzos-bootmenu.service
 COPY tests/test-user.sh /tmp/test-user.sh
 RUN bash /tmp/test-user.sh && rm /tmp/test-user.sh
 # With a password and without signing in by itself, to see what comes between the startup screen and the sign-in screen

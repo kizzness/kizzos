@@ -9,6 +9,6 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 # Never waits longer than this, so a text console isn't kept away for good
-ExecStart=/usr/bin/bash -c 'for _ in {1..100}; do pgrep -x kwin_wayland > /dev/null && sleep 5 && break; sleep 0.2; done; exec /usr/bin/plymouth quit --retain-splash'
+ExecStart=/usr/libexec/kizzos-startscreen-end
 SuccessExitStatus=1
 TimeoutStartSec=40

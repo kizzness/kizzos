@@ -1,0 +1,15 @@
+#!/usr/bin/bash
+# plymouth-quit.service only made the startup screen let go of the display, so its last picture stays. This ends its program
+# as soon as the first setup, the sign-in screen or the desktop has the display. They all draw with KWin.
+for _ in {1..100}; do
+  if pgrep -x kwin_wayland > /dev/null; then
+    sleep 5
+    # Not with "plymouth quit": while it's stopped like this it can crash on the way out (26.134, in on_new_frame).
+    # It has nothing left to save, and plymouth-start.service.d/50-kizzos.conf says that this is a normal end
+    pgrep -x plymouthd > /dev/null || exit 0
+    exec systemctl kill --signal=KILL plymouth-start.service
+  fi
+  sleep 0.2
+done
+# Nothing took the display. Then the text console has to come back, and only Plymouth itself can do that
+exec /usr/bin/plymouth quit
