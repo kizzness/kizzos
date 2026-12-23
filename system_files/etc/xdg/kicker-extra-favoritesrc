@@ -1,0 +1,7 @@
+# Fedora puts its own list of pinned apps here instead of the one a start menu brings along
+# (/usr/share/kde-settings/kde-profile/default/xdg/kicker-extra-favoritesrc). This takes that back, so a new user
+# gets ours: "favorites" in org.kizzos.start/contents/config/main.xml. Someone who has pinned apps keeps them
+[General]
+Prepend=
+Append=
+IgnoreDefaults=false

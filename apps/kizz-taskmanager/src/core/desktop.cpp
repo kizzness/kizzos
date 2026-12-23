@@ -54,7 +54,10 @@ std::optional<DesktopEntry> readDesktopFile(const fs::path &path)
     return e;
 }
 
-std::string execProgram(const std::string &exec)
+namespace {
+
+// The word of an Exec line that names the program, with its path if it has one.
+std::string execWord(const std::string &exec)
 {
     static const std::set<std::string> vague = {"sh", "bash", "python", "python3", "perl", "java", "electron", "flatpak",
                                                 "wine", "gjs", "node", "kioclient", "kcmshell6", "pkexec", "sudo",
@@ -73,9 +76,23 @@ std::string execProgram(const std::string &exec)
         }
         if (afterEnv && (word[0] == '-' || word.find('=') != std::string::npos))
             continue;
-        return vague.contains(base) ? std::string() : base;
+        return vague.contains(base) ? std::string() : word;
     }
     return {};
+}
+
+bool isSharedFolder(const fs::path &folder)
+{
+    static const std::set<std::string> shared = {"", "bin", "sbin", "lib", "lib64", "libexec", "games", "opt"};
+    return shared.contains(folder.filename().string());
+}
+
+} // namespace
+
+std::string execProgram(const std::string &exec)
+{
+    const std::string word = execWord(exec);
+    return word.empty() ? word : baseName(word);
 }
 
 std::vector<fs::path> DesktopIndex::systemDirs()
@@ -105,6 +122,7 @@ void DesktopIndex::load(const std::vector<fs::path> &dataDirs)
 {
     m_byId.clear();
     m_byProgram.clear();
+    m_byFolder.clear();
     for (const fs::path &dir : dataDirs) {
         const fs::path apps = dir / "applications";
         std::vector<fs::path> files;
@@ -142,6 +160,16 @@ void DesktopIndex::add(DesktopEntry entry)
             const auto it = m_byProgram.find(program);
             if (it == m_byProgram.end() || m_byId.at(it->second).exec.size() > entry.exec.size())
                 m_byProgram[program] = id;
+            // /usr/bin/some-browser is a link to where the browser really is.
+            const fs::path word = execWord(entry.exec);
+            std::error_code ec;
+            const fs::path real = fs::canonical(word.is_absolute() ? word : fs::path("/usr/bin") / word, ec);
+            const fs::path folder = real.parent_path();
+            if (!ec && !isSharedFolder(folder)) {
+                const auto known = m_byFolder.find(folder.string());
+                if (known == m_byFolder.end() || m_byId.at(known->second).exec.size() > entry.exec.size())
+                    m_byFolder[folder.string()] = id;
+            }
         }
     }
     m_byId.emplace(id, std::move(entry));
@@ -157,6 +185,12 @@ const DesktopEntry *DesktopIndex::byProgram(const std::string &program) const
 {
     const auto it = m_byProgram.find(program);
     return it == m_byProgram.end() ? nullptr : byId(it->second);
+}
+
+const DesktopEntry *DesktopIndex::byFolder(const std::string &folder) const
+{
+    const auto it = m_byFolder.find(folder);
+    return it == m_byFolder.end() ? nullptr : byId(it->second);
 }
 
 } // namespace kizz

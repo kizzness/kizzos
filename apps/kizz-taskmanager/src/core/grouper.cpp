@@ -115,6 +115,18 @@ std::string steamFolder(const RawProc &p)
     return {};
 }
 
+// Every browser made from Chromium gives its unit Chromium's own name, also Brave.
+bool isChromiumsOwnName(const AppUnit &unit)
+{
+    return !unit.flatpak && (unit.id == "org.chromium.Chromium" || unit.id.starts_with("org.chromium.Chromium."));
+}
+
+std::string folderOf(const std::string &path)
+{
+    const size_t slash = path.rfind('/');
+    return path.starts_with("/") && slash > 0 ? path.substr(0, slash) : std::string();
+}
+
 // Chromium keeps tabs in a sandbox that also hides them from us. By design
 // they can't use the graphics card or the drive directly, so their missing
 // numbers don't make the app's total incomplete.
@@ -303,6 +315,38 @@ std::vector<App> groupProcesses(std::vector<Proc> procs, const DesktopIndex &ind
     };
     std::vector<Info> info(procs.size());
 
+    // Units whose name isn't an installed app's, or is Chromium's, and which app they really are.
+    std::vector<std::optional<AppUnit>> units(procs.size());
+    std::map<std::string, const DesktopEntry *> really;
+    const auto isUser = [&](const RawProc &r) { return !r.kernel && r.uid && *r.uid == options.uid; };
+    const auto isUnclear = [&](const AppUnit &u) {
+        return !u.flatpak && !u.autostart && (isChromiumsOwnName(u) || !index.byId(u.id));
+    };
+    for (size_t i = 0; i < procs.size(); ++i) {
+        const RawProc &r = procs[i].raw;
+        if (!isUser(r))
+            continue;
+        units[i] = parseAppUnit(r.cgroup, index);
+        if (!units[i] || !isUnclear(*units[i]) || really.contains(units[i]->unit))
+            continue;
+        // The folder the program is in settles it. Tabs hide their program, but not their command.
+        const std::string path = !r.exe.empty() ? r.exe : r.args.empty() ? std::string() : r.args[0];
+        if (const DesktopEntry *e = index.byFolder(folderOf(path)))
+            really[units[i]->unit] = e;
+    }
+    // Else what the browser left behind in the unit it was started in: its crash reporter, and two "cat" from its
+    // start script.
+    for (size_t i = 0; i < procs.size(); ++i) {
+        const auto up = parent(i);
+        if (!up || !units[i] || !units[*up] || !isChromiumsOwnName(*units[*up]) || isUnclear(*units[i])
+            || really.contains(units[*up]->unit))
+            continue;
+        if (procs[i].label == "Crash reporter" || programOf(procs[i].raw) == "cat") {
+            if (const DesktopEntry *e = index.byId(units[i]->id))
+                really[units[*up]->unit] = e;
+        }
+    }
+
     for (size_t i = 0; i < procs.size(); ++i) {
         const RawProc &r = procs[i].raw;
         Info &out = info[i];
@@ -336,8 +380,10 @@ std::vector<App> groupProcesses(std::vector<Proc> procs, const DesktopIndex &ind
         if (!out.key.empty())
             continue;
 
-        if (const auto unit = parseAppUnit(r.cgroup, index)) {
-            out.entry = index.byId(unit->id);
+        if (const auto &unit = units[i]) {
+            const auto found = really.find(unit->unit);
+            const DesktopEntry *named = found != really.end() ? found->second : index.byId(unit->id);
+            out.entry = named;
             if (!out.entry && !unit->flatpak)
                 out.entry = index.byProgram(programOf(r));
             // Small desktop services start through the same mechanism as apps
@@ -351,7 +397,6 @@ std::vector<App> groupProcesses(std::vector<Proc> procs, const DesktopIndex &ind
             }
             // Keyed by the unit, so one app stays together even if a helper
             // happens to match another .desktop file.
-            const DesktopEntry *named = index.byId(unit->id);
             out.key = "app:" + lower(named ? named->id : unit->id);
             out.fallback = unit->id;
             out.launch = unit->flatpak ? std::string() : unit->unit;
@@ -436,7 +481,8 @@ std::vector<App> groupProcesses(std::vector<Proc> procs, const DesktopIndex &ind
                 const ProcKind kind = app.procs[i].kind;
                 if (kind == ProcKind::Program || kind == ProcKind::Launcher)
                     alive[launch[i]] = true;
-                if (kind == ProcKind::Helper)
+                // A crash reporter alone says nothing: it stays behind when a browser moves to a unit of its own.
+                if (kind == ProcKind::Helper && app.procs[i].label != "Crash reporter")
                     helped[launch[i]] = true;
             }
             size_t programs = 0;

@@ -131,6 +131,65 @@ TEST("Brave: one row, every helper named")
     EQUAL(targets[0].pid, 10);
 }
 
+TEST("Brave in a unit with Chromium's name: still one row called Brave")
+{
+    // As on kizzOS: the browser moves to a unit of its own, its start script's two "cat" and the crash reporter stay
+    const std::string started = kApps + "app-brave\\x2dbrowser@0a1b2c3d.service", moved = kApps + "app-org.chromium.Chromium-10.scope";
+    const std::string exe = "/opt/brave.com/brave/brave";
+    FakeRoot root;
+    root.add({.pid = 10, .comm = "brave", .args = {exe}, .exe = exe, .cgroup = moved});
+    root.add({.pid = 11, .ppid = 10, .comm = "cat", .args = {"cat"}, .exe = "/usr/bin/cat", .cgroup = started});
+    root.add({.pid = 12, .ppid = 10, .comm = "cat", .args = {"cat"}, .exe = "/usr/bin/cat", .cgroup = started});
+    root.add({.pid = 13, .ppid = 1, .comm = "chrome_crashpad", .args = {"/opt/brave.com/brave/chrome_crashpad_handler"}, .cgroup = started});
+    root.add({.pid = 14, .ppid = 10, .comm = "brave", .args = {exe, "--type=zygote"}, .cgroup = moved});
+    root.add({.pid = 15, .ppid = 14, .comm = "brave", .args = {exe, "--type=renderer"}, .cgroup = moved});
+    const Frame f = look(root);
+    const App *a = byName(f, "Brave");
+    REQUIRE(a);
+    EQUAL(a->procs.size(), 6u);
+    EQUAL(a->icon, "brave-browser");
+    CHECK(a->browser);
+    CHECK(a->leftovers.empty());
+    const auto targets = closeTargets(*a);
+    EQUAL(targets.size(), 1u);
+    EQUAL(targets[0].pid, 10);
+    for (const App &other : f.apps)
+        CHECK(other.name != "Chromium");
+}
+
+TEST("Brave in a unit with Chromium's name: known by its folder when nothing was left behind")
+{
+    FakeRoot root;
+    const auto folder = root.dir() / "opt/brave-origin", apps = root.dir() / "share/applications", bin = root.dir() / "bin";
+    write(folder / "brave-origin", "start script");
+    std::filesystem::create_directories(bin);
+    std::filesystem::create_symlink(folder / "brave-origin", bin / "brave-origin");
+    write(apps / "brave-origin.desktop", "[Desktop Entry]\nName=Brave Origin\nIcon=brave-origin\nExec=" + (bin / "brave-origin").string() + " %U\n");
+    write(apps / "tool.desktop", "[Desktop Entry]\nName=Tool\nExec=" + (bin / "tool").string() + "\n");
+    write(bin / "tool", "a program in a folder many share");
+    const std::string exe = (std::filesystem::canonical(folder) / "brave").string();
+    const std::string moved = kApps + "app-org.chromium.Chromium-10.scope";
+    root.add({.pid = 10, .comm = "brave", .args = {exe}, .exe = exe, .cgroup = moved});
+    root.add({.pid = 12, .ppid = 1, .comm = "chrome_crashpad", .args = {folder.string() + "/chrome_crashpad_handler"}, .cgroup = kApps + "app-brave\\x2dorigin@1.service"});
+    // The kernel doesn't show which program a tab runs
+    root.add({.pid = 11, .ppid = 10, .comm = "brave", .args = {exe, "--type=renderer"}, .cgroup = moved});
+    root.add({.pid = 20, .comm = "other", .args = {"other"}, .exe = (std::filesystem::canonical(bin) / "other").string(), .cgroup = kApps + "app-other-20.scope"});
+    const Frame f = look(root);
+    const App *a = byName(f, "Brave Origin");
+    REQUIRE(a);
+    EQUAL(a->procs.size(), 3u);
+    EQUAL(a->icon, "brave-origin");
+    CHECK(a->leftovers.empty());
+    CHECK(byName(f, "Other"));
+}
+
+TEST("Chromium itself keeps its name")
+{
+    FakeRoot root;
+    root.add({.pid = 10, .comm = "chrome", .args = {"/usr/lib64/chromium/chrome"}, .exe = "/usr/lib64/chromium/chrome", .cgroup = kApps + "app-org.chromium.Chromium-10.scope"});
+    CHECK(byName(look(root), "Chromium"));
+}
+
 TEST("leftovers: helpers whose main program is gone, but not a running copy's")
 {
     FakeRoot root;

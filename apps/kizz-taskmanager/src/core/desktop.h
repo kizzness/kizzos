@@ -35,11 +35,14 @@ public:
 
     const DesktopEntry *byId(const std::string &id) const;
     const DesktopEntry *byProgram(const std::string &program) const;
+    // The app whose program lives in this folder. Nothing for folders many apps share, like /usr/bin.
+    const DesktopEntry *byFolder(const std::string &folder) const;
     size_t size() const { return m_byId.size(); }
 
 private:
     std::map<std::string, DesktopEntry> m_byId;     // lower case id
     std::map<std::string, std::string> m_byProgram; // program -> lower case id
+    std::map<std::string, std::string> m_byFolder;  // folder of the real program -> lower case id
 };
 
 } // namespace kizz

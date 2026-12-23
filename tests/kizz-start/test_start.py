@@ -151,6 +151,13 @@ def enter():
     return bad
 
 
+def pins():
+    """Fedora's own list would replace ours. An earlier folder wins setting by setting, so each one has to be there"""
+    lines = (ROOT / "system_files/etc/xdg/kicker-extra-favoritesrc").read_text(encoding="utf-8").splitlines()
+    rest = [line for line in lines if line and not line.startswith("#")]
+    return [] if rest == ["[General]", "Prepend=", "Append=", "IgnoreDefaults=false"] else [f"unexpected: {rest}"]
+
+
 def plain(file):
     data = file.read_bytes()
     bad = ["has Windows line ends"] if b"\r" in data else []
@@ -190,7 +197,7 @@ def scripts():
 
 
 def main():
-    results = [("the package", package()), ("what Enter opens", enter())]
+    results = [("the package", package()), ("what Enter opens", enter()), ("a new user's pinned apps", pins())]
     for file in sorted(p for p in APPLET.rglob("*") if p.is_file()):
         results.append((file.relative_to(APPLET).as_posix(), plain(file) + (qml(file) if file.suffix == ".qml" else [])))
     for name in ("libexec/kizzos-look", "share/kizzos/taskbar-start.js", "share/kizzos/taskbar-keep-pins.js"):
