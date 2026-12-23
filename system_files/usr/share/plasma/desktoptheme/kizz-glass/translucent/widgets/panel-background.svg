@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="146" height="48" viewBox="0 0 146 48">
+<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="48"><stop offset="0" stop-color="#742c37" stop-opacity="0.9"/><stop offset="0.48" stop-color="#541720" stop-opacity="0.86"/><stop offset="0.5" stop-color="#2e0a10" stop-opacity="0.84"/><stop offset="1" stop-color="#46101a" stop-opacity="0.84"/></linearGradient></defs>
+<g id="topleft"><rect x="0" y="0" width="8" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M8 0H8V8H0V8A8 8 0 0 1 8 0z" fill="url(#g)"/><path fill-rule="evenodd" d="M8 0H8V8H0V8A8 8 0 0 1 8 0zM8 1H8V8H1V8A7 7 0 0 1 8 1z" fill="#ffffff" fill-opacity="0.45"/></g>
+<g id="top"><rect x="8" y="0" width="32" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M8 0H40V8H8V0z" fill="url(#g)"/><path fill-rule="evenodd" d="M8 0H40V8H8V0zM8 1H40V8H8V1z" fill="#ffffff" fill-opacity="0.45"/></g>
+<g id="topright"><rect x="40" y="0" width="8" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M40 0H40A8 8 0 0 1 48 8V8H40V0z" fill="url(#g)"/><path fill-rule="evenodd" d="M40 0H40A8 8 0 0 1 48 8V8H40V0zM40 1H40A7 7 0 0 1 47 8V8H40V1z" fill="#ffffff" fill-opacity="0.45"/></g>
+<g id="left"><rect x="0" y="8" width="8" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M0 8H8V40H0V8z" fill="url(#g)"/><path fill-rule="evenodd" d="M0 8H8V40H0V8zM1 8H8V40H1V8z" fill="#ffffff" fill-opacity="0.45"/></g>
+<g id="center"><rect x="8" y="8" width="32" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M8 8H40V40H8V8z" fill="url(#g)"/><path fill-rule="evenodd" d="M8 8H40V40H8V8zM8 8H40V40H8V8z" fill="#ffffff" fill-opacity="0.45"/></g>
+<g id="right"><rect x="40" y="8" width="8" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M40 8H48V40H40V8z" fill="url(#g)"/><path fill-rule="evenodd" d="M40 8H48V40H40V8zM40 8H47V40H40V8z" fill="#ffffff" fill-opacity="0.45"/></g>
+<g id="bottomleft"><rect x="0" y="40" width="8" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M0 40H8V48H8A8 8 0 0 1 0 40V40z" fill="url(#g)"/><path fill-rule="evenodd" d="M0 40H8V48H8A8 8 0 0 1 0 40V40zM1 40H8V47H8A7 7 0 0 1 1 40V40z" fill="#ffffff" fill-opacity="0.45"/></g>
+<g id="bottom"><rect x="8" y="40" width="32" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M8 40H40V48H8V40z" fill="url(#g)"/><path fill-rule="evenodd" d="M8 40H40V48H8V40zM8 40H40V47H8V40z" fill="#ffffff" fill-opacity="0.45"/></g>
+<g id="bottomright"><rect x="40" y="40" width="8" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M40 40H48V40A8 8 0 0 1 40 48H40V40z" fill="url(#g)"/><path fill-rule="evenodd" d="M40 40H48V40A8 8 0 0 1 40 48H40V40zM40 40H47V40A7 7 0 0 1 40 47H40V40z" fill="#ffffff" fill-opacity="0.45"/></g>
+<g id="mask-topleft"><rect x="68" y="0" width="8" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M76 0H76V8H68V8A8 8 0 0 1 76 0z" fill="#000"/></g>
+<g id="mask-top"><rect x="76" y="0" width="32" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M76 0H108V8H76V0z" fill="#000"/></g>
+<g id="mask-topright"><rect x="108" y="0" width="8" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M108 0H108A8 8 0 0 1 116 8V8H108V0z" fill="#000"/></g>
+<g id="mask-left"><rect x="68" y="8" width="8" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M68 8H76V40H68V8z" fill="#000"/></g>
+<g id="mask-center"><rect x="76" y="8" width="32" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M76 8H108V40H76V8z" fill="#000"/></g>
+<g id="mask-right"><rect x="108" y="8" width="8" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M108 8H116V40H108V8z" fill="#000"/></g>
+<g id="mask-bottomleft"><rect x="68" y="40" width="8" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M68 40H76V48H76A8 8 0 0 1 68 40V40z" fill="#000"/></g>
+<g id="mask-bottom"><rect x="76" y="40" width="32" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M76 40H108V48H76V40z" fill="#000"/></g>
+<g id="mask-bottomright"><rect x="108" y="40" width="8" height="8" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M108 40H116V40A8 8 0 0 1 108 48H108V40z" fill="#000"/></g>
+<rect id="hint-top-margin" x="136" y="0" width="2" height="10" fill="#f0f"/>
+<rect id="hint-bottom-margin" x="136" y="0" width="2" height="10" fill="#f0f"/>
+<rect id="hint-left-margin" x="136" y="0" width="2" height="2" fill="#f0f"/>
+<rect id="hint-right-margin" x="136" y="0" width="6" height="2" fill="#f0f"/>
+<rect id="floating-hint-top-margin" x="136" y="0" width="2" height="10" fill="#f0f"/>
+<rect id="floating-hint-bottom-margin" x="136" y="0" width="2" height="10" fill="#f0f"/>
+<rect id="floating-hint-left-margin" x="136" y="0" width="10" height="2" fill="#f0f"/>
+<rect id="floating-hint-right-margin" x="136" y="0" width="10" height="2" fill="#f0f"/>
+<rect id="floating-center" x="136" y="0" width="2" height="2" fill="#000" fill-opacity="0"/>
+<rect id="hint-stretch-borders" x="136" y="0" width="4" height="4" fill="#f0f"/>
+</svg>

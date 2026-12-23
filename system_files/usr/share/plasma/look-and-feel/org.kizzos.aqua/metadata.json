@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Id": "org.kizzos.aqua",
+        "Name": "Kizz Aqua",
+        "Description": "Sky, water and shiny buttons",
+        "Version": "1.0",
+        "License": "GPL-2.0-or-later"
+    },
+    "X-Plasma-APIVersion": "2"
+}

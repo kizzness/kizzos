@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Id": "kizz-goo",
+        "Name": "Kizz Goo",
+        "Description": "Aqua turned up, with a smiling sun",
+        "Version": "1.0",
+        "License": "GPL-2.0-or-later"
+    },
+    "X-Plasma-API": "5.0"
+}

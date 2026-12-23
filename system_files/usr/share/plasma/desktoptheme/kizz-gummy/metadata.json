@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Id": "kizz-gummy",
+        "Name": "Kizz Gummy",
+        "Description": "Thick outlines and bright colors",
+        "Version": "1.0",
+        "License": "GPL-2.0-or-later"
+    },
+    "X-Plasma-API": "5.0"
+}

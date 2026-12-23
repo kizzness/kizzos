@@ -54,7 +54,7 @@ def start(app):
     """Opens an app by typing its name, like a person would"""
     keys("meta_l", "r"); time.sleep(3)
     for letter in app:
-        keys("spc" if letter == " " else letter); time.sleep(0.15)
+        keys({" ": "spc", "-": "minus"}.get(letter, letter)); time.sleep(0.15)
     time.sleep(4)
     keys("ret"); time.sleep(12)
 
@@ -123,6 +123,10 @@ keys("alt", "f4"); time.sleep(2)
 start("kizz audio"); shot("12-audio"); keys("alt", "f4"); time.sleep(2)
 start("kizz scan"); shot("13-scan"); keys("esc"); time.sleep(2)
 start("set up roblox"); shot("14-studio-setup"); keys("ret"); time.sleep(2)
+# Another look and back. The taskbar has to keep its apps
+start("kizz-style set aqua"); time.sleep(8); mouse(0.5, 0.999); time.sleep(3); shot("15-aqua")
+keys("meta_l", "e"); time.sleep(6); shot("15b-aqua-files")
+start("kizz-style set mix"); time.sleep(8); mouse(0.5, 0.999); time.sleep(3); shot("16-mix-again")
 
 report = text.partition("KIZZ-REPORT-START")[2].partition("KIZZ-REPORT-END")[0]
 print(report)

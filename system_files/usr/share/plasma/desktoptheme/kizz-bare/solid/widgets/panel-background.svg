@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="138" height="44" viewBox="0 0 138 44">
+<style type="text/css" id="current-color-scheme">.ColorScheme-Text{color:#f3f0f2;}.ColorScheme-Background{color:#121212;}</style>
+<g id="topleft"><rect x="0" y="0" width="6" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M0 0H6V6H0V0z" class="ColorScheme-Background" fill="currentColor"/><path fill-rule="evenodd" d="M0 0H6V6H0V0z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.28"/><path fill-rule="evenodd" d="M1 1H6V6H1V1z" class="ColorScheme-Background" fill="currentColor"/></g>
+<g id="top"><rect x="6" y="0" width="32" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M6 0H38V6H6V0z" class="ColorScheme-Background" fill="currentColor"/><path fill-rule="evenodd" d="M6 0H38V6H6V0z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.28"/><path fill-rule="evenodd" d="M6 1H38V6H6V1z" class="ColorScheme-Background" fill="currentColor"/></g>
+<g id="topright"><rect x="38" y="0" width="6" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M38 0H44V6H38V0z" class="ColorScheme-Background" fill="currentColor"/><path fill-rule="evenodd" d="M38 0H44V6H38V0z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.28"/><path fill-rule="evenodd" d="M38 1H43V6H38V1z" class="ColorScheme-Background" fill="currentColor"/></g>
+<g id="left"><rect x="0" y="6" width="6" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M0 6H6V38H0V6z" class="ColorScheme-Background" fill="currentColor"/><path fill-rule="evenodd" d="M0 6H6V38H0V6z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.28"/><path fill-rule="evenodd" d="M1 6H6V38H1V6z" class="ColorScheme-Background" fill="currentColor"/></g>
+<g id="center"><rect x="6" y="6" width="32" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M6 6H38V38H6V6z" class="ColorScheme-Background" fill="currentColor"/><path fill-rule="evenodd" d="M6 6H38V38H6V6z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.28"/><path fill-rule="evenodd" d="M6 6H38V38H6V6z" class="ColorScheme-Background" fill="currentColor"/></g>
+<g id="right"><rect x="38" y="6" width="6" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M38 6H44V38H38V6z" class="ColorScheme-Background" fill="currentColor"/><path fill-rule="evenodd" d="M38 6H44V38H38V6z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.28"/><path fill-rule="evenodd" d="M38 6H43V38H38V6z" class="ColorScheme-Background" fill="currentColor"/></g>
+<g id="bottomleft"><rect x="0" y="38" width="6" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M0 38H6V44H0V38z" class="ColorScheme-Background" fill="currentColor"/><path fill-rule="evenodd" d="M0 38H6V44H0V38z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.28"/><path fill-rule="evenodd" d="M1 38H6V43H1V38z" class="ColorScheme-Background" fill="currentColor"/></g>
+<g id="bottom"><rect x="6" y="38" width="32" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M6 38H38V44H6V38z" class="ColorScheme-Background" fill="currentColor"/><path fill-rule="evenodd" d="M6 38H38V44H6V38z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.28"/><path fill-rule="evenodd" d="M6 38H38V43H6V38z" class="ColorScheme-Background" fill="currentColor"/></g>
+<g id="bottomright"><rect x="38" y="38" width="6" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M38 38H44V44H38V38z" class="ColorScheme-Background" fill="currentColor"/><path fill-rule="evenodd" d="M38 38H44V44H38V38z" class="ColorScheme-Text" fill="currentColor" fill-opacity="0.28"/><path fill-rule="evenodd" d="M38 38H43V43H38V38z" class="ColorScheme-Background" fill="currentColor"/></g>
+<g id="mask-topleft"><rect x="64" y="0" width="6" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M64 0H70V6H64V0z" fill="#000"/></g>
+<g id="mask-top"><rect x="70" y="0" width="32" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M70 0H102V6H70V0z" fill="#000"/></g>
+<g id="mask-topright"><rect x="102" y="0" width="6" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M102 0H108V6H102V0z" fill="#000"/></g>
+<g id="mask-left"><rect x="64" y="6" width="6" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M64 6H70V38H64V6z" fill="#000"/></g>
+<g id="mask-center"><rect x="70" y="6" width="32" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M70 6H102V38H70V6z" fill="#000"/></g>
+<g id="mask-right"><rect x="102" y="6" width="6" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M102 6H108V38H102V6z" fill="#000"/></g>
+<g id="mask-bottomleft"><rect x="64" y="38" width="6" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M64 38H70V44H64V38z" fill="#000"/></g>
+<g id="mask-bottom"><rect x="70" y="38" width="32" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M70 38H102V44H70V38z" fill="#000"/></g>
+<g id="mask-bottomright"><rect x="102" y="38" width="6" height="6" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M102 38H108V44H102V38z" fill="#000"/></g>
+<rect id="hint-top-margin" x="128" y="0" width="2" height="10" fill="#f0f"/>
+<rect id="hint-bottom-margin" x="128" y="0" width="2" height="10" fill="#f0f"/>
+<rect id="hint-left-margin" x="128" y="0" width="2" height="2" fill="#f0f"/>
+<rect id="hint-right-margin" x="128" y="0" width="6" height="2" fill="#f0f"/>
+<rect id="floating-hint-top-margin" x="128" y="0" width="2" height="10" fill="#f0f"/>
+<rect id="floating-hint-bottom-margin" x="128" y="0" width="2" height="10" fill="#f0f"/>
+<rect id="floating-hint-left-margin" x="128" y="0" width="10" height="2" fill="#f0f"/>
+<rect id="floating-hint-right-margin" x="128" y="0" width="10" height="2" fill="#f0f"/>
+<rect id="floating-center" x="128" y="0" width="2" height="2" fill="#000" fill-opacity="0"/>
+<rect id="hint-stretch-borders" x="128" y="0" width="4" height="4" fill="#f0f"/>
+</svg>

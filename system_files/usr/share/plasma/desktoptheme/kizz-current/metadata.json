@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Id": "kizz-current",
+        "Name": "Kizz Current",
+        "Description": "Dark charcoal with red",
+        "Version": "1.0",
+        "License": "GPL-2.0-or-later"
+    },
+    "X-Plasma-API": "5.0"
+}

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="194" height="72" viewBox="0 0 194 72">
+<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="72"><stop offset="0" stop-color="#ffffff" stop-opacity="0.94"/><stop offset="0.6" stop-color="#dff6ff" stop-opacity="0.9"/><stop offset="1" stop-color="#c2ecfd" stop-opacity="0.88"/></linearGradient></defs>
+<g id="topleft"><rect x="0" y="0" width="20" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M20 0H20V20H0V20A20 20 0 0 1 20 0z" fill="url(#g)"/><path fill-rule="evenodd" d="M20 0H20V20H0V20A20 20 0 0 1 20 0zM20 1H20V20H1V20A19 19 0 0 1 20 1z" fill="#ffffff" fill-opacity="1"/></g>
+<g id="top"><rect x="20" y="0" width="32" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M20 0H52V20H20V0z" fill="url(#g)"/><path fill-rule="evenodd" d="M20 0H52V20H20V0zM20 1H52V20H20V1z" fill="#ffffff" fill-opacity="1"/></g>
+<g id="topright"><rect x="52" y="0" width="20" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M52 0H52A20 20 0 0 1 72 20V20H52V0z" fill="url(#g)"/><path fill-rule="evenodd" d="M52 0H52A20 20 0 0 1 72 20V20H52V0zM52 1H52A19 19 0 0 1 71 20V20H52V1z" fill="#ffffff" fill-opacity="1"/></g>
+<g id="left"><rect x="0" y="20" width="20" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M0 20H20V52H0V20z" fill="url(#g)"/><path fill-rule="evenodd" d="M0 20H20V52H0V20zM1 20H20V52H1V20z" fill="#ffffff" fill-opacity="1"/></g>
+<g id="center"><rect x="20" y="20" width="32" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M20 20H52V52H20V20z" fill="url(#g)"/><path fill-rule="evenodd" d="M20 20H52V52H20V20zM20 20H52V52H20V20z" fill="#ffffff" fill-opacity="1"/></g>
+<g id="right"><rect x="52" y="20" width="20" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M52 20H72V52H52V20z" fill="url(#g)"/><path fill-rule="evenodd" d="M52 20H72V52H52V20zM52 20H71V52H52V20z" fill="#ffffff" fill-opacity="1"/></g>
+<g id="bottomleft"><rect x="0" y="52" width="20" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M0 52H20V72H20A20 20 0 0 1 0 52V52z" fill="url(#g)"/><path fill-rule="evenodd" d="M0 52H20V72H20A20 20 0 0 1 0 52V52zM1 52H20V71H20A19 19 0 0 1 1 52V52z" fill="#ffffff" fill-opacity="1"/></g>
+<g id="bottom"><rect x="20" y="52" width="32" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M20 52H52V72H20V52z" fill="url(#g)"/><path fill-rule="evenodd" d="M20 52H52V72H20V52zM20 52H52V71H20V52z" fill="#ffffff" fill-opacity="1"/></g>
+<g id="bottomright"><rect x="52" y="52" width="20" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M52 52H72V52A20 20 0 0 1 52 72H52V52z" fill="url(#g)"/><path fill-rule="evenodd" d="M52 52H72V52A20 20 0 0 1 52 72H52V52zM52 52H71V52A19 19 0 0 1 52 71H52V52z" fill="#ffffff" fill-opacity="1"/></g>
+<g id="mask-topleft"><rect x="92" y="0" width="20" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M112 0H112V20H92V20A20 20 0 0 1 112 0z" fill="#000"/></g>
+<g id="mask-top"><rect x="112" y="0" width="32" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M112 0H144V20H112V0z" fill="#000"/></g>
+<g id="mask-topright"><rect x="144" y="0" width="20" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M144 0H144A20 20 0 0 1 164 20V20H144V0z" fill="#000"/></g>
+<g id="mask-left"><rect x="92" y="20" width="20" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M92 20H112V52H92V20z" fill="#000"/></g>
+<g id="mask-center"><rect x="112" y="20" width="32" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M112 20H144V52H112V20z" fill="#000"/></g>
+<g id="mask-right"><rect x="144" y="20" width="20" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M144 20H164V52H144V20z" fill="#000"/></g>
+<g id="mask-bottomleft"><rect x="92" y="52" width="20" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M92 52H112V72H112A20 20 0 0 1 92 52V52z" fill="#000"/></g>
+<g id="mask-bottom"><rect x="112" y="52" width="32" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M112 52H144V72H112V52z" fill="#000"/></g>
+<g id="mask-bottomright"><rect x="144" y="52" width="20" height="20" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M144 52H164V52A20 20 0 0 1 144 72H144V52z" fill="#000"/></g>
+<rect id="hint-top-margin" x="184" y="0" width="8" height="8" fill="#f0f"/>
+<rect id="hint-bottom-margin" x="184" y="0" width="8" height="8" fill="#f0f"/>
+<rect id="hint-left-margin" x="184" y="0" width="8" height="8" fill="#f0f"/>
+<rect id="hint-right-margin" x="184" y="0" width="8" height="8" fill="#f0f"/>
+<rect id="hint-stretch-borders" x="184" y="0" width="4" height="4" fill="#f0f"/>
+</svg>

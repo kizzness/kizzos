@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Kizz look updates
+Comment=Brings the window frame of your look up to date after an update
+Exec=/usr/bin/kizz-style refresh
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

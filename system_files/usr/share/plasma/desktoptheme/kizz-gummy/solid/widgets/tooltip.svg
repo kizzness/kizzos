@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="202" height="76" viewBox="0 0 202 76">
+<g id="topleft"><rect x="0" y="0" width="22" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M22 0H22V22H0V22A22 22 0 0 1 22 0z" fill="#21143a"/><path fill-rule="evenodd" d="M22 3H22V22H3V22A19 19 0 0 1 22 3z" fill="#fffdf7"/></g>
+<g id="top"><rect x="22" y="0" width="32" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M22 0H54V22H22V0z" fill="#21143a"/><path fill-rule="evenodd" d="M22 3H54V22H22V3z" fill="#fffdf7"/></g>
+<g id="topright"><rect x="54" y="0" width="22" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M54 0H54A22 22 0 0 1 76 22V22H54V0z" fill="#21143a"/><path fill-rule="evenodd" d="M54 3H54A19 19 0 0 1 73 22V22H54V3z" fill="#fffdf7"/></g>
+<g id="left"><rect x="0" y="22" width="22" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M0 22H22V54H0V22z" fill="#21143a"/><path fill-rule="evenodd" d="M3 22H22V54H3V22z" fill="#fffdf7"/></g>
+<g id="center"><rect x="22" y="22" width="32" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M22 22H54V54H22V22z" fill="#21143a"/><path fill-rule="evenodd" d="M22 22H54V54H22V22z" fill="#fffdf7"/></g>
+<g id="right"><rect x="54" y="22" width="22" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M54 22H76V54H54V22z" fill="#21143a"/><path fill-rule="evenodd" d="M54 22H73V54H54V22z" fill="#fffdf7"/></g>
+<g id="bottomleft"><rect x="0" y="54" width="22" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M0 54H22V76H22A22 22 0 0 1 0 54V54z" fill="#21143a"/><path fill-rule="evenodd" d="M3 54H22V73H22A19 19 0 0 1 3 54V54z" fill="#fffdf7"/></g>
+<g id="bottom"><rect x="22" y="54" width="32" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M22 54H54V76H22V54z" fill="#21143a"/><path fill-rule="evenodd" d="M22 54H54V73H22V54z" fill="#fffdf7"/></g>
+<g id="bottomright"><rect x="54" y="54" width="22" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M54 54H76V54A22 22 0 0 1 54 76H54V54z" fill="#21143a"/><path fill-rule="evenodd" d="M54 54H73V54A19 19 0 0 1 54 73H54V54z" fill="#fffdf7"/></g>
+<g id="mask-topleft"><rect x="96" y="0" width="22" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M118 0H118V22H96V22A22 22 0 0 1 118 0z" fill="#000"/></g>
+<g id="mask-top"><rect x="118" y="0" width="32" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M118 0H150V22H118V0z" fill="#000"/></g>
+<g id="mask-topright"><rect x="150" y="0" width="22" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M150 0H150A22 22 0 0 1 172 22V22H150V0z" fill="#000"/></g>
+<g id="mask-left"><rect x="96" y="22" width="22" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M96 22H118V54H96V22z" fill="#000"/></g>
+<g id="mask-center"><rect x="118" y="22" width="32" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M118 22H150V54H118V22z" fill="#000"/></g>
+<g id="mask-right"><rect x="150" y="22" width="22" height="32" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M150 22H172V54H150V22z" fill="#000"/></g>
+<g id="mask-bottomleft"><rect x="96" y="54" width="22" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M96 54H118V76H118A22 22 0 0 1 96 54V54z" fill="#000"/></g>
+<g id="mask-bottom"><rect x="118" y="54" width="32" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M118 54H150V76H118V54z" fill="#000"/></g>
+<g id="mask-bottomright"><rect x="150" y="54" width="22" height="22" fill="#000" fill-opacity="0"/><path fill-rule="evenodd" d="M150 54H172V54A22 22 0 0 1 150 76H150V54z" fill="#000"/></g>
+<rect id="hint-top-margin" x="192" y="0" width="8" height="8" fill="#f0f"/>
+<rect id="hint-bottom-margin" x="192" y="0" width="8" height="8" fill="#f0f"/>
+<rect id="hint-left-margin" x="192" y="0" width="8" height="8" fill="#f0f"/>
+<rect id="hint-right-margin" x="192" y="0" width="8" height="8" fill="#f0f"/>
+<rect id="hint-stretch-borders" x="192" y="0" width="4" height="4" fill="#f0f"/>
+</svg>

@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Id": "org.kizzos.scene",
+        "Name": "Kizz Scenes",
+        "Description": "The pictures of the kizzOS looks. The moving ones pause when a window covers them",
+        "Icon": "preferences-desktop-wallpaper",
+        "License": "GPL-2.0-or-later"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}

@@ -3,7 +3,7 @@ set -ouex pipefail
 
 # Our files
 cp -rvf /ctx/system_files/. /
-chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look /usr/libexec/kizzos-shortcuts /usr/bin/kizz-bios /usr/bin/kizz-studio
+chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look /usr/libexec/kizzos-shortcuts /usr/bin/kizz-bios /usr/bin/kizz-studio /usr/bin/kizz-style
 
 # Approved basics: photo viewer, video player, camera, snipping, account setup on first start
 dnf5 install -y gwenview haruna kamoso spectacle plasma-setup librsvg2-tools
@@ -60,12 +60,15 @@ mkdir -p "$W"
 rsvg-convert -w 1920 -h 1080 /ctx/flow.svg -o "$W/1920x1080.png"
 rsvg-convert -w 2560 -h 1440 /ctx/flow.svg -o "$W/2560x1440.png"
 python3 /ctx/makewallpaper.py /ctx/flow.svg /usr/share/plasma/wallpapers/org.kizzos.flow/contents/images
-dnf5 remove -y librsvg2-tools
 
 # Icons: ours are drawn, other apps keep their own logo on the same disc
 BRAVE_ICON=$(sed -n 's/^Icon=//p' "$DESK" | head -1)
 BRAVE_PNG=$(rpm -ql brave-origin | grep 'product_logo_128.*\.png$' | head -1)
 python3 /ctx/makeicons.py /usr/share/icons/Kizz "$BRAVE_ICON=$BRAVE_PNG"
+
+# The other looks: pictures, previews and icon colors
+python3 /ctx/makestyles.py
+dnf5 remove -y librsvg2-tools
 
 # Fewer programs starting with the desktop. All of them can be turned back on
 python3 /ctx/trim.py

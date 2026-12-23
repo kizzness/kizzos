@@ -1,0 +1,566 @@
+#!/usr/bin/env python3
+"""Switches between the kizzOS looks without touching the user's own setup.
+
+kizz-style list [--json]             the looks
+kizz-style current [--json]          the one in use
+kizz-style set LOOK [--wallpaper]    switch. --wallpaper also replaces a wallpaper you picked yourself
+kizz-style effects full|light        light: no blur, shadows or movement
+kizz-style undo                      back to the look before this one
+kizz-style refresh                   after an update: this look's new window frame, unless you chose your own
+"""
+import argparse
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+try:
+    import fcntl
+except ImportError:  # only for the tests on Windows
+    fcntl = None
+
+FLOW, SCENE, IMAGE = "org.kizzos.flow", "org.kizzos.scene", "org.kde.image"
+AURORAE = "org.kde.kwin.aurorae.v2"
+
+
+def look(name, note, package, wall, dark, moves=False, blur=False, frame=None, square=False):
+    return dict(name=name, note=note, package=package, wall=wall, dark=dark, moves=moves, blur=blur, frame=frame, square=square)
+
+
+LOOKS = {
+    "mix": look("Your mix", "Dark and satin with red waves", "org.kizzos.desktop", (FLOW, ""), True, moves=True, frame="KizzMix"),
+    "bare": look("Bare", "Flat and plain. The lightest one", "org.kizzos.bare", (SCENE, "bare"), True, square=True),
+    "current": look("Current", "Dark charcoal with red", "org.kizzos.current", (SCENE, "current"), True),
+    "gummy": look("Gummy", "Thick outlines and bright colors", "org.kizzos.gummy", (SCENE, "gummy"), False, frame="KizzGummy"),
+    "glass": look("Glass", "Tinted see-through glass", "org.kizzos.glass", (SCENE, "glass"), False, blur=True, frame="KizzGlass"),
+    "aqua": look("Aqua", "Sky, water and shiny buttons", "org.kizzos.aqua", (SCENE, "aqua"), False, moves=True, blur=True, frame="KizzAqua"),
+    "goo": look("Goo", "Aqua turned up, with a smiling sun", "org.kizzos.goo", (SCENE, "goo"), False, moves=True, blur=True, frame="KizzGoo"),
+}
+
+# Settings are named (file, group, key)
+PACKAGE = ("kdeglobals", "KDE", "LookAndFeelPackage")
+COLORS = ("kdeglobals", "General", "ColorScheme")
+ICONS = ("kdeglobals", "Icons", "Theme")
+PANEL = ("plasmarc", "Theme", "name")
+CURSOR = ("kcminputrc", "Mouse", "cursorTheme")
+WIDGETS = ("kdeglobals", "KDE", "widgetStyle")
+SPLASH = ("ksplashrc", "KSplash", "Theme")
+SPLASH_ENGINE = ("ksplashrc", "KSplash", "Engine")
+FRAME_LIBRARY = ("kwinrc", "org.kde.kdecoration2", "library")
+FRAME_THEME = ("kwinrc", "org.kde.kdecoration2", "theme")
+DAY_NIGHT = ("kdeglobals", "KDE", "AutomaticLookAndFeel")
+BLUR = ("kwinrc", "Plugins", "blurEnabled")
+MOTION = ("kdeglobals", "KDE", "AnimationDurationFactor")
+SHADOWS = ("breezerc", "Common", "ShadowSize")
+CORNERS = ("breezerc", "Common", "RoundedCorners")
+
+# A global theme is in charge of these, so they are checked after switching
+CHECKED = (COLORS, ICONS, PANEL, FRAME_LIBRARY, FRAME_THEME)
+# Plasma resets these too, but they are not part of a look. The user's own choice goes straight back
+KEPT = (CURSOR, WIDGETS, SPLASH, SPLASH_ENGINE)
+# Everything any global theme can reset, remembered for undo
+REMEMBERED = CHECKED + KEPT + (
+    DAY_NIGHT, ("kwinrc", "org.kde.kdecoration2", "NoPlugin"), ("kwinrc", "org.kde.kdecoration2", "BorderSize"), ("kwinrc", "TabBox", "LayoutName"),
+    *(("kdeglobals", "General", f) for f in ("font", "fixed", "smallestReadableFont", "toolBarFont", "menuFont")), ("kdeglobals", "WM", "activeFont"))
+
+
+class Trouble(Exception):
+    """Something didn't work. The text is shown to the user."""
+
+    def __init__(self, text, code=1):
+        super().__init__(text)
+        self.code = code
+
+
+# Talking to Plasma
+
+def run(cmd, timeout=40):
+    try:
+        done = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        return done.returncode, done.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return -1, ""
+
+
+def need(cmd, problem):
+    if run(cmd)[0] != 0:
+        raise Trouble(problem)
+
+
+def ask_desktop(script):
+    code, out = run(["busctl", "--user", "--json=short", "call", "org.kde.plasmashell", "/PlasmaShell",
+                     "org.kde.PlasmaShell", "evaluateScript", "s", script])
+    try:
+        if code == 0:
+            return json.loads(out)["data"][0]
+    except (ValueError, KeyError, IndexError, TypeError):
+        pass
+    raise Trouble("The desktop isn't answering.")
+
+
+READ_DESKTOPS = """var out = [], all = desktops();
+for (var i = 0; i < all.length; i++) {
+    var d = all[i];
+    d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"];
+    out.push({id: String(d.id), plugin: d.wallpaperPlugin, scene: String(d.readConfig("Scene", "")),
+              image: String(d.readConfig("Image", "")), animate: String(d.readConfig("Animate", true))});
+}
+print(JSON.stringify(out));"""
+
+WRITE_DESKTOPS = """var jobs = %s, all = desktops();
+for (var i = 0; i < all.length; i++) {
+    var d = all[i], job = jobs[String(d.id)];
+    if (!job) continue;
+    if (d.wallpaperPlugin != job.plugin) d.wallpaperPlugin = job.plugin;
+    if (job.animate === null) continue;
+    d.currentConfigGroup = ["Wallpaper", job.plugin, "General"];
+    if (job.scene) d.writeConfig("Scene", job.scene);
+    d.writeConfig("Animate", job.animate);
+}
+print("ok");"""
+
+
+def read_desktops():
+    try:
+        rows = json.loads(ask_desktop(READ_DESKTOPS))
+        # The settings window doesn't save a value that is the default, and "aqua" is
+        return {r["id"]: dict(plugin=r["plugin"], scene=r["scene"] or ("aqua" if r["plugin"] == SCENE else ""), image=r["image"], animate=r["animate"].lower() not in ("false", "0")) for r in rows}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise Trouble("The desktop gave an answer that couldn't be read.")
+
+
+# Reading settings the way KDE does: the user's file first, then the look's, then the system's
+
+def config_home():
+    return pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config")
+
+
+def layers(name):
+    home = config_home()
+    dirs = [home, home / "kdedefaults"]
+    for d in (os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(os.pathsep):
+        if d and pathlib.Path(d) not in dirs:
+            dirs.append(pathlib.Path(d))
+    return [d / name for d in dirs]
+
+
+DELETED = object()
+ESCAPES = {"s": " ", "t": "\t", "n": "\n", "r": "\r", "\\": "\\"}
+
+
+def parse(path):
+    values, group = {}, ""
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return values
+    for line in lines:
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            group = re.sub(r"\]\[\$\w+$", "", line[1:-1])
+        elif line and line[0] != "#":
+            key, _, value = line.partition("=")
+            flags = re.search(r"\[\$(\w+)\]$", key.strip())
+            key = re.sub(r"\[\$\w+\]$", "", key.strip())
+            value = re.sub(r"\\([stnr\\])", lambda m: ESCAPES[m[1]], value.strip())
+            values[group, key] = DELETED if flags and "d" in flags[1] else value
+    return values
+
+
+def lookup(setting, paths):
+    for path in paths:
+        value = parse(path).get(setting[1:])
+        if value is not None:
+            return None if value is DELETED else value
+    return None
+
+
+def effective(setting):
+    return lookup(setting, layers(setting[0]))
+
+
+def users_own(setting):
+    return lookup(setting, layers(setting[0])[:1])
+
+
+def write(setting, value):
+    file, group, key = setting
+    base = ["kwriteconfig6", "--notify", "--file", file, "--group", group, "--key", key]
+    need(base + ([value] if value is not None else ["--delete"]), "A setting couldn't be saved.")
+
+
+def clear(setting):
+    """Back to 'the user never chose this'. Deleting a value that also has a system default would hide
+    that default too, so then the default itself is written."""
+    if setting[1:] in parse(layers(setting[0])[0]):
+        write(setting, lookup(setting, layers(setting[0])[1:]))
+
+
+def put_back(setting, value):
+    tools = {COLORS: ["plasma-apply-colorscheme"], PANEL: ["plasma-apply-desktoptheme"], CURSOR: ["plasma-apply-cursortheme"],
+             ICONS: ["/usr/libexec/plasma-changeicons"]}
+    if setting in tools and run(tools[setting] + [value])[0] == 0 and effective(setting) == value:
+        return
+    write(setting, value)
+
+
+# Our own notes
+
+def state_path():
+    return pathlib.Path(os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local/state") / "kizz-style/state.json"
+
+
+def load():
+    fresh = dict(effects="full", managed={}, put={}, stilled=[], previous=None, pending=None)
+    try:
+        saved = json.loads(state_path().read_text(encoding="utf-8"))
+        return {k: saved[k] if isinstance(saved.get(k), type(v)) or v is None else v for k, v in fresh.items()} if isinstance(saved, dict) else fresh
+    except (OSError, ValueError, KeyError):
+        return fresh
+
+
+def save(state):
+    path = state_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_suffix(".new")
+        part.write_text(json.dumps(state, indent=1), encoding="utf-8")
+        os.replace(part, path)
+    except OSError:
+        raise Trouble("Nothing was changed, because the old look couldn't be remembered. Is the disk full?")
+
+
+def one_at_a_time():
+    if not fcntl:
+        return None
+    path = state_path().with_name("lock")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lock = open(path, "w")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return lock
+    except OSError:
+        raise Trouble("Another change is still running. Try again in a moment.")
+
+
+# Which look is this, and whose wallpaper
+
+def current_look():
+    package = effective(PACKAGE)
+    return next((k for k, v in LOOKS.items() if v["package"] == package), None)
+
+
+def follows_look(ident, desk, look_id, state):
+    """True if the wallpaper came with a look. False if the user picked it."""
+    if desk["plugin"] == IMAGE and not desk["image"]:
+        return True  # nobody ever picked one
+    now, put = [desk["plugin"], desk["scene"]], state["put"].get(ident)
+    if put is None and desk["plugin"] == FLOW:
+        return True  # kizzOS starts with this one
+    return now == put or (look_id is not None and now == list(LOOKS[look_id]["wall"]))
+
+
+# Settings a global theme can't carry. For each one we note what was there before and what we wrote
+
+def manage(state, setting, want):
+    name = "|".join(setting)
+    note, now = state["managed"].get(name), users_own(setting)
+    was = note["was"] if note and note["wrote"] == now else now  # the user changed it since: that is the new "before"
+    if want is None:
+        if not note:
+            return False
+        del state["managed"][name]
+        if was == now:
+            return False
+        write(setting, was) if was is not None else clear(setting)
+        return True
+    state["managed"][name] = dict(was=was, wrote=want)
+    if now == want:
+        return False
+    save(state)
+    write(setting, want)
+    return True
+
+
+def apply_effects(state, look_id):
+    look, light = LOOKS.get(look_id), state["effects"] == "light"
+    frame = look and look["frame"]
+    prefix = "__aurorae__svg__"
+    ours = frame and effective(FRAME_LIBRARY) == AURORAE and effective(FRAME_THEME) in (prefix + frame, prefix + frame + "Light")
+    before = effective(BLUR)
+    changed = [
+        manage(state, BLUR, "false" if light else "true" if look and look["blur"] else None),
+        manage(state, FRAME_THEME, prefix + frame + "Light" if light and ours else None),
+        manage(state, SHADOWS, "ShadowNone" if light else None),
+        manage(state, CORNERS, "false" if look and look["square"] else None),
+    ]
+    manage(state, MOTION, "0" if light else None)
+    if any(changed):
+        run(["busctl", "--user", "emit", "/KWin", "org.kde.KWin", "reloadConfig"])
+        run(["busctl", "--user", "emit", "/BreezeStyle", "org.kde.Breeze.Style", "reparseConfiguration"])
+    # KWin reads new settings on its own, but doesn't stop an effect that was turned off
+    if effective(BLUR) != before:
+        run(["busctl", "--user", "call", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects",
+             "unloadEffect" if effective(BLUR) == "false" else "loadEffect", "s", "blur"])
+
+
+def set_wallpapers(state, desks, targets):
+    """targets: desktop -> (plugin, scene, may it move). Only our own two wallpapers get settings written."""
+    jobs, stilled = {}, set(state["stilled"])
+    for ident, (plugin, scene, may_move) in targets.items():
+        desk = desks[ident]
+        animate = None
+        stilled.discard(ident)
+        if plugin in (FLOW, SCENE):
+            animate = may_move and state["effects"] != "light"
+            if may_move and not animate:
+                stilled.add(ident)
+        same = (desk["plugin"], desk["scene"]) == (plugin, scene) or (plugin == desk["plugin"] and plugin not in (FLOW, SCENE))
+        if not same or (animate is not None and animate != desk["animate"]):
+            jobs[ident] = dict(plugin=plugin, scene=scene, animate=animate)
+    state["stilled"] = sorted(stilled)
+    if not jobs:
+        return
+    save(state)
+    ask_desktop(WRITE_DESKTOPS % json.dumps(jobs))
+    now = read_desktops()
+    for ident, job in jobs.items():
+        desk = now.get(ident)
+        if desk and (desk["plugin"] != job["plugin"] or job["animate"] not in (None, desk["animate"]) or (job["scene"] and desk["scene"] != job["scene"])):
+            raise Trouble("The wallpaper couldn't be changed.")
+
+
+def may_move(ident, desk, stilled):
+    return desk["plugin"] not in (FLOW, SCENE) or desk["animate"] or ident in stilled
+
+
+def apply_package(package):
+    need(["plasma-apply-lookandfeel", "-a", package], "Plasma couldn't switch to that look.")
+    # The tool says it worked even if parts of it didn't
+    wanted = {PACKAGE: package}
+    if any(v["package"] == package for v in LOOKS.values()):
+        for (group, key), value in parse(package_dir(package) / "contents/defaults").items():
+            file, _, group = group.partition("][")
+            if (file, group, key) in CHECKED:
+                wanted[file, group, key] = value
+    if any(effective(k) != v for k, v in wanted.items()):
+        raise Trouble("Plasma only switched part of that look.")
+
+
+def package_dir(package):
+    for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(os.pathsep):
+        path = pathlib.Path(d) / "plasma/look-and-feel" / package
+        if (path / "contents/defaults").is_file():
+            return path
+    return None
+
+
+def snapshot(state, desks):
+    settings = {}
+    for s in REMEMBERED:
+        note, now = state["managed"].get("|".join(s)), users_own(s)
+        settings["|".join(s)] = note["was"] if note and note["wrote"] == now else now
+    return dict(package=effective(PACKAGE) or "org.kde.breeze.desktop", effects=state["effects"], settings=settings,
+                desks=desks, stilled=list(state["stilled"]))
+
+
+def switch(state, desks, look_id, force):
+    old, look = current_look(), LOOKS[look_id]
+    kept = {s: users_own(s) for s in KEPT}
+    targets = {i: (*look["wall"], may_move(i, d, state["stilled"])) for i, d in desks.items() if force or follows_look(i, d, old, state)}
+    apply_package(look["package"])
+    for setting, value in kept.items():
+        if value is not None and effective(setting) != value:
+            put_back(setting, value)
+    apply_effects(state, look_id)
+    state["put"].update({i: list(look["wall"]) for i in targets})
+    set_wallpapers(state, desks, targets)
+
+
+def restore(state, snap):
+    """Puts back everything a switch changes. A wallpaper picked in the meantime stays."""
+    apply_package(snap["package"])
+    for name, value in snap["settings"].items():
+        setting = tuple(name.split("|"))
+        if value is not None and effective(setting) != value:
+            put_back(setting, value)
+    apply_effects(state, current_look())
+    run(["busctl", "--user", "emit", "/KWin", "org.kde.KWin", "reloadConfig"])
+    desks, targets = read_desktops(), {}
+    for ident, old in snap["desks"].items():
+        now = desks.get(ident)
+        if now and [now["plugin"], now["scene"]] == state["put"].get(ident):
+            targets[ident] = (old["plugin"], old["scene"], may_move(ident, old, snap["stilled"]))
+            state["put"][ident] = [old["plugin"], old["scene"]] if old["plugin"] in (FLOW, SCENE) and follows_look(
+                ident, old, current_look(), dict(put={})) else ["", ""]
+    set_wallpapers(state, desks, targets)
+
+
+def guarded(state, desks, change):
+    """Runs a change. If it fails, everything goes back; if even that fails, 'undo' can try again later."""
+    before = state["pending"] or snapshot(state, desks)
+    state["pending"] = before
+    save(state)
+    try:
+        change()
+    except Trouble as problem:
+        try:
+            state["effects"] = before["effects"]
+            restore(state, before)
+        except Trouble:
+            save(state)
+            raise Trouble(f"{problem} Going back didn't fully work either. Use undo to try again.", 3)
+        state["pending"] = None
+        save(state)
+        raise Trouble(f"{problem} Your old look is back.")
+    state["pending"] = None
+    return before
+
+
+# Commands
+
+def do_set(look_id, force):
+    if not package_dir(LOOKS[look_id]["package"]):
+        raise Trouble("That look isn't installed.")
+    state = load()
+    desks = read_desktops()
+    day_night = effective(DAY_NIGHT) == "true"
+    state["previous"] = guarded(state, desks, lambda: switch(state, desks, look_id, force))
+    save(state)
+    text = f"{LOOKS[look_id]['name']} is on."
+    if desks and wallpaper_owner(desks_now(desks, state), look_id, state) != "look":
+        text += " Your own wallpaper stayed."
+    return text + (" Switching looks by time of day was turned off." if day_night else "")
+
+
+def desks_now(desks, state):
+    try:
+        return read_desktops()
+    except Trouble:
+        return desks
+
+
+def do_effects(mode):
+    state = load()
+    desks = read_desktops()
+
+    def change():
+        state["effects"] = mode
+        apply_effects(state, current_look())
+        set_wallpapers(state, desks, {i: (d["plugin"], d["scene"], may_move(i, d, state["stilled"])) for i, d in desks.items() if d["plugin"] in (FLOW, SCENE)})
+    unfinished = state["pending"]
+    guarded(state, desks, change)
+    state["previous"] = unfinished or state["previous"]
+    save(state)
+    return f"Effects are set to {mode.capitalize()}."
+
+
+def do_refresh():
+    """Plasma copies a look's settings when it is switched on, so an update of the look doesn't reach people
+    who already use it. This brings them the new window frame. Nothing else is touched."""
+    state, look_id = load(), current_look()
+    if not look_id or state["pending"]:
+        return "Nothing to do."
+    managed = state["managed"].get("|".join(FRAME_THEME), {})
+    if users_own(FRAME_LIBRARY) is not None or users_own(FRAME_THEME) not in (None, managed.get("wrote")):
+        return "You chose your own window frame, so it stays."
+    folder = package_dir(LOOKS[look_id]["package"])
+    fresh = parse(folder / "contents/defaults") if folder else {}
+    changed = False
+    for setting in (FRAME_LIBRARY, FRAME_THEME):
+        value, path = fresh.get(("kwinrc][" + setting[1], setting[2])), config_home() / "kdedefaults/kwinrc"
+        if value and parse(path).get(setting[1:]) != value:
+            need(["kwriteconfig6", "--file", str(path), "--group", setting[1], "--key", setting[2], value], "A setting couldn't be saved.")
+            changed = True
+    apply_effects(state, look_id)
+    save(state)
+    if changed:
+        run(["busctl", "--user", "emit", "/KWin", "org.kde.KWin", "reloadConfig"])
+    return "The window frame is up to date."
+
+
+def do_undo():
+    state = load()
+    target, resume = state["pending"] or state["previous"], state["pending"]
+    if not target:
+        raise Trouble("There is no earlier look to go back to.")
+    desks = read_desktops()
+    now = snapshot(state, desks)
+    state["pending"] = target
+    if resume:
+        state["effects"] = target["effects"]
+    save(state)
+    try:
+        restore(state, target)
+    except Trouble as problem:
+        save(state)
+        raise Trouble(f"{problem} Use undo to try again.", 3)
+    state["pending"] = None
+    if not resume:
+        state["previous"] = now
+    save(state)
+    return "Your previous look is back."
+
+
+def wallpaper_owner(desks, look_id, state):
+    owners = {follows_look(i, d, look_id, state) for i, d in desks.items()}
+    return "unknown" if not owners else "mixed" if len(owners) > 1 else "look" if owners.pop() else "own"
+
+
+def describe(with_looks):
+    state, look_id = load(), current_look()
+    try:
+        wallpaper = wallpaper_owner(read_desktops(), look_id, state)
+    except Trouble:
+        wallpaper = "unknown"
+    out = dict(current=look_id, name=LOOKS[look_id]["name"] if look_id else "Another theme", effects=state["effects"], wallpaper=wallpaper,
+               canUndo=bool(state["pending"] or state["previous"]), unfinished=bool(state["pending"]))
+    if with_looks:
+        out["looks"] = []
+        for key, v in LOOKS.items():
+            folder = package_dir(v["package"])
+            if folder:
+                picture = folder / "contents/previews/preview.png"
+                out["looks"].append(dict(id=key, name=v["name"], note=v["note"], dark=v["dark"], moves=v["moves"],
+                                         preview=str(picture) if picture.is_file() else "", current=key == look_id))
+    return out
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="kizz-style", description="Switches between the kizzOS looks.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("list", "current"):
+        commands.add_parser(name).add_argument("--json", action="store_true")
+    setter = commands.add_parser("set")
+    setter.add_argument("look", choices=LOOKS)
+    setter.add_argument("--wallpaper", action="store_true", help="also replace a wallpaper you picked yourself")
+    commands.add_parser("effects").add_argument("mode", choices=("full", "light"))
+    commands.add_parser("undo")
+    commands.add_parser("refresh")
+    args = parser.parse_args(argv)
+
+    if args.command in ("list", "current"):
+        info = describe(args.command == "list")
+        if args.json:
+            print(json.dumps(info))
+        elif args.command == "current":
+            print(f"{info['name']}, effects {info['effects']}")
+        else:
+            for item in info["looks"]:
+                print(f"{'*' if item['current'] else ' '} {item['id']:8} {item['name']:9} {item['note']}")
+        return 0
+    try:
+        lock = one_at_a_time()
+        actions = dict(set=lambda: do_set(args.look, args.wallpaper), effects=lambda: do_effects(args.mode), undo=do_undo, refresh=do_refresh)
+        print(actions[args.command]())
+        del lock
+        return 0
+    except Trouble as problem:
+        print(problem, file=sys.stderr)
+        return problem.code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
