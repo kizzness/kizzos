@@ -40,6 +40,8 @@ source=$(from image) && follows=$(from follows) || fail "versions.json doesn't k
 
 echo "== Test registry"
 podman rm -f kizz-test-registry >/dev/null 2>&1 || true
+for try in 1 2 3; do timeout 5m podman pull -q "$registry_image" && break; echo "The test registry couldn't be fetched, try $try"; sleep 10; done
+podman image exists "$registry_image" || fail "the test registry couldn't be fetched. Nothing was checked"
 podman run -d --name kizz-test-registry -p "127.0.0.1:$port:5000" -v "$store:/var/lib/registry" "$registry_image"
 for _ in $(seq 30); do curl -fs "http://localhost:$port/v2/" >/dev/null && break; sleep 1; done
 curl -fs "http://localhost:$port/v2/" >/dev/null || fail "the test registry didn't start. Nothing was checked"

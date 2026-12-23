@@ -49,9 +49,10 @@ shot("3-start")
 # Search by the old name, open the first result, the list of all apps, the right-click menu, and Win closes it again
 s.write("dolphin"); time.sleep(3); shot("3b-start-search")
 keys("ret"); time.sleep(8); shot("3c-start-opened"); keys("alt", "f4"); time.sleep(2)
-keys("meta_l"); time.sleep(3); keys("down"); time.sleep(0.5); keys("ret"); time.sleep(3); shot("3d-start-all-apps")
+# Down goes to the first pinned app, and Up from there to the button "All apps"
+keys("meta_l"); time.sleep(3); keys("down"); time.sleep(0.5); keys("up"); time.sleep(0.5); keys("ret"); time.sleep(3); shot("3d-start-all-apps")
 keys("meta_l"); time.sleep(2); keys("meta_l"); time.sleep(3)
-keys("down"); time.sleep(0.5); keys("down"); time.sleep(0.5); keys("compose"); time.sleep(2); shot("3e-start-right-click")
+keys("down"); time.sleep(0.5); keys("compose"); time.sleep(2); shot("3e-start-right-click")
 keys("esc"); time.sleep(1); keys("esc"); time.sleep(2)
 keys("meta_l"); time.sleep(3); keys("meta_l"); time.sleep(2); shot("3f-start-closed")
 # Enter before the results are in has to open Files too. After that, right-click on it in the recent apps
@@ -113,8 +114,12 @@ keys("meta_l", "l"); time.sleep(5); shot("18-lock")
 mouse(0.4, 0.4); time.sleep(0.3); mouse(0.5, 0.45); time.sleep(2); shot("18b-lock-password")
 s.write("kizz"); keys("ret"); time.sleep(5); shot("18c-unlocked")
 start("kizz-test-leave"); time.sleep(8); shot("19-login")
-s.write("kizz"); keys("ret"); time.sleep(4); shot("19b-loading")
+s.write("kizz"); keys("ret")
+for i in range(1, 7):
+    time.sleep(0.7); shot(f"19b-loading-{i}")
 time.sleep(25); shot("19c-logged-in")
+# After signing in with a password, the browser must not ask about a "wallet"
+start("brave"); shot("19d-browser-after-login"); keys("alt", "f4"); time.sleep(2)
 
 # A mistake in our Start menu, like after a bad update. KDE's has to take its place within about a minute
 start("kizz-test-break-start"); start("kizz-test-leave"); time.sleep(8)
