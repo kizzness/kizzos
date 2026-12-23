@@ -119,7 +119,8 @@ for i in range(1, 7):
     time.sleep(0.7); shot(f"19b-loading-{i}")
 time.sleep(25); shot("19c-logged-in")
 # After signing in with a password, the browser must not ask about a "wallet"
-start("brave"); shot("19d-browser-after-login"); keys("alt", "f4"); time.sleep(2)
+start("brave"); shot("19d-browser-after-login")
+keys("ctrl", "shift", "esc"); time.sleep(12); shot("19e-task-manager-with-browser"); keys("alt", "f4"); time.sleep(2); keys("alt", "f4"); time.sleep(2)
 
 # A mistake in our Start menu, like after a bad update. KDE's has to take its place within about a minute
 start("kizz-test-break-start"); start("kizz-test-leave"); time.sleep(8)

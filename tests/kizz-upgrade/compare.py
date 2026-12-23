@@ -181,6 +181,21 @@ VM_ONLY = {
 }
 
 
+def own_part(name, log):
+    """The lines between each start and failure of a service, from a log of everything. The journal sometimes keeps the
+    last words of a short program without the name of its service, and then the service's own log doesn't have them"""
+    part, current = [], None
+    for line in log.splitlines():
+        if line.startswith(f"Starting {name} "):
+            current = []
+        if current is not None:
+            current.append(line)
+        if line.startswith(f"{name}: Failed with result"):
+            part += current or [line]
+            current = None
+    return "\n".join(part)
+
+
 def vm_reason(name, log, boot, root):
     """Why this failure is accepted, or an empty text. boot and root are the devices of /boot and the root partition"""
     sentence, reason = VM_ONLY.get(name, ("", ""))

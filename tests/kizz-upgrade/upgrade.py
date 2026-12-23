@@ -282,7 +282,14 @@ def services(m, report, failed, before, allowed=()):
                 show = m.run(f"systemctl {scope}show {quoted} -p Result -p ExecMainStatus", user)[1].strip()
                 log = m.run(f"journalctl {scope}-b -u {quoted} -o cat --no-pager", user)[1].strip()
                 logs[name] = "\n".join([show] + log.splitlines()[-20:]).strip()
-                reason = compare.vm_reason(name, log, device(m, "/boot"), device(m, "/sysroot"))
+                boot, root = device(m, "/boot"), device(m, "/sysroot")
+                reason = compare.vm_reason(name, log, boot, root)
+                if not reason:
+                    whose = f"_UID=$(id -u {USER})" if user else ""
+                    part = compare.own_part(name, m.run(f"journalctl -b -o cat --no-pager {whose}")[1])
+                    reason = compare.vm_reason(name, part, boot, root)
+                    if reason:
+                        logs[name] += "\nFrom the log of everything, between its start and its failure:\n" + "\n".join(part.splitlines()[-20:])
                 if reason and name not in allowed:
                     accepted[name] = reason
                 break
