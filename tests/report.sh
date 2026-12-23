@@ -24,11 +24,6 @@ echo "shortcuts:"; grep -E '^(Overview|Walk Through Windows|Kizz [A-Za-z ]+)=' /
 echo "problems:"
 journalctl -b --no-pager -o cat _UID="$(id -u tester)" | grep -iE 'qml|wallpaper|kizz|error|cannot|failed' | tail -40
 bash /usr/libexec/kizz-test-power new 2>&1
-for unit in ModemManager gssproxy systemd-homed; do
-  if systemctl is-active --quiet "$unit.service"; then echo "services: FAIL $unit is running"; else echo "services: $unit is off"; fi
-done
-# drive.py plugs in a serial USB device at the very end
-systemd-run --quiet --no-block bash -c 'for _ in $(seq 2400); do sleep 1; systemctl is-active --quiet ModemManager.service && { echo "modem: started" > /dev/ttyS0; exit; }; done'
 # drive.py opens a text file in Files
 systemd-run --quiet --no-block bash -c 'for _ in $(seq 2400); do sleep 1; for app in kate kwrite; do pgrep -u tester -x $app > /dev/null && { echo "text file: opened in $app" > /dev/ttyS0; exit; }; done; done'
 echo "File History:"

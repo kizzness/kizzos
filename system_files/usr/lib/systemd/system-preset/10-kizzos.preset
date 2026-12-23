@@ -1,5 +1,0 @@
-# Not needed on a home computer, see build.sh. Without this a first start could turn them on again
-disable ModemManager.service
-disable gssproxy.service
-disable systemd-homed.service
-disable systemd-homed-activate.service
