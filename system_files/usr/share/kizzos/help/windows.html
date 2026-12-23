@@ -63,6 +63,9 @@ kbd { display: inline-block; font: 600 13px/1.5 "Noto Sans", "Segoe UI", sans-se
     <a href="#where">Where things are</a>
     <a href="#apps">Get apps</a>
     <a href="#updates">Updates and going back</a>
+    <a href="#files">Get a file back</a>
+    <a href="#play">Games, clips and sound</a>
+    <a href="#fix">Something is wrong</a>
     <a href="#keys">Shortcuts</a>
     <a href="#more">Good to know</a>
   </nav>
@@ -138,6 +141,7 @@ kbd { display: inline-block; font: 600 13px/1.5 "Noto Sans", "Segoe UI", sans-se
     <div class="card">
       <h3>Updates</h3>
       <p>kizzOS looks for updates once a day and downloads them quietly. A new version starts the next time you restart. It never restarts by itself.</p>
+      <p>The daily check waits while a Steam game or Roblox is open, and on connections with a limit, like a phone hotspot. Then it tries again later.</p>
       <p>To look right now, press <kbd>Win</kbd> <kbd>A</kbd>, go to <b>Updates</b> and click <b>Check now</b>.</p>
     </div>
     <div class="card">
@@ -150,6 +154,91 @@ kbd { display: inline-block; font: 600 13px/1.5 "Noto Sans", "Segoe UI", sans-se
       <p>Your files and apps stay. System settings you changed since that update go back too. Updates then wait until you click <b>Turn updates on</b>.</p>
       <p>No such button? Then there is no older version to go back to.</p>
     </div>
+  </div>
+</section>
+
+<section id="files">
+  <h2>Get a file back</h2>
+  <div class="two">
+    <div class="card">
+      <h3>You deleted it</h3>
+      <ol>
+        <li>Open the Trash on the left side of <b class="app">Files</b>.</li>
+        <li>Right-click the file and click <b>Restore</b>.</li>
+      </ol>
+      <p>Not there? Right-click an empty spot in the folder it was in and pick <b>Find deleted files here</b>.</p>
+    </div>
+    <div class="card">
+      <h3>You changed it and want the old one</h3>
+      <ol>
+        <li>Right-click the file in <b class="app">Files</b>.</li>
+        <li>Pick <b>Earlier versions</b>.</li>
+        <li>Look at a copy first, or put the old one back. The file you have now is kept next to it.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="card">
+    <h3>This is not a backup</h3>
+    <p>kizzOS keeps earlier versions about once an hour while you use the PC, on the same drive as your files. If that drive breaks or the laptop is gone, they are gone too. When the drive gets full, the oldest ones are removed.</p>
+  </div>
+</section>
+
+<section id="play">
+  <h2>Games, clips and sound</h2>
+  <div class="two">
+    <div class="card">
+      <h3>Clip what just happened</h3>
+      <ol>
+        <li>Press <kbd>Win</kbd> <kbd>G</kbd> to open <b class="app">Game Mode</b>.</li>
+        <li>Turn on <b>Instant replay</b> before you play.</li>
+        <li>Press <kbd>Win</kbd> <kbd>Alt</kbd> <kbd>G</kbd> when something good happened.</li>
+      </ol>
+      <p>Replay uses some power, so turn it off when you don't need it.</p>
+    </div>
+    <div class="card">
+      <h3>Sound of each app</h3>
+      <p>Open <b class="app">Kizz Audio</b> in Start to pick your headset or microphone and to make one app louder or quieter.</p>
+    </div>
+    <div class="card">
+      <h3>VPN</h3>
+      <p>Open <b class="app">Proton VPN</b> in Start and sign in with your Proton account. It stays off until you turn it on. It can make online games slower.</p>
+    </div>
+    <div class="card">
+      <h3>What is slowing it down?</h3>
+      <p>Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Esc</kbd>. <b class="app">Task Manager</b> shows which app uses the most.</p>
+    </div>
+  </div>
+</section>
+
+<section id="fix">
+  <h2>Something is wrong</h2>
+  <div class="two">
+    <div class="card">
+      <h3>An app is stuck</h3>
+      <p>Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Esc</kbd>, pick the app and end it. What you didn't save in it is lost.</p>
+    </div>
+    <div class="card">
+      <h3>No sound</h3>
+      <p>Open <b class="app">Kizz Audio</b>, check that the right speakers are picked, then click <b>Reset sound</b> at the bottom.</p>
+    </div>
+    <div class="card">
+      <h3>Everything is stuck</h3>
+      <p>Wait a minute first. Then hold the power button until the PC is off, and turn it on again. What you didn't save is lost.</p>
+    </div>
+    <div class="card">
+      <h3>The drive is full</h3>
+      <p>Press <kbd>Win</kbd> <kbd>A</kbd> and go to <b>Storage and health</b>. It shows what can be cleaned up and deletes nothing until you pick it.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h3>It doesn't start any more</h3>
+    <ol>
+      <li>Turn it off and on again. After a start that failed, a menu with your versions of kizzOS comes up.</li>
+      <li>Pick the second line. That is the version you had before. Your files are the same in both.</li>
+      <li>No menu? Turn it on again and press <kbd>Esc</kbd> once, right after the logo of the PC maker goes away.</li>
+    </ol>
+    <p>If a new version fails three times in a row, kizzOS goes back to the one before by itself, as long as that one worked on this PC.</p>
+    <p>You can't read this page when the PC doesn't start, so take a photo of this part.</p>
   </div>
 </section>
 
@@ -194,6 +283,7 @@ kbd { display: inline-block; font: 600 13px/1.5 "Noto Sans", "Segoe UI", sans-se
         <tr><td><kbd>Alt</kbd> <kbd>PrtScn</kbd></td><td>Copy just this window</td></tr>
         <tr><td><kbd>Win</kbd> <kbd>PrtScn</kbd></td><td>Save the whole screen as a picture</td></tr>
         <tr><td><kbd>Win</kbd> <kbd>Alt</kbd> <kbd>R</kbd></td><td>Start or stop a video of the screen</td></tr>
+        <tr><td><kbd>Win</kbd> <kbd>Alt</kbd> <kbd>G</kbd></td><td>Save a clip, if Instant replay is on</td></tr>
       </tbody></table>
     </div>
     <div class="card">
@@ -238,7 +328,7 @@ kbd { display: inline-block; font: 600 13px/1.5 "Noto Sans", "Segoe UI", sans-se
     </div>
     <div class="card">
       <h3>Viruses</h3>
-      <p><b class="app">Kizz Scan</b> checks new and changed files while you aren't using the PC. You can also right-click a file and pick <b>Scan this</b>. No scanner finds everything.</p>
+      <p><b class="app">Kizz Scan</b> checks new and changed files while you aren't using the PC. You can also right-click a file and pick <b>Scan this</b>. A dangerous file can be set aside so it can't be opened by accident. Open <b class="app">Kizz Scan</b> to see those. No scanner finds everything.</p>
     </div>
     <div class="card">
       <h3>When it asks for a password</h3>

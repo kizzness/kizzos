@@ -6,4 +6,4 @@ Exec=xdg-open /usr/share/kizzos/help/windows.html
 Icon=help-browser
 Terminal=false
 Categories=Documentation;
-Keywords=help;windows;guide;start;shortcuts;keys;update;undo;install;how;manual;tips;
+Keywords=help;restore;clip;sound;broken;windows;guide;start;shortcuts;keys;update;undo;install;how;manual;tips;
