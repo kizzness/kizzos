@@ -159,7 +159,7 @@ class Laptop:
             self.log_in()
             return ""
         if "os-release" in c:
-            return compare.VERSIONS["to"]["name"] if self.booted == NEW else "Fedora Linux 45.20261220.0 (Kinoite)" if self.route == "fedora" else "kizzOS 0.3"
+            return VERSIONS["to"]["name"] if self.booted == NEW else "Fedora Linux 45.20261220.0 (Kinoite)" if self.route == "fedora" else "kizzOS 0.3"
         if c == "bootc status --json":
             image = lambda d: {"image": {"image": {"image": VERSIONS["tag"]}, "imageDigest": d}, "ostree": {"checksum": "sum of " + d}} if d else None
             other = OLD if self.booted == NEW else NEW
