@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 # Hides the startup menu after a good start, so "Booting ..." isn't shown. It comes back by itself after a start that
-# didn't get to a desktop, and with Esc right after switching on. The older version stays in it either way.
+# didn't get to a desktop, and with F8, tapped while it starts. The older version stays in it either way.
 #
 # Only adds custom.cfg, a file GRUB's own settings read if it's there. When a desktop has been up for half
 # a minute, this writes down kizz_good=1. GRUB takes that away at the next start, so it has to be able to write to the drive.
