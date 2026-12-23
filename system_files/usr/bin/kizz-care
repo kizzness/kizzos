@@ -27,6 +27,7 @@ PROC = "/proc"
 POWER, HWMON = pathlib.Path("/sys/class/power_supply"), pathlib.Path("/sys/class/hwmon")
 PRESSURE, MEMINFO = pathlib.Path("/proc/pressure/memory"), pathlib.Path("/proc/meminfo")
 PAUSED, WENT_BACK = "/var/lib/kizzos/updates-paused", "/var/lib/kizzos/went-back"
+SINCE = "/var/lib/kizzos/last-update"  # in which start this version first ran, from kizzos-startcheck
 SYSTEM_CACHE = "/var/cache/rpm-ostree"
 HISTORY = "/var/lib/kizz-history/status.json"  # written by kizz-history-helper, everybody may read it
 O_DIR = getattr(os, "O_DIRECTORY", 0x10000) | getattr(os, "O_NOFOLLOW", 0x20000) | getattr(os, "O_CLOEXEC", 0)
@@ -683,7 +684,7 @@ def clean(items, before):
 
 
 # ---------- health ----------
-# Every check returns (ok, notice, problem or unknown; one or two short sentences)
+# Every check returns (ok, notice, problem or unknown; one or two short sentences; maybe technical details)
 
 def unknown(what):
     return "unknown", f"Couldn't check {what}."
@@ -777,16 +778,21 @@ def newer(a, b):
     return False if a.get("checksum") and a.get("checksum") == b.get("checksum") else None
 
 
+def note(path):
+    """A small file kizzos-startcheck left."""
+    fd = os.open(path, os.O_RDONLY | O_FILE)
+    try:
+        return json.loads(os.read(fd, 4096).decode("utf-8")) if stat.S_ISREG(os.fstat(fd).st_mode) else None
+    finally:
+        os.close(fd)
+
+
 def went_back():
     """The note kizzos-startcheck leaves after three failed starts: None without a note, else the day or an empty text."""
     if not os.path.lexists(WENT_BACK):
         return None
     try:
-        fd = os.open(WENT_BACK, os.O_RDONLY | O_FILE)
-        try:
-            at = json.loads(os.read(fd, 4096).decode("utf-8"))["time"] if stat.S_ISREG(os.fstat(fd).st_mode) else None
-        finally:
-            os.close(fd)
+        at = note(WENT_BACK)["time"]
         return time.strftime("%d %b", time.localtime(at)) if type(at) is int and at > 0 else ""
     except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
         return ""  # broken, but it is there, so it did happen
@@ -840,18 +846,140 @@ def check_version():
     return "ok", f"Running {name}."
 
 
+# What a service is to the person using the computer, and what they may notice. Both end up in "... stopped working, so ..."
+SERVICES = {
+    "NetworkManager": ("the network", "you may be offline"),
+    "wpa_supplicant": ("Wi-Fi", "you may be offline"),
+    "systemd-resolved": ("looking up websites", "pages may not open"),
+    "ModemManager": ("mobile internet", "a SIM card or phone stick may not connect"),
+    "avahi-daemon": ("finding devices nearby", "printers and other computers may not show up"),
+    "firewalld": ("the firewall", "this computer is less protected in networks you don't know"),
+    "bluetooth": ("Bluetooth", "headphones, mice and controllers may not connect"),
+    "cups": ("printing", ""),
+    "pipewire": ("sound", ""),
+    "pipewire-pulse": ("sound", ""),
+    "wireplumber": ("sound", ""),
+    "chronyd": ("setting the clock", "the time may be wrong"),
+    "udisks2": ("USB sticks and drives", "new ones may not open"),
+    "upower": ("the battery display", "it may be wrong or missing"),
+    "tuned": ("the power modes", "switching between them may not work"),
+    "tuned-ppd": ("the power modes", "switching between them may not work"),
+    "thermald": ("the heat control", "the computer may get warmer or slower"),
+    "accounts-daemon": ("the user accounts", "changing your picture or password may not work"),
+    "systemd-oomd": ("the guard for full memory", "the computer may hang when memory runs out"),
+    "smartd": ("watching the drive's health", ""),
+    "fwupd": ("updates for the computer's own hardware", ""),
+    "flatpak-system-helper": ("installing apps", "apps may not install or update"),
+    "bootloader-update": ("updating the startup menu", "the old one stays in use"),
+    "org.freedesktop.impl.portal.desktop.kwallet": ("saved passwords", "apps may ask you to sign in again"),
+    "ksecretd": ("saved passwords", "apps may ask you to sign in again"),
+    "org.kde.KSplash": ("the loading screen", ""),
+    "org.kde.kdeconnect": ("the connection to your phone", ""),
+    "plasma-plasmashell": ("the desktop and taskbar", ""),
+    "plasma-powerdevil": ("the power settings", "the screen may not turn off by itself"),
+    "plasma-xdg-desktop-portal-kde": ("the windows for opening and saving files", "some apps may not show them"),
+    "xdg-desktop-portal": ("the windows for opening and saving files", "some apps may not show them"),
+    "kde-baloo": ("searching inside files", ""),
+    "kizz-history": ("File History", "no new versions of your files are kept"),
+    "kizz-guard": ("Background Guard", "nothing tells you about apps that keep running"),
+    "kizz-scan-auto": ("the virus scanner", "new files aren't checked by themselves"),
+    "kizz-scan-idle": ("the virus scanner", "new files aren't checked by themselves"),
+    "kizzos-app-icons": ("the matching app icons", "new apps may look different"),
+    "kizzos-first-boot": ("installing the starter apps", "some may be missing"),
+    "kizzos-keep-looks": ("the backup of your look", "it may be different after you go back a version"),
+    "kizzos-start-count": ("the safety net for updates", "a broken one may not be undone by itself"),
+    "kizzos-start-watch": ("the safety net for updates", "a broken one may not be undone by itself"),
+}
+# Nobody notices when these fail, and nobody can do anything about it. They stay in the details
+QUIET = {"grub-boot-success", "mcelog"}
+# systemd's fixed number for "this service failed"
+FAILURE = "d9b373ed55a64feb8242e02dbe79a49c"
+MOST_FAILURES = 5000
+
+
+def service(unit):
+    """bluetooth.service -> bluetooth, and without the parts that change with every start:
+    dbus-:1.3-org.kde.KSplash@1.service -> org.kde.KSplash"""
+    name = str(unit).removesuffix(".service")
+    m = re.fullmatch(r"dbus-:[\d.]+-(.+)@\d+", name)
+    return m[1] if m else name.split("@")[0]
+
+
+def before_update(failed):
+    """For each failed service: True if it also failed before the last update, False if not, None if that can't be told.
+    failed has (from the system?, name) pairs"""
+    unsure = dict.fromkeys(failed)
+    try:
+        first = note(SINCE)
+        found, running = deployments()
+        if found is None or not first["version"] or first["version"] != found[running].get("checksum"):
+            return unsure
+        code, out = run(["journalctl", "--list-boots", "-q", "--no-pager", "-o", "json"])
+        order = {b["boot_id"]: b["index"] for b in json.loads(out)} if code == 0 else {}
+        since = order.get(first["boot"])
+        if since is None or since <= min(order.values()):
+            return unsure  # the log doesn't reach back to before the update
+        code, out = run(["journalctl", "-q", "--no-pager", "-o", "json", "-n", str(MOST_FAILURES), "--output-fields=UNIT,USER_UNIT,_PID",
+                         f"MESSAGE_ID={FAILURE}", "_PID=1", "+", f"MESSAGE_ID={FAILURE}", f"_UID={me()}"])
+        if code != 0:
+            return unsure
+        lines = out.splitlines()
+        when = {}
+        for line in lines:
+            entry = json.loads(line)
+            system = entry.get("_PID") == "1"
+            unit = entry.get("UNIT" if system else "USER_UNIT")
+            if isinstance(unit, str) and entry.get("_BOOT_ID") in order:
+                when.setdefault((system, service(unit)), []).append(order[entry["_BOOT_ID"]])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return unsure
+    answers = {}
+    for f in failed:
+        starts = when.get(f, [])
+        if any(s < since for s in starts):
+            answers[f] = True
+        else:
+            # "Never before" only counts if this log shows the failure of today at all, and nothing was cut off
+            answers[f] = False if starts and len(lines) < MOST_FAILURES else None
+    return answers
+
+
+def listed(names):
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
 def check_services():
-    names = []
-    for kind in ("--system", "--user"):
-        code, out = run(["systemctl", kind, "list-units", "--type=service", "--state=failed", "--output=json", "--no-pager"])
+    failed = {}
+    for system in (True, False):
+        code, out = run(["systemctl", "--system" if system else "--user", "list-units", "--type=service", "--state=failed", "--output=json", "--no-pager"])
         if code != 0:
             return unknown("the background services")
-        # Apps that were started from the menu and crashed aren't part of the system
-        names += [plain(u.get("description") or u["unit"], 50) for u in json.loads(out) if not u["unit"].startswith("app-")]
-    if not names:
-        return "ok", "All background services work."
-    shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
-    return "notice", f"{things(len(names), 'background service')} stopped with an error: {shown}. Restart the computer. If it comes back, the last update may be the cause."
+        for u in json.loads(out):
+            # Apps that were started from the menu and crashed aren't part of the system. Updates have a check of their own
+            if not u["unit"].startswith("app-") and u["unit"] != "kizzos-update.service":
+                failed[system, service(u["unit"])] = f"{plain(u['unit'], 80)}: {plain(u.get('description') or 'no description', 60)}"
+    detail = "\n".join(failed.values())
+    loud = [f for f in failed if f[1] not in QUIET]
+    if not loud:
+        return "ok", "All background services that matter work." if failed else "All background services work.", detail
+    known = list(dict.fromkeys(SERVICES[name] for _, name in loud if name in SERVICES))
+    names = list(dict.fromkeys(thing for thing, _ in known))
+    others = sum(name not in SERVICES for _, name in loud)
+    if len(names) > 3:
+        names, others = names[:3], others + len(names) - 3
+    if others:
+        names.append(("another background service" if names else "a background service") if others == 1
+                     else f"{others} other background services" if names else f"{others} background services")
+    text = f"{listed(names)} stopped working"
+    if len(names) == 1 and known and known[0][1]:
+        text += f", so {known[0][1]}"
+    text = text[0].upper() + text[1:] + ". Restart the computer."
+    earlier = before_update(loud)
+    if all(earlier[f] is False for f in loud):
+        text += ' This is new since the last update. If a restart doesn\'t help, "Undo last update" in Control Center may.'
+    elif all(earlier[f] for f in loud):
+        text += " This also happened before the last update, so undoing it probably won't help."
+    return "notice", text, detail
 
 
 def check_memory():
@@ -896,12 +1024,12 @@ def health():
     checks = []
     for name, title, check in CHECKS:
         try:
-            status, text = check()
+            status, text, *more = check()
         except Exception:  # one odd answer must not hide the other checks, and must never look fine
-            status, text = unknown(title.lower())
+            (status, text), more = unknown(title.lower()), []
         # The one thing Control Center can put right with a button
         action = "resume" if name == "version" and went_back() is not None else ""
-        checks.append({"id": name, "name": title, "status": status, "text": text, "action": action})
+        checks.append({"id": name, "name": title, "status": status, "text": text, "detail": more[0] if more else "", "action": action})
     bad = [c for c in checks if c["status"] in ("notice", "problem")]
     blind = [c["name"].lower() for c in checks if c["status"] == "unknown"]
     if len(blind) == len(checks):
@@ -926,7 +1054,11 @@ def show_storage(s):
 
 
 def show_health(h):
-    return "\n".join([h["summary"], ""] + [f"{c['status']:<8} {c['name']}: {c['text']}" for c in h["checks"]])
+    lines = [h["summary"], ""]
+    for c in h["checks"]:
+        lines.append(f"{c['status']:<8} {c['name']}: {c['text']}")
+        lines += [f"{'':<8} {d}" for d in c["detail"].splitlines()]
+    return "\n".join(lines)
 
 
 def main(argv=None):

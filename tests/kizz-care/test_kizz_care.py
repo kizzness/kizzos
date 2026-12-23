@@ -44,6 +44,7 @@ class Base(unittest.TestCase):
         self.k.SYSTEM_CACHE = str(self.root / "system")
         self.k.HISTORY = str(self.root / "history.json")
         self.k.PAUSED, self.k.WENT_BACK = str(self.root / "paused"), str(self.root / "went-back")
+        self.k.SINCE = str(self.root / "last-update")
 
     def run_pretend(self, cmd, timeout=20):
         self.asked.append(cmd)
@@ -626,8 +627,82 @@ class Health(Base):
         self.assertEqual(self.k.check_services()[0], "ok")
         self.answers = {"systemctl --system": (0, json.dumps([{"unit": "x.service", "description": "Bad\nthing"}])),
                         "systemctl --user": (0, json.dumps([{"unit": "app-org.kde.kate@1.service", "description": "Kate"}]))}
-        status, text = self.k.check_services()
-        self.assertEqual(status, "notice"); self.assertIn("1 background service stopped with an error: Bad thing.", text)
+        self.assertEqual(self.k.check_services(), ("notice", "A background service stopped working. Restart the computer.", "x.service: Bad thing"))
+
+    def failed(self, *system, user=()):
+        units = lambda names: json.dumps([{"unit": n + ".service", "description": f"The {n} daemon"} for n in names])
+        self.answers.update({"systemctl --system": (0, units(system)), "systemctl --user": (0, units(user))})
+        return self.k.check_services()
+
+    def test_services_in_plain_words(self):
+        status, text, detail = self.failed("bluetooth")
+        self.assertEqual((status, text), ("notice", "Bluetooth stopped working, so headphones, mice and controllers may not connect. Restart the computer."))
+        self.assertEqual(detail, "bluetooth.service: The bluetooth daemon")
+        self.assertEqual(self.failed("cups")[1], "Printing stopped working. Restart the computer.")
+        self.assertEqual(self.failed("cups", "bluetooth", "odd")[1], "Printing, Bluetooth and another background service stopped working. Restart the computer.")
+        self.assertEqual(self.failed("odd", "strange")[1], "2 background services stopped working. Restart the computer.")
+        self.assertEqual(self.failed("cups", "bluetooth", "chronyd", "udisks2", "odd")[1],
+                         "Printing, Bluetooth, setting the clock and 2 other background services stopped working. Restart the computer.")
+        # Three services, one thing
+        self.assertEqual(self.failed(user=("pipewire", "wireplumber", "pipewire-pulse"))[1], "Sound stopped working. Restart the computer.")
+        self.assertEqual(self.failed(user=("dbus-:1.3-org.kde.KSplash@1",))[1], "The loading screen stopped working. Restart the computer.")
+
+    def test_services_nobody_notices(self):
+        status, text, detail = self.failed("mcelog", user=("grub-boot-success",))
+        self.assertEqual((status, text), ("ok", "All background services that matter work."))
+        self.assertIn("grub-boot-success.service", detail)
+        self.assertEqual(self.failed("mcelog", "cups")[1], "Printing stopped working. Restart the computer.")
+        self.assertEqual(self.failed("kizzos-update")[1], "All background services work.")  # the updates check says it
+
+    def test_every_service_text_fits_the_sentence(self):
+        for name, (thing, so) in self.k.SERVICES.items():
+            self.assertFalse(name.endswith(".service") or thing.endswith(".") or so.endswith(".") or so.startswith("so "), name)
+            self.assertEqual(self.k.service(name + ".service"), name)
+
+    def log(self, *failures, boots=("old", "older", "new", "now"), since="new", checksum="c1"):
+        """failures: (boot, unit) or (boot, unit, a process id other than 1)"""
+        self.put("last-update", json.dumps(dict(version="c1", boot=since)).encode(), top=self.root)
+        self.answers["rpm-ostree status"] = 0, json.dumps({"deployments": [{"checksum": checksum, "booted": True}]})
+        self.answers["journalctl --list-boots"] = 0, json.dumps([{"index": i - len(boots) + 1, "boot_id": b} for i, b in enumerate(boots)])
+        self.answers["journalctl -q"] = 0, "".join(json.dumps({"_BOOT_ID": f[0], "_PID": str(f[2]) if len(f) > 2 else "1",
+                                                              "USER_UNIT" if len(f) > 2 else "UNIT": f[1] + ".service"}) + "\n" for f in failures)
+
+    NEW, OLD = "This is new since the last update.", "This also happened before the last update"
+
+    def says(self, *system, user=()):
+        text = self.failed(*system, user=user)[1]
+        return "new" if self.NEW in text else "old" if self.OLD in text else "nothing"
+
+    def test_the_update_is_only_blamed_for_new_failures(self):
+        self.log(("now", "cups")); self.assertEqual(self.says("cups"), "new")
+        self.log(("new", "cups"), ("now", "cups")); self.assertEqual(self.says("cups"), "new")
+        self.log(("older", "cups"), ("now", "cups")); self.assertEqual(self.says("cups"), "old")
+        self.log(("older", "bluetooth"), ("now", "cups")); self.assertEqual(self.says("cups"), "new")
+        # Another program's word doesn't count for a system service
+        self.log(("older", "cups", 77), ("now", "cups")); self.assertEqual(self.says("cups"), "new")
+        # The numbers in these names change with every start
+        self.log(("old", "dbus-:1.3-org.kde.KSplash@1", 900), ("now", "dbus-:1.2-org.kde.KSplash@0", 950))
+        self.assertEqual(self.says(user=("dbus-:1.2-org.kde.KSplash@0",)), "old")
+        # One is new, one isn't: no claim about both
+        self.log(("old", "cups"), ("now", "cups"), ("now", "bluetooth")); self.assertEqual(self.says("cups", "bluetooth"), "nothing")
+
+    def test_no_claim_about_the_update_without_proof(self):
+        now = ("now", "cups")
+        self.assertEqual(self.says("cups"), "nothing")  # no note
+        self.log(now, since="gone"); self.assertEqual(self.says("cups"), "nothing")
+        self.log(now, boots=("new", "now")); self.assertEqual(self.says("cups"), "nothing")  # the log starts with the update
+        self.log(now, checksum="other"); self.assertEqual(self.says("cups"), "nothing")  # went back since
+        self.log(); self.assertEqual(self.says("cups"), "nothing")  # not allowed to see the system's log
+        self.k.MOST_FAILURES = 1
+        self.log(now); self.assertEqual(self.says("cups"), "nothing")  # cut off
+        self.k.MOST_FAILURES = 5000
+        for command in ("journalctl --list-boots", "journalctl -q", "rpm-ostree status"):
+            for answer in ((1, ""), (-1, ""), (0, "nonsense"), (0, "[5]"), (0, "5")):
+                self.log(now); self.answers[command] = answer
+                self.assertEqual(self.says("cups"), "nothing", (command, answer))
+        for data in (b"", b"nonsense", b"[]", b"5", b"null", b"{}", b'{"version": null, "boot": 5}', b"[" * 5000):
+            self.log(now); self.put("last-update", data, top=self.root)
+            self.assertEqual(self.says("cups"), "nothing", data[:30])
 
     def test_memory(self):
         def memory(some, full, left):

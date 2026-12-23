@@ -10,7 +10,7 @@ namespace kizz {
 // kizz-care storage --json: {known, measuredAt, space, history, downloads: [text], items: [{id, name, note, size, empty}]}
 QVariantMap parseStorage(const QByteArray &json);
 
-// kizz-care health --json: {known, calm, space, lines: [{text, problem, resume}]}. calm is empty when there are lines
+// kizz-care health --json: {known, calm, space, lines: [{text, detail, problem, resume}]}. calm is empty when there are lines
 QVariantMap parseHealth(const QByteArray &json);
 
 // kizz-care clean --json: the sentence for the user, or empty

@@ -13,6 +13,7 @@ class Computer:
         self.m.FOLDER = folder
         self.m.STATE, self.m.PAUSED, self.m.NOTE = folder / "starts.json", folder / "updates-paused", folder / "went-back"
         self.m.HOMES = folder / "home"
+        self.m.SINCE, self.m.BOOT, self.starts = folder / "last-update", folder / "boot_id", 0
         self.m.os.sync = lambda: None
         self.m.run = self.run
         self.booted, self.before, self.reboots, self.rollback_works, self.status_works, self.t = "fedora", None, 0, True, True, 0
@@ -41,6 +42,8 @@ class Computer:
             pass
         begin = self.t
         reboots = self.reboots
+        self.starts += 1
+        self.m.BOOT.write_text(f"0000-{self.starts}\n")
         self.m.count()
         if self.reboots > reboots:
             return
@@ -88,6 +91,30 @@ class Starts(unittest.TestCase):
         self.assertEqual(json.loads(self.c.m.NOTE.read_text())["broken"], "B")
         for _ in range(10):  # and it stays there, whatever happens next
             self.c.start(desktop=False, off_after=20)
+        self.assertEqual((self.c.booted, self.c.reboots), ("A", 1))
+
+    def since(self):
+        return json.loads(self.c.m.SINCE.read_text()) if self.c.m.SINCE.exists() else None
+
+    def test_first_start_of_an_update_is_noted_once(self):
+        self.c.start()
+        self.assertIsNone(self.since())  # installed, not updated
+        self.c.update("B")
+        for _ in range(3):
+            self.c.start(greeter=True)  # doesn't count as a try, but it is the first start
+        self.assertEqual(self.since(), {"version": "B", "boot": "00002"})
+        self.c.start(); self.c.start()
+        self.assertEqual(self.since()["boot"], "00002")
+        self.c.update("C")
+        self.c.start()
+        self.assertEqual(self.since(), {"version": "C", "boot": "00007"})
+
+    def test_going_back_works_without_that_note(self):
+        self.good_then("B")
+        self.c.m.SINCE.unlink(missing_ok=True)
+        self.c.m.SINCE.mkdir()  # can't be written
+        for _ in range(4):
+            self.c.start(desktop=False)
         self.assertEqual((self.c.booted, self.c.reboots), ("A", 1))
 
     def test_good_update_stays(self):

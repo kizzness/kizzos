@@ -56,7 +56,7 @@ QVariantMap parseHealth(const QByteArray &json)
         const QJsonObject o = v.toObject();
         const QString status = o.value("status"_L1).toString(), text = o.value("text"_L1).toString();
         if (status == "notice"_L1 || status == "problem"_L1)
-            lines << QVariantMap{{u"text"_s, text}, {u"problem"_s, status == "problem"_L1}, {u"resume"_s, o.value("action"_L1).toString() == "resume"_L1}};
+            lines << QVariantMap{{u"text"_s, text}, {u"detail"_s, o.value("detail"_L1).toString()}, {u"problem"_s, status == "problem"_L1}, {u"resume"_s, o.value("action"_L1).toString() == "resume"_L1}};
         else if (o.value("id"_L1).toString() == "space"_L1)
             space = text;
     }
@@ -81,10 +81,11 @@ QByteArray demoStorage()
 
 QByteArray demoHealth()
 {
-    return R"({"status": "notice", "summary": "2 things to look at.", "checks": [)"
-           R"({"id": "space", "status": "ok", "text": "71.0 GB of 119.0 GB is free.", "action": ""},)"
-           R"({"id": "drive", "status": "problem", "text": "The drive SAMPLE says it is failing. Copy your files somewhere else now, then have it replaced.", "action": ""},)"
-           R"({"id": "version", "status": "notice", "text": "The last update didn't start, so kizzOS went back on 22 Dec. Your files are fine. Updates are paused until you turn them on again.", "action": "resume"}]})";
+    return R"({"status": "notice", "summary": "3 things to look at.", "checks": [)"
+           R"({"id": "space", "status": "ok", "text": "71.0 GB of 119.0 GB is free.", "detail": "", "action": ""},)"
+           R"({"id": "drive", "status": "problem", "text": "The drive SAMPLE says it is failing. Copy your files somewhere else now, then have it replaced.", "detail": "", "action": ""},)"
+           R"({"id": "version", "status": "notice", "text": "The last update didn't start, so kizzOS went back on 22 Dec. Your files are fine. Updates are paused until you turn them on again.", "detail": "", "action": "resume"},)"
+           R"({"id": "services", "status": "notice", "text": "Bluetooth stopped working, so headphones, mice and controllers may not connect. Restart the computer.", "detail": "bluetooth.service: Bluetooth service", "action": ""}]})";
 }
 
 } // namespace kizz

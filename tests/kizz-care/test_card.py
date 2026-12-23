@@ -42,6 +42,7 @@ class Card(unittest.TestCase):
             self.assertIn(f'"{item["id"]}": ("{item["name"]}"', tool)
         for check in health["checks"]:
             self.assertIn(f'("{check["id"]}", ', tool)
+            self.assertEqual(set(check), {"id", "status", "text", "detail", "action"})
 
     def test_moc_and_file_format(self):
         for path in [p for p in HERE.glob("apps/kizz-control/**/*") if p.is_file()]:

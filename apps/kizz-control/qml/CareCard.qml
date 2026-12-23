@@ -40,7 +40,12 @@ Card {
                     Layout.alignment: Qt.AlignTop
                     Text { anchors.centerIn: parent; text: "!"; color: line.modelData.problem ? Theme.accentText : Theme.text; font.pixelSize: 14; font.bold: true }
                 }
-                Line { text: line.modelData.text; color: Theme.text; font.pixelSize: 13 }
+                ColumnLayout {
+                    spacing: 2
+                    Layout.fillWidth: true
+                    Line { text: line.modelData.text; color: Theme.text; font.pixelSize: 13 }
+                    Line { visible: text !== ""; text: line.modelData.detail ?? ""; font.pixelSize: 11 }
+                }
             }
             PushButton {
                 visible: line.modelData.resume

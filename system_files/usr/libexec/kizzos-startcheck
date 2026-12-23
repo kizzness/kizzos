@@ -11,6 +11,7 @@ import json, os, pathlib, subprocess, sys, time
 
 FOLDER = pathlib.Path(os.environ.get("KIZZ_STATE", "/var/lib/kizzos"))
 STATE, PAUSED, NOTE = FOLDER / "starts.json", FOLDER / "updates-paused", FOLDER / "went-back"
+SINCE, BOOT = FOLDER / "last-update", pathlib.Path("/proc/sys/kernel/random/boot_id")
 HOMES = pathlib.Path(os.environ.get("KIZZ_HOMES", "/var/home"))
 FAILED_STARTS = 3
 STEADY = 60  # seconds the same desktop has to run
@@ -62,6 +63,20 @@ def desktop_worked_before():
     return any(HOMES.glob("*/.config/kizzos-taskbar-version"))
 
 
+def remember_first_start(now):
+    """For the health check: in which start this version first ran. Nothing here depends on it, so it may fail"""
+    try:
+        try:
+            if json.loads(SINCE.read_text(encoding="utf-8"))["version"] == now:
+                return
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        boot = BOOT.read_text(encoding="utf-8").strip().replace("-", "")
+        SINCE.write_text(json.dumps(dict(version=now, boot=boot)), encoding="utf-8")
+    except Exception:  # going back must never depend on this
+        print("Couldn't note the first start of this version.")
+
+
 def count():
     now, before, queued = versions()
     first = not STATE.exists()
@@ -73,6 +88,8 @@ def count():
     tries = state["tries"].get(now, 0) + 1
     state["tries"] = {now: tries}
     save(state)
+    if before:  # else it was installed, not updated
+        remember_first_start(now)
     if tries <= FAILED_STARTS:
         return
     if before not in state["good"]:

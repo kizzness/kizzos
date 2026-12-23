@@ -64,9 +64,11 @@ private Q_SLOTS:
     {
         const auto h = kizz::parseHealth(kizz::demoHealth());
         const auto lines = h[u"lines"_s].toList();
-        QCOMPARE(lines.size(), 2);
+        QCOMPARE(lines.size(), 3);
         QVERIFY(h[u"calm"_s].toString().isEmpty());
         QVERIFY(lines[0].toMap()[u"problem"_s].toBool() && !lines[0].toMap()[u"resume"_s].toBool());
+        QVERIFY(lines[0].toMap()[u"detail"_s].toString().isEmpty());
+        QCOMPARE(lines[2].toMap()[u"detail"_s].toString(), u"bluetooth.service: Bluetooth service"_s);
         QVERIFY(!lines[1].toMap()[u"problem"_s].toBool() && lines[1].toMap()[u"resume"_s].toBool());
         // Fine: one calm line, also when something couldn't be checked
         const auto calm = kizz::parseHealth("{\"summary\": \"No problems found. Couldn't check: drive.\", \"checks\": [{\"id\": \"drive\", \"status\": \"unknown\", \"text\": \"x\"}]}");
@@ -81,7 +83,7 @@ private Q_SLOTS:
     {
         fake(kizz::demoStorage(), kizz::demoHealth(), "echo '{\"text\": \"Deleted 1.4 GB. 1 thing stayed.\"}'; exit 1");
         Backend b(false);
-        QTRY_COMPARE(b.state()[u"health"_s].toMap()[u"lines"_s].toList().size(), 2);
+        QTRY_COMPARE(b.state()[u"health"_s].toMap()[u"lines"_s].toList().size(), 3);
         b.clean({u"trash"_s}); // nothing was measured yet
         QVERIFY(b.busy().isEmpty());
         b.measureStorage();
