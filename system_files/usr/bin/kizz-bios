@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Restarts into the BIOS (UEFI settings) after asking. Goes through Plasma's normal restart,
+# so open apps still get to ask about unsaved work.
+set -u
+login=(org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager)
+title=(--title "Restart to BIOS")
+
+can=$(busctl call "${login[@]}" CanRebootToFirmwareSetup 2>/dev/null)
+case "$can" in
+  *yes*|*challenge*) ;;
+  *) kdialog "${title[@]}" --sorry "This computer can't open its BIOS from here. Restart and press the BIOS key at the logo instead."
+     exit 1 ;;
+esac
+
+kdialog "${title[@]}" --warningcontinuecancel "The computer will restart and open the BIOS. Save your work first." \
+  --continue-label "Restart" || exit 0
+
+if ! busctl call --expect-reply=yes "${login[@]}" SetRebootToFirmwareSetup b true; then
+  kdialog "${title[@]}" --sorry "That didn't work, so nothing was changed."
+  exit 1
+fi
+if ! qdbus-qt6 org.kde.Shutdown /Shutdown org.kde.Shutdown.logoutAndReboot; then
+  busctl call "${login[@]}" SetRebootToFirmwareSetup b false
+  kdialog "${title[@]}" --sorry "The restart didn't start, so nothing was changed."
+  exit 1
+fi

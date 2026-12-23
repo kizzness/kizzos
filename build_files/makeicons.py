@@ -28,6 +28,7 @@ P = {
     "home": "M3 11l9-8 9 8M6 9v11h12V9",
     "info": "M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v6M12 7h.1",
     "print": "M7 9V3h10v6M4 9h16v8h-3M7 17H4V9M7 14h10v7H7z",
+    "shield": "M12 3l8 3c0 8-3 13-8 15-5-2-8-7-8-15z",
     "find": "M10 4a6 6 0 100 12 6 6 0 000-12zM15 15l6 6",
 }
 
@@ -46,6 +47,7 @@ APPS = {
     "box": "ark org.kde.ark",
     "info": "hwinfo org.kde.kinfocenter khelpcenter help-browser",
     "print": "printer system-config-printer",
+    "shield": "security-high org.kizzos.scan",
     "find": "kfind org.kde.kfind",
     "globe": "internet-web-browser",
 }

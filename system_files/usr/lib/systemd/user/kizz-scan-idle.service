@@ -1,0 +1,12 @@
+[Unit]
+Description=Start Kizz Scan after 10 minutes without use, stop it when the user is back
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/swayidle timeout 600 "systemctl --user start --no-block kizz-scan-auto.service" resume "systemctl --user stop --no-block kizz-scan-auto.service"
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=graphical-session.target

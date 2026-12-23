@@ -67,6 +67,18 @@ shot("4-files")
 mouse(0.5, 0.999); time.sleep(3)
 shot("5-files-taskbar")
 
+keys("meta_l", "up"); time.sleep(3)
+shot("6-win-up")
+keys("meta_l", "down"); time.sleep(2)
+keys("meta_l", "tab"); time.sleep(4)
+shot("7-win-tab")
+keys("esc"); time.sleep(2)
+keys("meta_l", "r"); time.sleep(3)
+shot("8-win-r")
+keys("esc"); time.sleep(1)
+keys("ctrl", "shift", "esc"); time.sleep(12)
+shot("9-task-manager")
+
 report = text.partition("KIZZ-REPORT-START")[2].partition("KIZZ-REPORT-END")[0]
 print(report)
 if "desktop: running" not in report:

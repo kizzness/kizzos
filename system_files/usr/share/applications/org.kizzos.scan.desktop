@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kizz Scan
+Comment=Check files for viruses
+Exec=/usr/bin/kizz-scan window
+Icon=security-high
+Terminal=false
+Categories=System;Security;
+Keywords=virus;antivirus;malware;scan;

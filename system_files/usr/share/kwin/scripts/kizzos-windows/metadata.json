@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "kizzos-windows",
+        "Name": "Windows-style window keys",
+        "Description": "Win+Up, Win+Down, Win+M, Win+Home and virtual desktop keys that work like Windows 10",
+        "Version": "0.1",
+        "License": "GPL-2.0-or-later",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Connect a wireless device
+Exec=systemsettings kcm_bluetooth
+X-KDE-Shortcuts=Meta+K
+StartupNotify=false

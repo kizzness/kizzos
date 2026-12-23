@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Restart to BIOS
+Comment=Restart and open the BIOS settings. Asks first
+Exec=/usr/bin/kizz-bios
+Icon=system-reboot
+Terminal=false
+Categories=System;
+Keywords=bios;uefi;firmware;restart;

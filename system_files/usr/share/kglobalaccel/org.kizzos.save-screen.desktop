@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Save the whole screen as a picture
+Exec=spectacle -f -b
+X-KDE-Shortcuts=Meta+Print
+StartupNotify=false

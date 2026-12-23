@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Copy just this window
+Exec=spectacle -a -b -c -n
+X-KDE-Shortcuts=Alt+Print
+StartupNotify=false

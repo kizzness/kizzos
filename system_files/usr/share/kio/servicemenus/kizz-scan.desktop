@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/octet-stream;inode/directory;
+Actions=scan;
+X-KDE-Priority=TopLevel
+
+[Desktop Action scan]
+Name=Scan this
+Icon=security-high
+Exec=/usr/bin/kizz-scan window %F

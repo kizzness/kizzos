@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Copy the whole screen
+Exec=spectacle -f -b -c -n
+X-KDE-Shortcuts=Print
+StartupNotify=false

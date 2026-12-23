@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Gives each user the Windows shortcuts once per version, before KWin starts.
+
+Plasma opens kglobalshortcutsrc as a "simple" config, so a copy in /etc/xdg is ignored. The user's
+own file has to be filled in. Anything the user changed is left alone.
+"""
+import json, os, pathlib, sys
+
+VERSION = 1
+
+# KDE's own actions: name -> (our keys, KDE's default keys, label). Names are from Plasma 6.8's source
+KWIN = {
+    "Window Quick Tile Top": ([], ["Meta+Up"], "Quick Tile Window to the Top"),          # Win+Up: our KWin script
+    "Window Quick Tile Bottom": ([], ["Meta+Down"], "Quick Tile Window to the Bottom"),  # Win+Down: same
+    "Walk Through Windows": (["Alt+Tab"], ["Meta+Tab", "Alt+Tab"], "Walk Through Windows"),
+    "Walk Through Windows (Reverse)": (["Alt+Shift+Tab"], ["Meta+Shift+Tab", "Alt+Shift+Tab"],
+                                       "Walk Through Windows (Reverse)"),
+    "Overview": (["Meta+Tab", "Meta+W"], ["Meta+W"], "Toggle Overview"),
+    "Window Operations Menu": (["Alt+Space", "Alt+F3"], ["Alt+F3"], "Window Menu"),
+    "Window Above Other Windows": (["Meta+Ctrl+T"], [], "Keep Window Above Others"),
+}
+# Apps: desktop file -> action -> our keys
+APPS = {
+    "org.kde.krunner.desktop": {"_launch": ["Meta+R", "Meta+S", "Alt+F2", "Search"]},
+    "systemsettings.desktop": {"_launch": ["Meta+I", "Tools"]},
+    "org.kde.plasma-systemmonitor.desktop": {"_launch": ["Ctrl+Shift+Esc", "Meta+Esc"]},
+    # Print, Alt+Print and Meta+Print belong to our own entries in /usr/share/kglobalaccel
+    "org.kde.spectacle.desktop": {
+        "_launch": [], "ActiveWindowScreenShot": [],
+        "RectangularRegionScreenShot": ["Meta+Shift+S", "Meta+Shift+Print"],
+        "RecordRegion": ["Meta+Shift+R"],
+    },
+}
+
+
+def join(keys):
+    return "\\t".join(keys) or "none"  # KConfig writes a tab as \t
+
+
+def wanted():
+    """(group header, key, new value, value that means nobody touched it)"""
+    for name, (keys, default, label) in KWIN.items():
+        yield "[kwin]", name, f"{join(keys)},{join(default)},{label}", join(default)
+    for app, actions in APPS.items():
+        for action, keys in actions.items():
+            yield f"[services][{app}]", action, join(keys), None
+
+
+def find(lines, header, key):
+    """Line numbers of the group's header and of the key, or None."""
+    head = at = None
+    for i, line in enumerate(lines):
+        line = line.strip()
+        if line.startswith("["):
+            if head is not None:
+                break
+            if line == header:
+                head = i
+        elif head is not None and line.partition("=")[0].rstrip() == key and "=" in line:
+            at = i
+    return head, at
+
+
+def apply(text, before):
+    """Returns the new file text and what we set. 'before' is what an earlier version set."""
+    lines, ours = text.splitlines(), {}
+    for header, key, value, untouched in wanted():
+        head, at = find(lines, header, key)
+        name = f"{header}{key}"
+        if at is not None:
+            now = lines[at].partition("=")[2].strip()
+            by_us = now.split(",")[0] == before.get(name, "\0").split(",")[0]
+            if not by_us and (untouched is None or now.split(",")[0] != untouched):
+                continue  # the user picked something else
+            lines[at] = f"{key}={value}"
+        elif name in before:
+            continue  # we set it, and since then it was reset to normal
+        elif head is not None:
+            lines.insert(head + 1, f"{key}={value}")
+        else:
+            lines += ["", header, f"{key}={value}"] if lines else [header, f"{key}={value}"]
+        ours[name] = value
+    return "\n".join(lines) + "\n", {**before, **ours}
+
+
+def main():
+    home = pathlib.Path.home()
+    config = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    mark = pathlib.Path(os.environ.get("XDG_STATE_HOME") or home / ".local/state") / "kizzos-shortcuts.json"
+    try:
+        done = json.loads(mark.read_text())
+    except (OSError, ValueError):
+        done = {"version": 0, "set": {}}
+    if done["version"] >= VERSION:
+        return
+    path = config / "kglobalshortcutsrc"
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    new, ours = apply(old, done["set"])
+    config.mkdir(parents=True, exist_ok=True)
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    if old:
+        (config / "kglobalshortcutsrc.before-kizzos").write_text(old, encoding="utf-8")
+    part = config / "kglobalshortcutsrc.new"
+    part.write_text(new, encoding="utf-8")
+    part.replace(path)
+    mark.write_text(json.dumps({"version": VERSION, "set": ours}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # never stand in the way of logging in
+        print(f"kizzos-shortcuts: {e}", file=sys.stderr)

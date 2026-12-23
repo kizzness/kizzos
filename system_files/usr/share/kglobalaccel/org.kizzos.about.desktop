@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=About this PC
+Exec=kinfocenter
+X-KDE-Shortcuts=Meta+Pause
+StartupNotify=false

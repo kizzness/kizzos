@@ -1,8 +1,7 @@
 [Unit]
-Description=Install the kizzOS starter apps once
+Description=Install the kizzOS starter apps
 Wants=network-online.target
 After=network-online.target
-ConditionPathExists=!/var/lib/kizzos/first-boot-done
 
 [Service]
 Type=oneshot

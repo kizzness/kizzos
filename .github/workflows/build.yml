@@ -22,6 +22,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Quick tests
+        run: |
+          python3 tests/kizz-shortcuts/test_shortcuts.py
+          node tests/kizz-shortcuts/test_windows.js
+
       - name: Free up disk space
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
 
@@ -48,7 +53,16 @@ jobs:
             exe=$(rpm -ql brave-origin | grep -m1 "^/usr/bin/")
             test -x "$(readlink -f "$exe")"
             grep "x-scheme-handler/https=.*desktop" /etc/xdg/mimeapps.list
+            rpm -q ffmpeg ffmpeg-libs libva-intel-media-driver proton-vpn-gnome-desktop clamav
+            getent passwd clamupdate
             systemctl is-enabled plasma-setup.service kizzos-update.timer kizzos-first-boot.service
+          '
+
+      - name: Test Kizz Scan with the real scanner
+        run: |
+          sudo podman run --rm --tmpfs /tmp -v "$PWD/tests/kizz-scan:/t:ro,z" "${IMAGE}:${TAG}" bash -euc '
+            cp -r /t /tmp/t
+            KIZZ_TEST_REAL=1 KIZZ_SCAN_SCRIPT=/usr/bin/kizz-scan python3 /tmp/t/test_kizz_scan.py -v
           '
 
       - name: Get the test tools

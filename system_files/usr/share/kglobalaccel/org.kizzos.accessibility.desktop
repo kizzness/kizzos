@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Accessibility settings
+Exec=systemsettings kcm_access
+X-KDE-Shortcuts=Meta+U
+StartupNotify=false

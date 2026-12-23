@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
-# Runs until it succeeds once: adds the app store source and Obsidian.
+# Adds the starter apps. Raise "apps" here whenever the list changes, so machines that
+# already ran an older version get the new ones too.
 set -euo pipefail
+apps=2
+mark=/var/lib/kizzos/apps-version
+[ "$(cat "$mark" 2>/dev/null || true)" = "$apps" ] && exit 0
+
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --system --noninteractive --or-update flathub md.obsidian.Obsidian
+for app in md.obsidian.Obsidian com.dec05eba.gpu_screen_recorder; do
+  # Skip what is already there, so an app the user updated or changed is left alone
+  flatpak info --system "$app" >/dev/null 2>&1 || flatpak install --system --noninteractive flathub "$app"
+done
 mkdir -p /var/lib/kizzos
-touch /var/lib/kizzos/first-boot-done
+echo "$apps" > "$mark"

@@ -10,6 +10,7 @@ echo "boot: $(systemd-analyze time 2>/dev/null | head -1)"
 echo "failed services:"; systemctl --failed --no-legend --plain
 echo "login manager: $(systemctl show -p Id --value display-manager.service)"
 echo "biggest processes:"; ps -eo rss,comm --sort=-rss | head -12
+echo "shortcuts:"; grep -E '^(Overview|Walk Through Windows|Kizz [A-Za-z ]+)=' /home/tester/.config/kglobalshortcutsrc
 echo "problems:"
 journalctl -b --no-pager -o cat _UID="$(id -u tester)" | grep -iE 'qml|wallpaper|kizz|error|cannot|failed' | tail -40
 echo "KIZZ-REPORT-END"

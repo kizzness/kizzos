@@ -1,0 +1,11 @@
+[Unit]
+Description=Kizz Scan, checking new and changed files
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kizz-scan auto
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=10
+MemoryMax=3500M
+TimeoutStopSec=15

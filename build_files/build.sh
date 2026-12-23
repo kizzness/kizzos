@@ -3,7 +3,7 @@ set -ouex pipefail
 
 # Our files
 cp -rvf /ctx/system_files/. /
-chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look
+chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look /usr/libexec/kizzos-shortcuts /usr/bin/kizz-bios
 
 # Approved basics: photo viewer, video player, camera, snipping, account setup on first start
 dnf5 install -y gwenview haruna kamoso spectacle plasma-setup librsvg2-tools
@@ -20,6 +20,29 @@ printf '[Default Applications]\n' > /etc/xdg/mimeapps.list
 for kind in text/html x-scheme-handler/http x-scheme-handler/https; do
   echo "$kind=$(basename "$DESK")" >> /etc/xdg/mimeapps.list
 done
+
+# Proton VPN from Proton's own signed source. Installed, but off until the user turns it on
+P=protonvpn-stable-release-1.0.5-1.noarch.rpm
+curl -fsSL "https://repo.protonvpn.com/fedora-45-stable/protonvpn-stable-release/$P" -o "/tmp/$P"
+echo "208c0d6ebb8d17d1d9ab4d16a9b9246ff59977bf742978d56f5e65b074bf6c05  /tmp/$P" | sha256sum -c
+dnf5 install -y "/tmp/$P"
+grep -q '^gpgcheck *= *1' /etc/yum.repos.d/protonvpn-stable.repo
+dnf5 install -y proton-vpn-gnome-desktop
+sed -i 's/^enabled *= *1/enabled=0/' /etc/yum.repos.d/protonvpn-stable.repo
+
+# Virus scanner engine. Only the list updater runs, once a day; nothing stays in memory
+dnf5 install -y clamav clamav-freshclam swayidle kdialog
+chmod 0755 /usr/bin/kizz-scan
+systemctl --global enable kizz-scan-idle.service
+systemctl disable clamav-freshclam.service
+systemctl enable clamav-freshclam-once.timer
+if rpm -q clamd; then echo "clamd must not be installed"; exit 1; fi
+
+# Things nobody asked for: Fedora's welcome tour and remote desktop sharing
+for pkg in plasma-welcome krfb krdp; do
+  if rpm -q "$pkg"; then dnf5 remove -y --setopt=clean_requirements_on_remove=False "$pkg"; fi
+done
+rpm -q plasma-desktop plasma-workspace kwin plasma-login-manager plasma-setup dolphin
 
 # Wallpaper: drawn as SVG, shipped as PNG so the desktop never has to redraw it
 W=/usr/share/wallpapers/KizzFlow/contents/images
