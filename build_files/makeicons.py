@@ -31,6 +31,7 @@ P = {
     "game": "M7 8h10a5 5 0 015 5c0 6-4 6-6 3H8c-2 3-6 3-6-3a5 5 0 015-5zM8 11v3M6.500 12.500h3M16 11.500h.1M18 13.500h.1",
     "sliders": "M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4M4 12h16",
     "shield": "M12 3l8 3c0 8-3 13-8 15-5-2-8-7-8-15z",
+    "stick": "M9 8V3h6v5M7 8h10v13H7zM12 11v6M9.500 14.500l2.500 2.500 2.500-2.500",
     "find": "M10 4a6 6 0 100 12 6 6 0 000-12zM15 15l6 6",
 }
 
@@ -53,6 +54,7 @@ APPS = {
     "sliders": "org.kizzos.Control",
     "sound": "org.kizzos.Audio",
     "shield": "security-high org.kizzos.scan",
+    "stick": "org.kizzos.backup",
     "find": "kfind org.kde.kfind",
     "globe": "internet-web-browser",
 }

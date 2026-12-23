@@ -94,6 +94,7 @@ jobs:
           python3 tests/kizz-care/test_kizz_care.py
           python3 tests/kizz-care/test_card.py
           python3 tests/kizz-history/test_kizz_history.py
+          python3 tests/kizz-backup/test_kizz_backup.py
           sudo apt-get update -q; sudo apt-get install -y -q btrfs-progs
           sudo bash tests/kizz-history/real.sh
           python3 tests/kizz-start/test_start.py
