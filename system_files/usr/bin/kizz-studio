@@ -1,0 +1,457 @@
+#!/usr/bin/python3 -I
+"""Set up Roblox Studio: TuxBlox, Claude Code and the link between them.
+
+Works only in the user's own home folder. Every step says what it will do and waits for a yes.
+Anything else, also Enter, an unclear answer or a closed window, means no.
+"""
+import contextlib, hashlib, http.client, json, os, pathlib, platform, re, shutil, signal, subprocess, sys, tempfile
+import urllib.error, urllib.parse, urllib.request
+
+try:
+    import fcntl, termios
+except ImportError:  # only so the tests also run on Windows
+    fcntl = termios = None
+
+HOME = pathlib.Path.home()
+PINS = pathlib.Path("/usr/share/kizz-studio")
+MB, GB = 1000 ** 2, 1000 ** 3
+LINK = "roblox-studio"
+CACHE = HOME / ".cache/kizz-studio"  # not /tmp: that is kept in memory, and these files are large
+STUDIO_HELP = "https://create.roblox.com/docs/studio/mcp"
+
+
+class Problem(Exception):
+    """Something to tell the user in plain words."""
+
+
+# ---------- what we know ----------
+
+def read_pins():
+    """Both files are the projects' own release lists, unchanged. See the README."""
+    tuxblox = json.loads((PINS / "tuxblox.json").read_text(encoding="utf-8"))
+    claude = json.loads((PINS / "claude.json").read_text(encoding="utf-8"))
+    return tuxblox, claude
+
+
+def tuxblox_file(pins, name):
+    return pins["components"][name]["arch"]["x86_64"]
+
+
+def tuxblox_folder():
+    return HOME / ".tuxblox"
+
+
+def tuxblox_state():
+    root = tuxblox_folder()
+    if not os.path.lexists(root):
+        return "missing"
+    parts = ("TuxBloxLauncher", "TuxBloxInstaller", "studio-mcp", "compat/main", "libtuxblox")
+    return "ready" if all((root / p).exists() for p in parts) else "unfinished"
+
+
+def studio_installed():
+    return any((tuxblox_folder() / "roblox/Versions").glob("*/RobloxStudioBeta.exe"))
+
+
+def claude_path():
+    own = HOME / ".local/bin/claude"
+    if own.exists():
+        return own
+    found = shutil.which("claude")
+    return pathlib.Path(found) if found else None
+
+
+# ---------- talking to the user ----------
+
+def say(text=""):
+    print(text, flush=True)
+
+
+def plain(text):
+    """Text from other programs, without control characters."""
+    return "".join(c if c.isprintable() else " " for c in re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text)).strip()
+
+
+def answer(prompt):
+    # Keys pressed during a long download must not answer the next question
+    if termios and sys.stdin.isatty():
+        termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    try:
+        return input(prompt).strip().lower()
+    except EOFError:
+        say()
+        return ""
+
+
+def ask(question):
+    yes = answer(f"{question} Type yes to go on, or press Enter to skip: ") in ("y", "yes")
+    say()
+    return yes
+
+
+# ---------- downloads and programs ----------
+
+class SafeRedirects(urllib.request.HTTPRedirectHandler):
+    max_redirections = 3
+
+    def __init__(self, hosts):
+        self.hosts = hosts
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_address(newurl, self.hosts)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def check_address(url, hosts):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or parts.hostname not in hosts or parts.port not in (None, 443) or parts.username:
+        raise Problem(f"The download was sent to an unexpected address ({plain(parts.hostname or 'unknown')}), so it was stopped.")
+
+
+def open_url(url, hosts):
+    check_address(url, hosts)
+    return urllib.request.build_opener(SafeRedirects(hosts)).open(url, timeout=60)
+
+
+def download(url, hosts, target, size, sha256):
+    """Size and checksum have to be exactly as expected. On any problem the private folder is deleted."""
+    digest, got, shown = hashlib.sha256(), 0, -1
+    try:
+        with open_url(url, hosts) as source, open(target, "xb") as out:
+            while chunk := source.read(1 << 20):
+                got += len(chunk)
+                if got > size:
+                    break
+                digest.update(chunk)
+                out.write(chunk)
+                if got * 100 // size != shown:
+                    shown = got * 100 // size
+                    print(f"\rDownloading: {shown}%", end="", flush=True)
+        print()
+        if got != size:
+            raise Problem("The download has the wrong size, so it was deleted and not opened.")
+        if digest.hexdigest() != sha256:
+            raise Problem("The download doesn't match its checksum, so it was deleted and not opened. "
+                          "Don't download it another way: the file may have been changed.")
+    except (OSError, http.client.HTTPException) as error:
+        print()
+        raise Problem(f"The download didn't finish. Check the internet connection and free space. ({plain(str(error))})")
+    say("The size and checksum are right.")
+    os.chmod(target, 0o700)
+
+
+def cache():
+    CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return CACHE
+
+
+@contextlib.contextmanager
+def private_folder():
+    folder = pathlib.Path(tempfile.mkdtemp(prefix="part-", dir=cache()))
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def child_env():
+    # TuxBlox reads its own settings from these; ours should be the only ones
+    return {k: v for k, v in os.environ.items() if not k.startswith("TUXBLOX_")}
+
+
+def run(command, folder):
+    """Runs a program in this window. If we're stopped, it gets time to clean up after itself."""
+    child = subprocess.Popen([str(c) for c in command], cwd=folder, env=child_env(), stdin=subprocess.DEVNULL)
+    try:
+        return child.wait()
+    except BaseException as reason:
+        if not isinstance(reason, KeyboardInterrupt):  # Ctrl+C already reached it
+            child.terminate()
+        try:
+            child.wait(30)
+        except BaseException:
+            child.kill()
+            child.wait()
+        raise
+
+
+def claude_mcp(*words):
+    """Asks Claude Code. We never open its settings ourselves, because they can hold private things."""
+    command = [str(claude_path()), "mcp", *words]
+    try:
+        done = subprocess.run(command, cwd=HOME, env=child_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, timeout=120, encoding="utf-8", errors="replace")
+    except subprocess.TimeoutExpired:
+        raise Problem("Claude Code didn't answer. Try this step again.")
+    return done.returncode, done.stdout
+
+
+def need_space(amount):
+    if shutil.disk_usage(HOME).free < amount:
+        raise Problem(f"This step needs about {amount // GB} GB of free space.")
+
+
+# ---------- 1. TuxBlox ----------
+
+def set_up_tuxblox(pins):
+    state = tuxblox_state()
+    say("STEP 1 OF 3: TuxBlox, the program that runs Roblox Studio on Linux")
+    if state == "ready":
+        say("Already installed. It offers its own updates when you open it, so there is nothing to do.\n")
+        return True
+    if state == "unfinished":
+        say("A folder for it exists, but the setup didn't finish. This step can repair it.")
+    root, release = tuxblox_folder(), pins["release"]
+    installer = tuxblox_file(pins, "installer")
+    parts = [tuxblox_file(pins, n) for n in ("installer", "launcher", "studio-mcp", "libtuxblox", "compat")]
+    url = f"https://github.com/tuxblox/tuxblox/releases/download/{release}/TuxBloxInstaller"
+    say(f"""
+TuxBlox isn't made by Roblox. Studio on Linux is unofficial and may not work, or stop working after an update.
+
+First, the installer:
+  File:  TuxBloxInstaller {release}, {installer['size'] / MB:.0f} MB
+  From:  {url}
+         (GitHub passes it on to release-assets.githubusercontent.com)
+  To:    a private folder in {CACHE}, deleted afterwards
+It only runs if its checksum is right. Then it downloads by itself:
+  TuxBlox {release}, about {sum(p['size'] for p in parts) / MB:.0f} MB, from setup-bunny.tuxblox.net or setup.tuxblox.net
+  Roblox's own setup files for Studio (14 MB) and the player, from setup.rbxcdn.com
+  To:    {root}
+It also adds TuxBlox to the Start menu and opens Roblox links and place files with it.
+Studio itself is downloaded by Roblox later, when you first start it. Plan for 6 GB in total.
+""")
+    if not ask("Download and install TuxBlox?"):
+        return False
+    need_space(6 * GB)
+    with private_folder() as folder:
+        file = folder / "TuxBloxInstaller"
+        download(url, ("github.com", "release-assets.githubusercontent.com"), file, installer["size"], installer["sha256"])
+        # Without this list the installer would take whatever is newest. With it, every part has a fixed checksum
+        parts_list = folder / "release.json"
+        parts_list.write_text(json.dumps(pins), encoding="utf-8")
+        code = run([file, "--headless", "--nolaunch", "--dir", root, "--channel", pins["channel"],
+                    "--release-file", parts_list], folder)
+    if code != 0 or tuxblox_state() != "ready":
+        raise Problem("TuxBlox wasn't installed completely. Nothing was started. You can try this step again.")
+    for name, installed in (("launcher", "TuxBloxLauncher"), ("installer", "TuxBloxInstaller"), ("studio-mcp", "studio-mcp")):
+        with open(root / installed, "rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != tuxblox_file(pins, name)["sha256"]:
+                raise Problem("TuxBlox was installed, but a file isn't the expected one. Don't open TuxBlox. "
+                              f"Move {root} to the trash in Files. It is a hidden folder.")
+    say("\nTuxBlox is installed.\n")
+    return True
+
+
+# ---------- 2. Claude Code ----------
+
+def set_up_claude(pins):
+    say("STEP 2 OF 3: Claude Code, from Anthropic")
+    if claude_path():
+        say(f"Already installed: {claude_path()}. It updates itself, so there is nothing to do.\n")
+        return True
+    version, file = pins["version"], pins["platforms"]["linux-x64"]
+    url = f"https://downloads.claude.ai/claude-code-releases/{version}/linux-x64/claude"
+    say(f"""
+  File:  claude {version}, {file['size'] / MB:.0f} MB
+  From:  {url}
+  To:    a private folder in {CACHE}, deleted afterwards
+It only runs if its checksum is right. Then it installs itself:
+  To:    {HOME / '.local/bin/claude'} and {HOME / '.local/share/claude'}
+It may download the current version, about the same size, from downloads.claude.ai. Later it updates itself.
+""")
+    if not ask("Download and install Claude Code?"):
+        return False
+    need_space(2 * GB)
+    with private_folder() as folder:
+        program = folder / "claude"
+        download(url, ("downloads.claude.ai",), program, file["size"], file["checksum"])
+        code = run([program, "install", "stable"], folder)
+    if code != 0 or not (HOME / ".local/bin/claude").exists():
+        raise Problem("Claude Code wasn't installed. If the computer is low on memory, close other apps and try again.")
+    say("\nClaude Code is installed.\n")
+    return True
+
+
+# ---------- 3. the link ----------
+
+def link_command():
+    return ["add", "--scope", "user", LINK, "--", str(tuxblox_folder() / "studio-mcp")]
+
+
+def add_link():
+    code, text = claude_mcp(*link_command())
+    if code == 0 and "was not saved" not in text:
+        return "added"
+    if "already exists" in text:
+        return "exists"
+    raise Problem("Claude Code didn't save the link. Close Claude Code if it is open and try this step again.")
+
+
+def set_up_link():
+    say("STEP 3 OF 3: the link between Claude Code and Studio")
+    target = str(tuxblox_folder() / "studio-mcp")
+    if not claude_path() or not os.path.exists(target):
+        say("This needs both TuxBlox and Claude Code. Install them first.\n")
+        return False
+    say(f"""
+Nothing is downloaded. This adds one entry, "{LINK}", to Claude Code's settings for your account:
+  claude mcp {' '.join(link_command())}
+
+With the link on, Claude can open, read and change ANY place your Roblox account can open in Studio,
+also your real game. An empty test place doesn't prevent that. The sure way is to sign in to this Studio with a
+second Roblox account that can't open your real game. Always read what Claude asks before you allow it.
+""")
+    if not ask("Add the link?"):
+        return False
+    if add_link() == "exists":
+        # Only the program's name is shown. The rest of an entry can hold private things
+        found = re.search(r"^\s*Command:\s*(.+)$", claude_mcp("get", LINK)[1], re.M)
+        current = plain(found.group(1)) if found else ""
+        if current == target:
+            say("The link is already there. Nothing was changed.\n")
+            return True
+        say(f"Claude Code already has a link called {LINK}. It starts: {current or 'something this tool could not read'}")
+        if not ask("Replace it? The old entry is deleted."):
+            say("The old link was kept.\n")
+            return False
+        code, text = claude_mcp("remove", "--scope", "user", LINK)
+        if code != 0 or "was not removed" in text:
+            raise Problem("The old link couldn't be removed, so nothing was changed.")
+        try:
+            added = add_link() == "added"
+        except Problem:
+            added = False
+        if not added:
+            raise Problem("The old link was removed, but the new one wasn't saved. Try this step again.")
+    say("The link is saved.\n")
+    return True
+
+
+# ---------- removing ----------
+
+def remove_link():
+    say(f'This removes the entry "{LINK}" from Claude Code.')
+    if not claude_path():
+        raise Problem("Claude Code isn't installed, so there is no link to remove here.")
+    if ask("Remove the link?"):
+        code, text = claude_mcp("remove", "--scope", "user", LINK)
+        if code != 0 or "was not removed" in text:
+            raise Problem("Claude Code didn't remove a link. There may be none.")
+        say("The link is removed.")
+
+
+def remove_claude():
+    program, versions = HOME / ".local/bin/claude", HOME / ".local/share/claude"
+    # Only touch what Anthropic's own installer made
+    if not program.is_symlink() or versions.resolve() not in program.resolve().parents:
+        raise Problem("There is no Claude Code here that this tool can remove safely.")
+    say(f"This deletes {program} and {versions}.\nYour Claude settings and sign-in in {HOME / '.claude'} stay. "
+        "Remove the link first if you want that gone too. Close Claude Code now.")
+    if ask("Remove Claude Code?"):
+        program.unlink()
+        shutil.rmtree(versions)
+        say("Claude Code is removed.")
+
+
+def remove_tuxblox():
+    root, program = tuxblox_folder(), tuxblox_folder() / "TuxBloxInstaller"
+    if not program.exists():
+        raise Problem(f"TuxBlox's own uninstaller isn't there. If {root} exists, move it to the trash in Files. It is a hidden folder.")
+    say(f"This runs TuxBlox's own uninstaller. It deletes {root} with Studio, its settings and its Roblox sign-in,\n"
+        "and EVERYTHING saved inside that folder, including place files. This can't be undone. Close Studio first.")
+    if ask("Remove TuxBlox and Studio?"):
+        if run([program, "--uninstall", "--headless", "--dir", root], HOME) != 0 or os.path.lexists(root):
+            raise Problem(f"TuxBlox wasn't removed completely. Look at {root}.")
+        say("TuxBlox and Studio are removed.")
+
+
+def remove():
+    choices = {"1": remove_link, "2": remove_claude, "3": remove_tuxblox}
+    say("Remove what?\n  1  The link between Claude Code and Studio\n  2  Claude Code\n  3  TuxBlox and Studio")
+    pick = answer("Type a number, or press Enter to go back: ")
+    say()
+    if pick in choices:
+        choices[pick]()
+
+
+# ---------- the whole thing ----------
+
+def show_state():
+    names = {"missing": "not installed", "unfinished": "started, but not finished", "ready": "installed"}
+    say(f"  TuxBlox:        {names[tuxblox_state()]}")
+    say(f"  Roblox Studio:  {'installed' if studio_installed() else 'not installed'}")
+    say(f"  Claude Code:    {'installed' if claude_path() else 'not installed'}")
+    say("  The link:       only Claude Code knows. Step 3 checks it and keeps what is there\n")
+
+
+def next_steps():
+    say(f"""WHAT YOU DO YOURSELF
+  1. Open TuxBlox from the Start menu and click Install & Launch under Roblox Studio.
+  2. Sign in to Roblox in Studio's own window. While you test, use a second account that can't open your real game.
+  3. Make a new, empty place. Don't open your real game until everything has worked for a while.
+  4. In Studio: Assistant > ... > Manage MCP Servers > turn on "Enable Studio as MCP server".
+     Skip Quick connect there. Help: {STUDIO_HELP}
+  5. Open Konsole, type claude and sign in to Claude in the browser. With Studio open, type /mcp to see the link.
+This tool never needs your password, a code or a key. Don't type one here.
+""")
+
+
+def set_up():
+    tuxblox, claude = read_pins()
+    set_up_tuxblox(tuxblox)
+    set_up_claude(claude)
+    set_up_link()
+    if tuxblox_state() == "ready":
+        next_steps()
+
+
+@contextlib.contextmanager
+def only_one():
+    with open(cache() / "lock", "w") as handle:
+        if fcntl:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise Problem("This is already open in another window.")
+        for old in cache().glob("part-*"):  # left behind by a power cut
+            shutil.rmtree(old, ignore_errors=True)
+        yield
+
+
+def menu():
+    say("SET UP ROBLOX STUDIO\n")
+    if platform.machine().lower() not in ("x86_64", "amd64"):
+        raise Problem("This only works on computers with an Intel or AMD processor.")
+    show_state()
+    say("  1  Set up. Every step asks first, and you can skip any of them\n  2  Remove something")
+    pick = answer("Type a number, or press Enter to close: ")
+    say()
+    if pick == "1":
+        set_up()
+    elif pick == "2":
+        remove()
+
+
+def main():
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        sys.exit("Start this as yourself, not as the administrator.")
+    for name in ("SIGHUP", "SIGTERM"):  # the window was closed
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *_: sys.exit(1))
+    code = 0
+    try:
+        with only_one():
+            menu()
+    except Problem as problem:
+        say(f"\nSTOPPED: {problem}\nFinished steps are kept. Start this again to continue.")
+        code = 1
+    except KeyboardInterrupt:
+        say("\nStopped. Start this again to continue.")
+        code = 1
+    with contextlib.suppress(KeyboardInterrupt):
+        answer("Press Enter to close.")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

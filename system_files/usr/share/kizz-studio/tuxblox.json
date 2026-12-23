@@ -1,0 +1,86 @@
+{
+  "channel": "stable",
+  "components": {
+    "appimage": {
+      "arch": {
+        "arm64": null,
+        "x86_64": {
+          "path": "releases/3.12.15.4/x86_64/installer.AppImage",
+          "sha256": "02b603dd1454bc37675b44a42431f4e6a95144c665dece352d774dea454efaa1",
+          "size": 39098872
+        }
+      },
+      "version": "3.5.3"
+    },
+    "compat": {
+      "arch": {
+        "arm64": null,
+        "x86_64": {
+          "path": "releases/3.12.15.4/x86_64/compat.tar.zst",
+          "sha256": "21aa56d29266815e68d330b5176db82f278f3f37ca0ee3e238854b7d72558c5e",
+          "size": 328138213
+        }
+      },
+      "version": "3.11.2"
+    },
+    "flatpak": {
+      "arch": {
+        "arm64": null,
+        "x86_64": {
+          "path": "releases/3.12.15.4/x86_64/net.tuxblox.TuxBlox.flatpak",
+          "sha256": "3a698ee173faa85ebb36d49b45ee3c118dd60a5b08209bd47bdd330dc43e23dc",
+          "size": 1704424
+        }
+      },
+      "version": "3.10.5"
+    },
+    "installer": {
+      "arch": {
+        "arm64": null,
+        "x86_64": {
+          "path": "releases/3.12.15.4/x86_64/installer",
+          "sha256": "4ba0f3e66f0078bc10b71f8b4fc33a94e2233e517ff1dc363e6868206d600934",
+          "size": 27556789
+        }
+      },
+      "version": "3.5.3"
+    },
+    "launcher": {
+      "arch": {
+        "arm64": null,
+        "x86_64": {
+          "path": "releases/3.12.15.4/x86_64/launcher",
+          "sha256": "29110af53bde2fc97de8ce3d362ac2eb4abb7adeb32c23a3d1f2751cee3c8a9a",
+          "size": 13863792
+        }
+      },
+      "version": "3.10.5"
+    },
+    "libtuxblox": {
+      "arch": {
+        "arm64": null,
+        "x86_64": {
+          "path": "releases/3.12.15.4/x86_64/libtuxblox.tar.zst",
+          "sha256": "5fbca7608e4b6bea61d4bca7c14c9d61202ba70aab9498d1dde3a69282436d85",
+          "size": 15085813
+        }
+      },
+      "version": "3.2.0"
+    },
+    "studio-mcp": {
+      "arch": {
+        "arm64": null,
+        "x86_64": {
+          "path": "releases/3.12.15.4/x86_64/studio-mcp",
+          "sha256": "a0c6e4752be3fa25903d0e945003a0b084d5aeed3164c51425630473d3714892",
+          "size": 2097080
+        }
+      },
+      "version": "2.2.0"
+    }
+  },
+  "published": "2026-11-20T10:50:47Z",
+  "release": "3.12.15.4",
+  "source_commit": "ab278e48f1f10da9531178c03f5daef2059e8fd1",
+  "source_dirty": false
+}

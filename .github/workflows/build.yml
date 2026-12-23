@@ -27,6 +27,7 @@ jobs:
         run: |
           python3 tests/kizz-shortcuts/test_shortcuts.py
           python3 tests/kizz-trim/test_trim.py
+          python3 tests/kizz-studio/test_studio.py
           node tests/kizz-shortcuts/test_windows.js
           node apps/kizz-guard/tests/test_windows.js
 
@@ -45,6 +46,7 @@ jobs:
         run: |
           sudo podman build --pull=newer \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.version=0.3.${DAY}.${GITHUB_RUN_NUMBER}" \
             -t "${IMAGE}:${TAG}" .
 
       - name: Check the result

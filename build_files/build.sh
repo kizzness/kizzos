@@ -3,7 +3,7 @@ set -ouex pipefail
 
 # Our files
 cp -rvf /ctx/system_files/. /
-chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look /usr/libexec/kizzos-shortcuts /usr/bin/kizz-bios
+chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look /usr/libexec/kizzos-shortcuts /usr/bin/kizz-bios /usr/bin/kizz-studio
 
 # Approved basics: photo viewer, video player, camera, snipping, account setup on first start
 dnf5 install -y gwenview haruna kamoso spectacle plasma-setup librsvg2-tools
@@ -52,7 +52,7 @@ rpm -q tuned-ppd
 for pkg in plasma-welcome krfb krdp; do
   if rpm -q "$pkg"; then dnf5 remove -y --setopt=clean_requirements_on_remove=False "$pkg"; fi
 done
-rpm -q plasma-desktop plasma-workspace kwin plasma-login-manager plasma-setup dolphin
+rpm -q konsole plasma-desktop plasma-workspace kwin plasma-login-manager plasma-setup dolphin
 
 # Wallpaper: drawn as SVG, shipped as PNG so the desktop never has to redraw it
 W=/usr/share/wallpapers/KizzFlow/contents/images
@@ -73,7 +73,7 @@ python3 /ctx/trim.py
 # Name. ID stays "fedora" so apps and drivers still recognise the system
 sed -i \
   -e 's|^NAME=.*|NAME="kizzOS"|' \
-  -e 's|^PRETTY_NAME=.*|PRETTY_NAME="kizzOS 0.2"|' \
+  -e 's|^PRETTY_NAME=.*|PRETTY_NAME="kizzOS 0.3"|' \
   -e 's|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME="kizzos"|' \
   /usr/lib/os-release
 grep -q '^PRETTY_NAME="kizzOS' /usr/lib/os-release

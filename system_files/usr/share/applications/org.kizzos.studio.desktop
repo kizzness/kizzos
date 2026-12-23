@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Set up Roblox Studio
+Comment=Install Roblox Studio and Claude Code. Asks before every step
+Exec=/usr/bin/kizz-studio
+Icon=applications-development
+Terminal=true
+Categories=Development;
+Keywords=roblox;studio;claude;tuxblox;mcp;
