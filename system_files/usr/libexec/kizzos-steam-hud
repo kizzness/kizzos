@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Steam from the App Store can't see the system's MangoHud. For Game Mode's FPS display and frame cap it needs MangoHud as an
+# add-on, made for the same runtime version as Steam. Runs after every change of the installed apps, so it also follows when
+# Steam moves to a newer runtime
+set -euo pipefail
+steam=com.valvesoftware.Steam
+hud=org.freedesktop.Platform.VulkanLayer.MangoHud
+
+flatpak info --system "$steam" >/dev/null 2>&1 || exit 0 # no Steam, nothing to do
+version=$(flatpak info --system --show-metadata "$steam" | sed -n 's|^runtime=org\.freedesktop\.Platform/[^/]*/\([0-9][0-9.]*\)$|\1|p' | head -1)
+if [ -z "$version" ]; then echo "Steam's runtime version can't be read"; exit 0; fi # trying again wouldn't change that
+flatpak info --system "$hud//$version" >/dev/null 2>&1 && exit 0
+flatpak install --system --noninteractive flathub "$hud//$version"

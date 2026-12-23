@@ -1,0 +1,19 @@
+[Unit]
+Description=Add the FPS display to Steam from the App Store
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# Not oneshot: the startup would wait for it
+Type=exec
+Nice=15
+IOSchedulingClass=idle
+# Flatpak changes several files one after another
+ExecStartPre=/usr/bin/sleep 10
+ExecStart=/usr/libexec/kizzos-steam-hud
+# Without internet, or when Flathub doesn't have the add-on for a new version yet
+Restart=on-failure
+RestartSec=30min
+
+[Install]
+WantedBy=multi-user.target

@@ -165,7 +165,7 @@ ApplicationWindow {
                 Note {
                     visible: (root.s.steamFlatpak ?? false) && !(root.s.hudFlatpak ?? false)
                     color: Theme.text
-                    text: "Your Steam is the Flatpak version. It needs its own MangoHud add-on, which isn't installed."
+                    text: "Your Steam is still missing a small add-on for this. kizzOS adds it by itself when there is internet. Restart Steam afterwards."
                 }
                 Note { visible: !root.hudInstalled && (root.s.checked ?? false); text: "MangoHud isn't installed." }
             }

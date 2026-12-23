@@ -85,6 +85,7 @@ jobs:
           python3 tests/kizz-app-icons/test_app_icons.py
           bash tests/kizz-update/test_when.sh
           python3 tests/kizz-net/test_contacts.py
+          bash tests/kizz-steam-hud/test_steam_hud.sh
           sudo bash tests/kizz-update/test_retry.sh
           python3 tests/kizz-boot/test_boot.py
           bash tests/kizz-boot/test_bootmenu.sh
@@ -163,6 +164,13 @@ jobs:
 
       - name: Plain names and Windows programs, with KDE's own tools
         run: sudo podman run --rm -v "$PWD/tests/kizz-names:/t:ro,z" "${IMAGE}:${TAG}" bash /t/check_image.sh
+
+      - name: The FPS display for today's Steam is on Flathub
+        run: |
+          sudo podman run --rm -v "$PWD/tests/kizz-steam-hud:/t:ro,z" "${IMAGE}:${TAG}" bash -ec '
+            systemctl is-enabled kizzos-steam-hud.service kizzos-steam-hud.path
+            KIZZ_STEAM_HUD=/usr/libexec/kizzos-steam-hud bash /t/test_steam_hud.sh
+            bash /t/test_steam_hud.sh real || echo "::warning::Flathub has no FPS display for the Steam of today, or could not be asked"'
 
       - name: Test Kizz Scan with the real scanner
         run: |

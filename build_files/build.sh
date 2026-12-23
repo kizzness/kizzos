@@ -3,7 +3,7 @@ set -ouex pipefail
 
 # Our files
 cp -rvf /ctx/system_files/. /
-chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look /usr/libexec/kizzos-shortcuts /usr/bin/kizz-bios /usr/bin/kizz-studio /usr/bin/kizz-style /usr/libexec/kizzos-keep-looks /usr/libexec/kizzos-update-when /usr/libexec/kizzos-startcheck /usr/libexec/kizzos-bootmenu /usr/libexec/kizzos-startscreen-end
+chmod 0755 /usr/libexec/kizzos-first-boot /usr/libexec/kizzos-look /usr/libexec/kizzos-shortcuts /usr/bin/kizz-bios /usr/bin/kizz-studio /usr/bin/kizz-style /usr/libexec/kizzos-keep-looks /usr/libexec/kizzos-update-when /usr/libexec/kizzos-startcheck /usr/libexec/kizzos-bootmenu /usr/libexec/kizzos-startscreen-end /usr/libexec/kizzos-steam-hud
 
 # Approved basics: photo viewer, video player, camera, snipping, account setup on first start
 dnf5 install -y gwenview haruna kamoso spectacle plasma-setup librsvg2-tools
@@ -135,7 +135,7 @@ done
 for unit in bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; do
   if systemctl cat "$unit" >/dev/null 2>&1; then systemctl disable "$unit"; systemctl mask "$unit"; fi
 done
-systemctl enable kizz-history.timer kizzos-update.timer kizzos-first-boot.service kizzos-keep-looks.service kizzos-start-count.service kizzos-start-watch.service kizzos-app-icons.service kizzos-app-icons.path kizzos-bootmenu.service
+systemctl enable kizz-history.timer kizzos-update.timer kizzos-first-boot.service kizzos-keep-looks.service kizzos-start-count.service kizzos-start-watch.service kizzos-app-icons.service kizzos-app-icons.path kizzos-steam-hud.service kizzos-steam-hud.path kizzos-bootmenu.service
 
 # A converted laptop starts with no account, so the setup screen has to be there
 systemctl cat plasma-setup.service >/dev/null

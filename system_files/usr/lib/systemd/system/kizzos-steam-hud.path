@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for Steam from the App Store
+
+[Path]
+# Flatpak touches this file after every change
+PathChanged=/var/lib/flatpak/.changed
+
+[Install]
+WantedBy=paths.target
