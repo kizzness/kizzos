@@ -66,11 +66,11 @@ private Q_SLOTS:
 
     void looks()
     {
-        // As kizz-style prints it
-        const auto s = kizz::parseLooks(R"({"current": "bare", "name": "Bare", "effects": "light", "wallpaper": "own", "canUndo": true, "unfinished": false,
-            "looks": [{"id": "mix", "name": "Your mix", "note": "Dark", "dark": true, "moves": true, "preview": "", "current": false},
-                      {"id": "bare", "name": "Bare", "note": "Flat", "dark": true, "moves": false, "preview": "/usr/share/a b#1.png", "current": true},
-                      {"id": "--help", "name": "Odd"}, 5]})");
+        // As kizz-style prints it. One string per line, or Qt's moc loses the whole class
+        const auto s = kizz::parseLooks(R"({"current": "bare", "name": "Bare", "effects": "light", "wallpaper": "own", "canUndo": true, "unfinished": false,)"
+            R"("looks": [{"id": "mix", "name": "Your mix", "note": "Dark", "dark": true, "moves": true, "preview": "", "current": false},)"
+            R"({"id": "bare", "name": "Bare", "note": "Flat", "dark": true, "moves": false, "preview": "/usr/share/a b#1.png", "current": true},)"
+            R"({"id": "--help", "name": "Odd"}, 5]})");
         QVERIFY(s[u"known"_s].toBool() && s[u"canUndo"_s].toBool() && !s[u"unfinished"_s].toBool());
         QCOMPARE(s[u"effects"_s].toString(), u"light"_s);
         const auto list = s[u"looks"_s].toList();
