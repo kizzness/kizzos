@@ -38,6 +38,10 @@ systemctl disable clamav-freshclam.service
 systemctl enable clamav-freshclam-once.timer
 if rpm -q clamd; then echo "clamd must not be installed"; exit 1; fi
 
+# FPS overlay for games, only loaded by games that ask for it
+dnf5 install -y mangohud
+rpm -q tuned-ppd
+
 # Things nobody asked for: Fedora's welcome tour and remote desktop sharing
 for pkg in plasma-welcome krfb krdp; do
   if rpm -q "$pkg"; then dnf5 remove -y --setopt=clean_requirements_on_remove=False "$pkg"; fi

@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "kizzos-pin",
+        "Name": "Pinned window border",
+        "Description": "Thin red line around windows that are pinned on top",
+        "Version": "0.1",
+        "License": "GPL-2.0-or-later",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API": "declarativescript"
+}

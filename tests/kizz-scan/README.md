@@ -29,4 +29,17 @@ Without `KIZZ_TEST_REAL` a stand-in engine is used, so it also runs in a plain `
 - A real EICAR check needs the full threat list, so do it on the laptop.
 
 ## Not built yet
-Marks on downloads in Files and the browser, blocking a dangerous file from opening, a proper window in our look.
+Marks in the browser's download list, and a proper window in our look. Dangerous downloads can't be opened by accident
+because they are set aside; a dangerous file elsewhere is marked but can still be opened.
+
+## Marks in Files
+`apps/kizz-scan-marks` is a Dolphin plugin that puts a small icon on files: green for "looks clean" (Downloads only), yellow
+for "be careful", red for "dangerous". It only shows results that are already there. **New downloads have no mark until the next
+idle or manual scan**, because the user decided that scans run only then. A file that changed loses its mark.
+
+Build needs: `cmake gcc-c++ extra-cmake-modules qt6-qtbase-devel kf6-kio-devel kf6-kcoreaddons-devel`. **Never compiled so far.**
+```bash
+cmake -S apps/kizz-scan-marks -B build-marks -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build build-marks && ctest --test-dir build-marks --output-on-failure
+```
+It should install to `/usr/lib64/qt6/plugins/kf6/overlayicon/`. Check that, because Dolphin looks nowhere else.

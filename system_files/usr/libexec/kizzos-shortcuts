@@ -6,7 +6,7 @@ own file has to be filled in. Anything the user changed is left alone.
 """
 import json, os, pathlib, sys
 
-VERSION = 1
+VERSION = 2
 
 # KDE's own actions: name -> (our keys, KDE's default keys, label). Names are from Plasma 6.8's source
 KWIN = {
@@ -18,6 +18,7 @@ KWIN = {
     "Overview": (["Meta+Tab", "Meta+W"], ["Meta+W"], "Toggle Overview"),
     "Window Operations Menu": (["Alt+Space", "Alt+F3"], ["Alt+F3"], "Window Menu"),
     "Window Above Other Windows": (["Meta+Ctrl+T"], [], "Keep Window Above Others"),
+    "Grid View": ([], ["Meta+G"], "Toggle Grid View"),  # Win+G: Game Mode
 }
 # Apps: desktop file -> action -> our keys
 APPS = {

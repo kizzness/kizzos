@@ -3,7 +3,22 @@ FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 
+# Our own apps, compiled and tested here so the build tools never end up in the system
+FROM registry.fedoraproject.org/fedora:45 AS apps
+RUN dnf5 install -y cmake ninja-build gcc-c++ extra-cmake-modules qt6-qtbase-devel qt6-qtdeclarative-devel \
+    kf6-kio-devel kf6-kcoreaddons-devel google-noto-sans-fonts
+COPY apps /src
+RUN set -e; for app in /src/*/; do \
+      name=$(basename "$app"); \
+      cmake -S "$app" -B "/build/$name" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr; \
+      cmake --build "/build/$name"; \
+      ctest --test-dir "/build/$name" --output-on-failure; \
+      DESTDIR=/out cmake --install "/build/$name" --strip; \
+    done
+
 FROM ghcr.io/ublue-os/kinoite-main:45
+
+COPY --from=apps /out/usr /usr
 
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache \

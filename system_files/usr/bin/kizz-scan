@@ -10,7 +10,7 @@
 
 Nothing stays running between scans, nothing is uploaded and nothing is ever deleted.
 """
-import hashlib, json, os, pathlib, shutil, signal, sqlite3, stat, subprocess, sys, tempfile, time, uuid
+import hashlib, json, os, pathlib, shutil, signal, sqlite3, stat, subprocess, sys, tempfile, time, urllib.parse, uuid
 
 try:
     import fcntl
@@ -69,6 +69,20 @@ def take_lock():
         except OSError:
             raise Problem("Another scan is already running.")
     return handle
+
+
+def write_marks(db):
+    """A small list for the marks in Files: every find, and what looks clean in Downloads."""
+    lines, downloads_folder = [], downloads()
+    for raw, size, mtime, result in db.execute("SELECT path, size, mtime, result FROM files WHERE result != ? ORDER BY at DESC",
+                                               (UNCHECKED,)):
+        path = os.fsdecode(raw)
+        if (result != CLEAN or (inside(path, downloads_folder) and len(lines) < 5000)) and os.path.lexists(path):
+            lines.append(f"{result} {size} {mtime // 1_000_000} {urllib.parse.quote_from_bytes(raw)}\n")
+    folder = DATA / "marks"
+    folder.mkdir(exist_ok=True, mode=0o700)
+    (folder / "list.new").write_text("".join(lines), encoding="ascii")
+    (folder / "list.new").replace(folder / "list")
 
 
 # ---------- is this a good moment ----------
@@ -295,6 +309,7 @@ def scan(db, tops, automatic=False, progress=None):
     finally:
         result["ended"] = int(time.time())
         note(db, "last", result)
+        write_marks(db)
     return result
 
 

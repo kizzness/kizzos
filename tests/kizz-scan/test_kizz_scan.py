@@ -88,6 +88,18 @@ class Scan(unittest.TestCase):
         p.unlink()
         self.assertNotIn("thing.bin", self.k.status_text(self.db))
 
+    def test_marks_for_files(self):
+        self.put("Downloads/my file.txt")
+        self.put("Documents/private.txt")
+        self.put("Projects/thing.bin", MARK)
+        self.put("Downloads/bad.bin", MARK)
+        self.k.scan(self.db, [self.home], automatic=True)
+        lines = (self.root / "data/marks/list").read_text().splitlines()
+        # Not listed: clean files outside Downloads, and the file that was set aside
+        self.assertEqual(sorted((l.split()[0], l.split()[3].rpartition("/")[2].rpartition("%5C")[2]) for l in lines),
+                         [("clean", "my%20file.txt"), ("danger", "thing.bin")])
+        self.assertTrue(all(len(l.split(" ")) == 4 for l in lines))
+
     def test_auto_only_checks_new_and_changed(self):
         a = self.put("a.txt")
         self.put("b.txt")

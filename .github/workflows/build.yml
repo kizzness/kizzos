@@ -19,6 +19,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-26.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -55,6 +56,14 @@ jobs:
             grep "x-scheme-handler/https=.*desktop" /etc/xdg/mimeapps.list
             rpm -q ffmpeg ffmpeg-libs libva-intel-media-driver proton-vpn-gnome-desktop clamav
             getent passwd clamupdate
+            # Our apps have to work with the exact Qt version in the image
+            export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+            for app in kizz-control kizz-gamemode; do
+              timeout 60 "$app" --demo --screenshot "/tmp/$app.png"; test -s "/tmp/$app.png"
+            done
+            test -x /usr/libexec/kizz-control-helper
+            marks=/usr/lib64/qt6/plugins/kf6/overlayicon/kizzscanmarks.so
+            test -f "$marks"; if ldd "$marks" | grep "not found"; then exit 1; fi
             systemctl is-enabled plasma-setup.service kizzos-update.timer kizzos-first-boot.service
           '
 

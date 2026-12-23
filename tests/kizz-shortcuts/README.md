@@ -31,7 +31,10 @@ Seen in the source: Alt+F4, Win+D, Win+E, Win+V, Win+Left/Right, Win+Shift+Left/
 Win+Alt+R (screen recording). **Not looked up, test these:** Win alone, Win+L, Win+P, Win+1 to 9, Win+period, Ctrl+Alt+Del.
 
 ## Missing, needs a feature first
-Win+T, Win+X, Win+A (Control Center), Win+H (voice typing), Win+G (Game Mode, KDE's Grid View for now), Win+Alt+G (clipping).
+Win+T, Win+X, Win+H (voice typing).
+
+Win+A comes with Control Center, Win+G and Win+Alt+G with Game Mode. Version 2 takes Win+G away from KDE's Grid View,
+so ship it together with Game Mode.
 
 ## For RM
 - Ctrl+Shift+Esc opens KDE's System Monitor until Kizz Task Manager is in. Then change `APPS` and raise `VERSION`.
