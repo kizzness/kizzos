@@ -339,6 +339,7 @@ class Scan(unittest.TestCase):
 
         def stop_in(function):
             real = getattr(self.k, function)
+            self.k.note(self.db, "last", None)  # two stops within a second look the same
 
             def stopped(*args):
                 yield from ()
@@ -347,12 +348,21 @@ class Scan(unittest.TestCase):
                 answer = self.ask("scan", "downloads")[-1]
             self.assertEqual(getattr(self.k, function), real)
             page, = self.ask("page")
-            for text in (answer["text"], page["text"]):
-                self.assertIn("stopped before it finished", text)
+            self.assertIn("stopped before it finished", page["text"])
+            self.assertNotIn("stopped", answer["text"])  # not twice
             self.assertEqual(page["heading"], "The last scan didn't finish")
             self.assertNotIn("Looks clean", page["text"])
         stop_in("find_files")
         stop_in("run_engine")
+        # Before the scan has begun, the page still shows the one before. Then the message has to say it
+        with mock.patch.object(self.k, "take_lock", side_effect=KeyboardInterrupt):
+            self.assertIn("stopped before it finished", self.ask("scan", "downloads")[-1]["text"])
+        # In the middle: some files were checked
+        def some(paths, on_result):
+            on_result(paths[0], "clean", "")
+            raise KeyboardInterrupt
+        with mock.patch.object(self.k, "run_engine", some):
+            self.assertEqual(self.ask("scan", "downloads")[-1]["text"], "What it already checked is remembered.")
         self.assertNotIn("Looks clean", self.k.in_short({"done": False, "files": 2, "count": {"clean": 2, "careful": 0, "danger": 0, "unchecked": 0}})[1])
 
     def test_a_stopped_automatic_scan_keeps_the_last_results(self):

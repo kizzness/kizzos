@@ -646,6 +646,7 @@ def scan_for_window(db, what, paths):
 
 def for_window(db, what, rest):
     """Answers in JSON. A scan writes a line now and then, and its last line is the answer"""
+    before = read_note(db, "last")
     try:
         if what == "page" and not rest:
             tell(**page(db))
@@ -667,7 +668,11 @@ def for_window(db, what, rest):
     except Problem as e:
         tell(error=str(e))
     except KeyboardInterrupt:
-        tell(text="The scan was stopped before it finished. What it already checked is remembered.")
+        last = read_note(db, "last")
+        if last == before:  # stopped so early that the page doesn't know about it
+            tell(text="The scan was stopped before it finished.")
+        else:  # the page says that it was stopped
+            tell(text="What it already checked is remembered." if last["files"] else "")
     except OSError as e:
         tell(error=f"That didn't work: {e.strerror or 'unknown reason'}.")
 
