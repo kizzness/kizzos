@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "kizzos-corner",
+        "Name": "Control Center in the corner",
+        "Description": "Opens Control Center at the bottom right, above the taskbar",
+        "Version": "0.1",
+        "License": "GPL-2.0-or-later",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

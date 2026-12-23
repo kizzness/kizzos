@@ -10,9 +10,10 @@ ApplicationWindow {
     property var ticked: []
 
     width: 440
-    height: 900
+    // Leaves room for the title bar and the taskbar on small screens
+    height: Math.min(900, Math.max(360, Screen.height - 130))
     minimumWidth: 380
-    minimumHeight: 420
+    minimumHeight: 320
     visible: true
     title: "Control Center"
     color: Theme.window

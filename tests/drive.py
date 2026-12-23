@@ -40,6 +40,25 @@ def keys(*names):
     cmd("send-key", keys=[{"type": "qcode", "data": k} for k in names])
 
 
+def drag(x1, y1, x2, y2):
+    """In pixels of the 1366x768 test screen"""
+    button = lambda down: cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "left"}}])
+    mouse(x1 / 1366, y1 / 768); time.sleep(0.5)
+    button(True); time.sleep(0.3)
+    for i in range(1, 21):
+        mouse((x1 + (x2 - x1) * i / 20) / 1366, (y1 + (y2 - y1) * i / 20) / 768); time.sleep(0.05)
+    button(False); time.sleep(1)
+
+
+def start(app):
+    """Opens an app by typing its name, like a person would"""
+    keys("meta_l", "r"); time.sleep(3)
+    for letter in app:
+        keys("spc" if letter == " " else letter); time.sleep(0.15)
+    time.sleep(4)
+    keys("ret"); time.sleep(12)
+
+
 cmd("qmp_capabilities")
 if mode == "setup":
     # Fresh machine: the account setup screen has to appear
@@ -73,6 +92,11 @@ keys("meta_l", "ctrl", "t"); time.sleep(3)
 shot("6b-pinned")
 keys("meta_l", "ctrl", "t"); time.sleep(1)
 keys("meta_l", "down"); time.sleep(2)
+# A pinned window that is moved: the red line has to follow, and go away again
+keys("meta_l", "ctrl", "t"); time.sleep(2)
+drag(500, 128, 400, 90)
+shot("6c-pinned-moved")
+keys("meta_l", "ctrl", "t"); time.sleep(1)
 keys("meta_l", "tab"); time.sleep(4)
 shot("7-win-tab")
 keys("esc"); time.sleep(2)
@@ -84,6 +108,7 @@ shot("9-task-manager")
 keys("alt", "f4"); time.sleep(2)
 keys("meta_l", "a"); time.sleep(10)
 shot("10-control-center")
+drag(1050, 38, 500, 60)  # it has to stay here when it's called again
 keys("meta_l", "e"); time.sleep(6)
 keys("meta_l", "a"); time.sleep(4)
 shot("10b-control-center-again")
@@ -91,6 +116,10 @@ keys("alt", "f4"); time.sleep(2)
 keys("meta_l", "g"); time.sleep(10)
 shot("11-game-mode")
 keys("alt", "f4"); time.sleep(2)
+
+start("kizz audio"); shot("12-audio"); keys("alt", "f4"); time.sleep(2)
+start("kizz scan"); shot("13-scan"); keys("esc"); time.sleep(2)
+start("set up roblox"); shot("14-studio-setup"); keys("ret"); time.sleep(2)
 
 report = text.partition("KIZZ-REPORT-START")[2].partition("KIZZ-REPORT-END")[0]
 print(report)
