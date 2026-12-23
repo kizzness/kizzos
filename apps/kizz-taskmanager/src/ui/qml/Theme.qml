@@ -12,7 +12,6 @@ QtObject {
     readonly property color accentHover: "#db3344"
     // Red text on dark needs to be lighter than the red of a button.
     readonly property color accentText: "#ff8f98"
-    readonly property color line: "#ffffff1a"
     readonly property color hover: "#12ffffff"
     readonly property color picked: "#1fffffff"
     readonly property int radius: 16

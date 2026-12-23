@@ -17,11 +17,12 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-26.04
+    timeout-minutes: 25
     container: fedora:45
     steps:
       - name: Install build tools
         run: >
-          dnf -y install --setopt=install_weak_deps=False
+          dnf -y install --setopt=install_weak_deps=False --setopt=fastestmirror=True --setopt=minrate=200k --setopt=timeout=10
           git-core cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel
           desktop-file-utils
 
@@ -54,13 +55,14 @@ jobs:
   look:
     needs: build
     runs-on: ubuntu-26.04
+    timeout-minutes: 25
     container: fedora:45
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
       - name: Install runtime packages
         run: >
-          dnf -y install --setopt=install_weak_deps=False
+          dnf -y install --setopt=install_weak_deps=False --setopt=fastestmirror=True --setopt=minrate=200k --setopt=timeout=10
           qt6-qtbase-gui qt6-qtdeclarative qt6-qtsvg
           google-noto-sans-vf-fonts breeze-icon-theme procps-ng
 
