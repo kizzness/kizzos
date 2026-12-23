@@ -7,7 +7,9 @@ ApplicationWindow {
     id: root
     readonly property var s: Backend.s
     readonly property var system: s.system ?? ({})
+    readonly property var lookInfo: s.looks ?? ({})
     property var ticked: []
+    property bool looksOpen: false
 
     width: 440
     // Leaves room for the title bar and the taskbar on small screens
@@ -115,6 +117,75 @@ ApplicationWindow {
             }
 
             Card {
+                visible: root.lookInfo.known ?? false
+                title: "Look"
+                Note {
+                    text: root.lookInfo.unfinished ? "The last change was cut off. Undo puts your look back."
+                        : (root.lookInfo.name ?? "") + (root.lookInfo.effects === "light" ? ", with light effects." : ".")
+                }
+                GridLayout {
+                    visible: root.looksOpen
+                    columns: 2
+                    uniformCellWidths: true
+                    columnSpacing: 6
+                    rowSpacing: 6
+                    Layout.fillWidth: true
+                    Repeater {
+                        // Pictures are only loaded while the list is open
+                        model: root.looksOpen ? root.lookInfo.looks ?? [] : []
+                        delegate: Look {
+                            required property var modelData
+                            Layout.alignment: Qt.AlignTop
+                            text: modelData.name
+                            note: modelData.note
+                            preview: modelData.preview
+                            dark: modelData.dark
+                            current: modelData.current
+                            enabled: Backend.busy === "" && !(root.lookInfo.unfinished ?? false)
+                            onClicked: if (!current || wallpaperToo.checked) Backend.setLook(modelData.id, wallpaperToo.visible && wallpaperToo.checked)
+                        }
+                    }
+                }
+                Tick {
+                    id: wallpaperToo
+                    visible: root.looksOpen && (root.lookInfo.wallpaper === "own" || root.lookInfo.wallpaper === "mixed")
+                    text: "Change the wallpaper too"
+                    detail: "You picked your own. It stays unless you tick this. Undo brings it back."
+                }
+                Tick {
+                    id: light
+                    visible: root.looksOpen
+                    enabled: Backend.busy === "" && !(root.lookInfo.unfinished ?? false)
+                    text: "Light effects"
+                    detail: "No blur, shadows or movement. Easier on a slow computer."
+                    // Shows what is really set, not what was clicked
+                    readonly property bool real: root.lookInfo.effects === "light"
+                    onRealChanged: checked = real
+                    Component.onCompleted: checked = real
+                    onToggled: {
+                        const want = checked
+                        checked = real
+                        Backend.setLightEffects(want)
+                    }
+                }
+                Flow {
+                    spacing: 8
+                    Layout.fillWidth: true
+                    PushButton {
+                        text: root.looksOpen ? "Close the list" : "Change look"
+                        onClicked: root.looksOpen = !root.looksOpen
+                    }
+                    PushButton {
+                        visible: (root.lookInfo.canUndo ?? false) || (root.lookInfo.unfinished ?? false)
+                        strong: root.lookInfo.unfinished ?? false
+                        enabled: Backend.busy === ""
+                        text: "Undo look change"
+                        onClicked: Backend.undoLook()
+                    }
+                }
+            }
+
+            Card {
                 title: "Updates"
                 Note {
                     text: !root.system.known ? "The system version couldn't be read."
@@ -160,31 +231,13 @@ ApplicationWindow {
                 Note { visible: Backend.storage.length === 0; text: "See what can be cleaned up. Nothing is deleted until you pick it." }
                 Repeater {
                     model: Backend.storage
-                    delegate: CheckBox {
-                        id: box
+                    delegate: Tick {
                         required property var modelData
-                        Accessible.name: modelData.name + ", " + modelData.size
-                        Layout.fillWidth: true
+                        text: modelData.name + "  \u00b7  " + modelData.size
+                        detail: modelData.note
                         enabled: !modelData.empty && Backend.busy === ""
-                        opacity: enabled ? 1 : 0.5
                         checked: root.ticked.indexOf(modelData.id) >= 0
                         onToggled: root.ticked = checked ? root.ticked.concat([modelData.id]) : root.ticked.filter(i => i !== modelData.id)
-                        indicator: Rectangle {
-                            x: 0
-                            y: (box.height - height) / 2
-                            width: 22
-                            height: 22
-                            radius: 7
-                            color: box.checked ? Theme.accent : Theme.button
-                            border.width: box.visualFocus ? 2 : 0
-                            border.color: Theme.text
-                            Text { anchors.centerIn: parent; visible: box.checked; text: "\u2713"; color: Theme.text; font.pixelSize: 14 }
-                        }
-                        contentItem: Column {
-                            leftPadding: 32
-                            Text { text: box.modelData.name + "  \u00b7  " + box.modelData.size; color: Theme.text; font.pixelSize: 13 }
-                            Text { text: box.modelData.note; color: Theme.muted; font.pixelSize: 12; width: box.width - 40; wrapMode: Text.WordWrap }
-                        }
                     }
                 }
                 Flow {

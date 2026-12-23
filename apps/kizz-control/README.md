@@ -21,6 +21,11 @@ Everything else runs as the user: `nmcli`, `bluetoothctl`, `wpctl`, `busctl --us
 2. Remove the `Meta+A` gap from the shortcuts README. The key is installed by this app.
 3. "Startup apps" opens `kizz-taskmanager --tab startup`, so the list isn't built twice.
 
+## Looks
+The "Look" card uses `kizz-style`: `list --json`, `set`, `effects` and `undo`. A change runs on its own, so closing the window can't cut it in half.
+After 60 seconds the window stops waiting, but the change goes on. The sentences for exit codes 0, 1 and 3 come from `kizz-style`.
+`--looks` opens the window with the list shown. Not compiled or run yet.
+
 ## Storage cleanup
 Can only empty the fixed folders in `cleanup.cpp`: bin, picture previews, Brave's cache and Flatpak app caches. Links are removed,
 never followed. Nothing is ticked at first, sizes come first, and it asks before deleting.

@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 
@@ -61,6 +62,24 @@ private Q_SLOTS:
         QVERIFY(waiting[u"restart"_s].toBool() && !waiting[u"canUndo"_s].toBool());
         QVERIFY(!kizz::parseSystem("nonsense")[u"known"_s].toBool());
         QVERIFY(!kizz::parseSystem(R"({"deployments":[{"booted":true}]})")[u"canUndo"_s].toBool());
+    }
+
+    void looks()
+    {
+        // As kizz-style prints it
+        const auto s = kizz::parseLooks(R"({"current": "bare", "name": "Bare", "effects": "light", "wallpaper": "own", "canUndo": true, "unfinished": false,
+            "looks": [{"id": "mix", "name": "Your mix", "note": "Dark", "dark": true, "moves": true, "preview": "", "current": false},
+                      {"id": "bare", "name": "Bare", "note": "Flat", "dark": true, "moves": false, "preview": "/usr/share/a b#1.png", "current": true},
+                      {"id": "--help", "name": "Odd"}, 5]})");
+        QVERIFY(s[u"known"_s].toBool() && s[u"canUndo"_s].toBool() && !s[u"unfinished"_s].toBool());
+        QCOMPARE(s[u"effects"_s].toString(), u"light"_s);
+        const auto list = s[u"looks"_s].toList();
+        QCOMPARE(list.size(), 2);
+        QCOMPARE(QUrl(list[1].toMap()[u"preview"_s].toString()).toLocalFile(), u"/usr/share/a b#1.png"_s);
+        // Another theme: no current look, but the list still works
+        QVERIFY(kizz::parseLooks(R"({"current": null, "looks": [{"id": "mix"}]})")[u"known"_s].toBool());
+        for (const char *bad : {"", "nonsense", "[]", R"({"looks": {}})"})
+            QVERIFY(!kizz::parseLooks(bad)[u"known"_s].toBool());
     }
 
     void sizes()

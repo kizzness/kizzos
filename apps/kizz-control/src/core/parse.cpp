@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 
@@ -88,6 +89,34 @@ QVariantMap parseSystem(const QByteArray &json)
             {u"restart"_s, booted > 0},
             {u"canUndo"_s, undo && booted == 0},
             {u"undoTo"_s, undo ? version(booted + 1) : QString()}};
+}
+
+QVariantMap parseLooks(const QByteArray &json)
+{
+    static const QRegularExpression plain(u"^[a-z]{1,20}$"_s);
+    const QJsonObject all = QJsonDocument::fromJson(json).object();
+    QVariantList looks;
+    const QJsonArray found = all.value("looks"_L1).toArray();
+    for (const QJsonValue &v : found) {
+        const QJsonObject o = v.toObject();
+        const QString id = o.value("id"_L1).toString(), picture = o.value("preview"_L1).toString();
+        if (!plain.match(id).hasMatch())
+            continue;
+        looks << QVariantMap{{u"id"_s, id},
+                             {u"name"_s, o.value("name"_L1).toString()},
+                             {u"note"_s, o.value("note"_L1).toString()},
+                             {u"dark"_s, o.value("dark"_L1).toBool()},
+                             {u"preview"_s, picture.startsWith(u'/') ? QUrl::fromLocalFile(picture).toString() : QString()},
+                             {u"current"_s, o.value("current"_L1).toBool()}};
+    }
+    return {{u"known"_s, !looks.isEmpty()},
+            {u"current"_s, all.value("current"_L1).toString()},
+            {u"name"_s, all.value("name"_L1).toString()},
+            {u"effects"_s, all.value("effects"_L1).toString()},
+            {u"wallpaper"_s, all.value("wallpaper"_L1).toString()},
+            {u"canUndo"_s, all.value("canUndo"_L1).toBool()},
+            {u"unfinished"_s, all.value("unfinished"_L1).toBool()},
+            {u"looks"_s, looks}};
 }
 
 QString sizeText(qint64 bytes)

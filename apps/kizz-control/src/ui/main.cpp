@@ -31,7 +31,8 @@ int main(int argc, char *argv[])
     parser.addVersionOption();
     const QCommandLineOption demo(u"demo"_s, u"Show sample data and change nothing."_s);
     const QCommandLineOption shot(u"screenshot"_s, u"Save a picture of the window to a file and quit."_s, u"file"_s);
-    parser.addOptions({demo, shot});
+    const QCommandLineOption looks(u"looks"_s, u"Open with the list of looks shown."_s);
+    parser.addOptions({demo, shot, looks});
     parser.process(app);
 
     // Sample data and screenshots always get their own window
@@ -49,6 +50,8 @@ int main(int argc, char *argv[])
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     if (!window)
         return 1;
+    if (parser.isSet(looks))
+        window->setProperty("looksOpen", true);
     kizz::raiseOnLaunch(service.get(), window);
 
     if (parser.isSet(shot)) {

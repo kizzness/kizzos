@@ -21,7 +21,7 @@ qt_add_qml_module(kizz-control
     URI Kizz.Control
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
-    QML_FILES qml/Main.qml qml/Theme.qml qml/Card.qml qml/Tile.qml qml/PushButton.qml qml/Level.qml)
+    QML_FILES qml/Main.qml qml/Theme.qml qml/Card.qml qml/Tile.qml qml/PushButton.qml qml/Level.qml qml/Tick.qml qml/Look.qml)
 target_compile_definitions(kizz-control PRIVATE KIZZ_VERSION="${PROJECT_VERSION}")
 target_compile_options(kizz-control PRIVATE -Wall -Wextra)
 target_link_libraries(kizz-control PRIVATE kizz-control-core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent)
@@ -40,7 +40,12 @@ if(BUILD_TESTING)
     qt_add_executable(test_core tests/test_core.cpp)
     target_link_libraries(test_core PRIVATE kizz-control-core Qt6::Test)
     add_test(NAME core COMMAND test_core)
+    qt_add_executable(test_looks tests/test_looks.cpp src/ui/backend.cpp src/ui/backend.h)
+    target_include_directories(test_looks PRIVATE src/ui)
+    target_link_libraries(test_looks PRIVATE kizz-control-core Qt6::Test Qt6::Concurrent)
+    add_test(NAME looks_command COMMAND test_looks)
     add_test(NAME helper COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_helper.sh ${CMAKE_CURRENT_SOURCE_DIR}/data/kizz-control-helper)
     add_test(NAME window COMMAND kizz-control --demo --screenshot ${CMAKE_CURRENT_BINARY_DIR}/control.png)
-    set_tests_properties(window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    add_test(NAME looks COMMAND kizz-control --demo --looks --screenshot ${CMAKE_CURRENT_BINARY_DIR}/looks.png)
+    set_tests_properties(window looks PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()

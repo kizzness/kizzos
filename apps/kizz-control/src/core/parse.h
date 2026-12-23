@@ -32,6 +32,9 @@ QVariant parseBusValue(const QByteArray &out);
 // rpm-ostree status --json: {known, version, restart, canUndo, undoTo}
 QVariantMap parseSystem(const QByteArray &json);
 
+// kizz-style list --json: {known, current, name, effects, wallpaper, canUndo, unfinished, looks: [{id, name, note, dark, preview, current}]}
+QVariantMap parseLooks(const QByteArray &json);
+
 QString sizeText(qint64 bytes);
 
 } // namespace kizz
