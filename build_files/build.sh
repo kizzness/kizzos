@@ -11,6 +11,10 @@ dnf5 install -y gwenview haruna kamoso spectacle plasma-setup librsvg2-tools
 # The bootloader updater, in the version that plain Fedora has. With the base image's older one, its service failed after
 # switching from Fedora. The newer one also writes its list of updates in a new form, so the list is made again
 dnf5 upgrade -y bootupd
+if [[ $(rpm -q --qf '%{VERSION}' bootupd) == 0.3.* ]]; then # some download servers are a few days behind, so ask Fedora's own
+  dnf5 upgrade -y --refresh --setopt=updates.metalink= \
+    --setopt='updates.baseurl=https://dl.fedoraproject.org/pub/fedora/linux/updates/$releasever/Everything/$basearch/' bootupd
+fi
 bootupctl backend generate-update-metadata
 grep -q '"evr"' /usr/lib/bootupd/updates/EFI.json
 
