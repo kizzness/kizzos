@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "single_window.h"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -77,6 +78,9 @@ int main(int argc, char *argv[])
         return 2;
     }
 
+    // Sample data and screenshots always get their own window
+    const auto service = parser.isSet(demo) || parser.isSet(shot) ? nullptr : kizz::onlyOnce();
+
     Backend backend(parser.isSet(demo), parser.value(scene));
     qmlRegisterSingletonInstance("Kizz.Backend", 1, 0, "Backend", &backend);
 
@@ -91,6 +95,14 @@ int main(int argc, char *argv[])
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     if (!window)
         return 1;
+    kizz::raiseOnLaunch(service.get(), window);
+    if (service) {
+        // For example Control Center's "Startup apps" while this is already open
+        QObject::connect(service.get(), &KDBusService::activateRequested, window, [&parser, &tab, &tabs, window](const QStringList &args) {
+            if (parser.parse(args) && parser.isSet(tab) && tabs.contains(parser.value(tab)))
+                window->setProperty("tab", static_cast<int>(tabs.indexOf(parser.value(tab))));
+        });
+    }
     backend.watch(window);
 
     if (parser.isSet(shot)) {

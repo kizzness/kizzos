@@ -6,7 +6,7 @@ COPY system_files /system_files
 # Our own apps, compiled and tested here so the build tools never end up in the system
 FROM registry.fedoraproject.org/fedora:45 AS apps
 RUN dnf5 install -y cmake ninja-build gcc-c++ extra-cmake-modules qt6-qtbase-devel qt6-qtdeclarative-devel \
-    kf6-kio-devel kf6-kcoreaddons-devel google-noto-sans-fonts
+    kf6-kio-devel kf6-kcoreaddons-devel kf6-kdbusaddons-devel dbus-daemon google-noto-sans-fonts
 COPY apps /src
 RUN set -e; for app in /src/*/; do \
       name=$(basename "$app"); \

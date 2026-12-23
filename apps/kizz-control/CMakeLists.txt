@@ -26,6 +26,9 @@ target_compile_definitions(kizz-control PRIVATE KIZZ_VERSION="${PROJECT_VERSION}
 target_compile_options(kizz-control PRIVATE -Wall -Wextra)
 target_link_libraries(kizz-control PRIVATE kizz-control-core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent)
 
+include(../single_window.cmake)
+kizz_single_window(kizz-control)
+
 install(TARGETS kizz-control RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS data/kizz-control-helper DESTINATION libexec)
 install(FILES data/org.kizzos.control.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)

@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "single_window.h"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -33,6 +34,9 @@ int main(int argc, char *argv[])
     parser.addOptions({demo, shot});
     parser.process(app);
 
+    // Sample data and screenshots always get their own window
+    const auto service = parser.isSet(demo) || parser.isSet(shot) ? nullptr : kizz::onlyOnce();
+
     Backend backend(parser.isSet(demo));
     qmlRegisterSingletonInstance("Kizz.ControlBackend", 1, 0, "Backend", &backend);
 
@@ -45,6 +49,7 @@ int main(int argc, char *argv[])
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     if (!window)
         return 1;
+    kizz::raiseOnLaunch(service.get(), window);
 
     if (parser.isSet(shot)) {
         const QString file = parser.value(shot);

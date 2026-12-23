@@ -28,6 +28,9 @@ target_compile_definitions(kizz-gamemode PRIVATE KIZZ_VERSION="${PROJECT_VERSION
 target_compile_options(kizz-gamemode PRIVATE -Wall -Wextra)
 target_link_libraries(kizz-gamemode PRIVATE kizz-gamemode-core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 
+include(../single_window.cmake)
+kizz_single_window(kizz-gamemode)
+
 install(TARGETS kizz-gamemode RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/org.kizzos.GameMode.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/org.kizzos.gamemode-key.desktop data/org.kizzos.save-clip.desktop

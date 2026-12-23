@@ -58,6 +58,9 @@ qt_add_qml_module(kizz-taskmanager
   QML_FILES ${qml})
 target_link_libraries(kizz-taskmanager PRIVATE kizztm-ui Qt6::Quick Qt6::QuickControls2)
 
+include(../single_window.cmake)
+kizz_single_window(kizz-taskmanager)
+
 install(TARGETS kizz-taskmanager RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/org.kizzos.TaskManager.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 

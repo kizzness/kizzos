@@ -26,6 +26,9 @@ target_compile_definitions(kizz-audio PRIVATE KIZZ_VERSION="${PROJECT_VERSION}")
 target_compile_options(kizz-audio PRIVATE -Wall -Wextra)
 target_link_libraries(kizz-audio PRIVATE kizz-audio-core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 
+include(../single_window.cmake)
+kizz_single_window(kizz-audio)
+
 install(TARGETS kizz-audio RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/org.kizzos.Audio.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 
