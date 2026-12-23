@@ -38,6 +38,9 @@ systemctl disable clamav-freshclam.service
 systemctl enable clamav-freshclam-once.timer
 if rpm -q clamd; then echo "clamd must not be installed"; exit 1; fi
 
+# Kizz Audio talks to the sound system through these
+dnf5 install -y pipewire-utils wireplumber
+
 # FPS overlay for games, only loaded by games that ask for it
 dnf5 install -y mangohud
 rpm -q tuned-ppd

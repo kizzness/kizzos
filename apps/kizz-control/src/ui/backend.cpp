@@ -66,7 +66,11 @@ void Backend::setBusy(const QString &busy)
 
 void Backend::run(const QString &program, const QStringList &args, Done done, int timeoutMs)
 {
-    auto *p = new QProcess(this);
+    // Admin jobs have no time limit. They aren't ours to stop, so closing the window lets them finish on their own
+    const bool admin = timeoutMs <= 0;
+    auto *p = new QProcess(admin ? nullptr : this);
+    if (admin)
+        p->setStandardOutputFile(QProcess::nullDevice());
     auto env = QProcessEnvironment::systemEnvironment();
     env.insert(u"LC_ALL"_s, u"C.UTF-8"_s); // the output is read by us, not by people
     p->setProcessEnvironment(env);
@@ -88,7 +92,7 @@ void Backend::run(const QString &program, const QStringList &args, Done done, in
         if (e == QProcess::FailedToStart)
             finish(-1);
     });
-    if (timeoutMs > 0)
+    if (!admin)
         QTimer::singleShot(timeoutMs, p, &QProcess::kill);
     p->start(program, args);
 }
@@ -155,6 +159,8 @@ void Backend::refreshQuick()
 
 void Backend::refreshSystem()
 {
+    if (m_demo)
+        return;
     put(u"paused"_s, QFileInfo::exists(kPaused));
     run(u"rpm-ostree"_s, {u"status"_s, u"--json"_s}, [this](int, const QByteArray &out) {
         put(u"system"_s, kizz::parseSystem(out));
@@ -251,9 +257,23 @@ void Backend::checkUpdates()
 
 void Backend::undoUpdate()
 {
-    helper(u"undo"_s, u"Going back to the previous version."_s,
-           u"Done. Restart to use the previous version. Updates are paused until you turn them on again."_s,
-           u"Going back didn't work."_s);
+    if (m_demo || !m_busy.isEmpty())
+        return;
+    setBusy(u"Going back to the previous version."_s);
+    // An update may have finished downloading since we last looked. Undo would then throw that away instead
+    run(u"rpm-ostree"_s, {u"status"_s, u"--json"_s}, [this](int, const QByteArray &out) {
+        setBusy({});
+        const QVariantMap now = kizz::parseSystem(out);
+        const bool same = m_state.value(u"system"_s).toMap() == now;
+        put(u"system"_s, now);
+        if (!same || !now.value(u"canUndo"_s).toBool()) {
+            say(u"The updates changed in the meantime. Nothing was undone. Check the version above."_s);
+            return;
+        }
+        helper(u"undo"_s, u"Going back to the previous version."_s,
+               u"Done. Restart to use the previous version. Updates are paused until you turn them on again."_s,
+               u"Going back didn't work."_s);
+    }, 20000);
 }
 
 void Backend::resumeUpdates()

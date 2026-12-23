@@ -21,4 +21,5 @@ qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 4096 -machine q35 \
 python3 tests/drive.py "$PWD/$name.sock" "$out" "$name" "$mode" || result=$?
 kill "$(cat "$name.pid")" || true
 rm -f "$disk"
+chmod -R a+rX "$out" # made by root, read by the upload step
 exit "${result:-0}"

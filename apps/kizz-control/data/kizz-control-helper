@@ -19,8 +19,7 @@ case "$1" in
     was=no; [ ! -e "$paused" ] || was=yes
     mkdir -p "${paused%/*}"
     touch "$paused"
-    systemctl stop kizzos-update.service
-    if ! bootc rollback; then
+    if ! systemctl stop kizzos-update.service || ! bootc rollback; then
       [ "$was" = yes ] || rm -f "$paused"
       exit 4
     fi

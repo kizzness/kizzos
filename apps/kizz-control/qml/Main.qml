@@ -25,6 +25,9 @@ ApplicationWindow {
         confirm.open()
     }
 
+    // An update may have arrived while the user was elsewhere
+    onActiveChanged: if (active) Backend.refreshSystem()
+
     Shortcut { sequence: "Esc"; enabled: !confirm.visible; onActivated: root.close() }
 
     component Note: Text {
@@ -159,6 +162,7 @@ ApplicationWindow {
                     delegate: CheckBox {
                         id: box
                         required property var modelData
+                        Accessible.name: modelData.name + ", " + modelData.size
                         Layout.fillWidth: true
                         enabled: !modelData.empty && Backend.busy === ""
                         opacity: enabled ? 1 : 0.5

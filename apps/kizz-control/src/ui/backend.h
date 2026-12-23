@@ -33,6 +33,7 @@ public:
     Q_INVOKABLE void setBrightness(int percent);
     // One of a fixed list of names, see backend.cpp
     Q_INVOKABLE void open(const QString &what);
+    Q_INVOKABLE void refreshSystem();
     Q_INVOKABLE void checkUpdates();
     Q_INVOKABLE void undoUpdate();
     Q_INVOKABLE void resumeUpdates();
@@ -56,7 +57,6 @@ private:
     void say(const QString &message);
     void setBusy(const QString &busy);
     void refreshQuick();
-    void refreshSystem();
     void fillDemo();
 
     bool m_demo;

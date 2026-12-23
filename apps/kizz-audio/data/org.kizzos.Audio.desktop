@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kizz Audio
+Comment=Speakers, microphone and the volume of each app
+Exec=/usr/bin/kizz-audio
+Icon=audio-volume-high
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+Keywords=sound;volume;speakers;headphones;headset;microphone;mute;

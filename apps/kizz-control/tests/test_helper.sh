@@ -20,7 +20,11 @@ go check extra; is $code 2
 
 go check; is $code 0; is "$(tail -1 "$tmp/log")" "systemctl start kizzos-update.service"
 touch "$tmp/fail-bootc"; go undo; is $code 4; [ ! -e "$tmp/state/updates-paused" ]
-rm "$tmp/fail-bootc"; go undo; is $code 0; [ -e "$tmp/state/updates-paused" ]
+rm "$tmp/fail-bootc"
+# If the updater can't be stopped, nothing is undone and updates aren't left paused
+rm "$tmp/log"; touch "$tmp/fail-systemctl"; go undo; is $code 4; [ ! -e "$tmp/state/updates-paused" ]
+is "$(cat "$tmp/log")" "systemctl stop kizzos-update.service"
+rm "$tmp/fail-systemctl"; go undo; is $code 0; [ -e "$tmp/state/updates-paused" ]
 is "$(tail -1 "$tmp/log")" "bootc rollback"
 go check; is $code 3
 go resume; is $code 0; [ ! -e "$tmp/state/updates-paused" ]
