@@ -23,7 +23,8 @@ Button {
             GradientStop { position: 0; color: control.strong ? Qt.lighter(Theme.accent, control.hovered ? 1.1 : 1.0) : Qt.lighter(Theme.button, control.hovered ? 1.25 : 1.18) }
             GradientStop { position: 1; color: control.strong ? Qt.darker(Theme.accent, control.down ? 1.45 : 1.2) : Qt.darker(Theme.button, control.down ? 1.25 : 1.0) }
         }
-        border.width: control.visualFocus ? 2 : 0
-        border.color: Theme.text
+        // The thin line keeps a light button visible on a light card
+        border.width: control.visualFocus ? 2 : control.strong ? 0 : 1
+        border.color: control.visualFocus ? Theme.text : Qt.alpha(Theme.text, 0.2)
     }
 }

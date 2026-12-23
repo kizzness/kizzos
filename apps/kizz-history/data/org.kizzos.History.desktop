@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=File History
+Comment=Earlier versions of your files
+Exec=/usr/bin/kizz-history earlier %f
+Icon=view-history
+Terminal=false
+NoDisplay=true
