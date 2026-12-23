@@ -4,7 +4,7 @@ import colorsys, configparser, pathlib, re, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCHEMES = sorted((ROOT / "system_files/usr/share/color-schemes").glob("Kizz*.colors"))
-APPS = ("kizz-control", "kizz-audio", "kizz-gamemode")
+APPS = ("kizz-control", "kizz-audio", "kizz-gamemode", "kizz-history", "kizz-scan")
 # Where KColorScheme::createApplicationPalette takes each color from
 ROLES = {"window": ("Window", "BackgroundNormal"), "base": ("View", "BackgroundNormal"), "button": ("Button", "BackgroundNormal"),
          "windowText": ("Window", "ForegroundNormal"), "placeholderText": ("View", "ForegroundInactive"),
@@ -100,6 +100,18 @@ class TaskManager(unittest.TestCase):
             for number, (front, back, least) in enumerate(pairs):
                 with self.subTest(look=scheme.stem, pair=number):
                     self.assertGreaterEqual(round(contrast(front, back), 2), least)
+
+
+class HelpPage(unittest.TestCase):
+    def test_text_can_be_read_in_light_and_dark(self):
+        text = (ROOT / "system_files/usr/share/kizzos/help/windows.html").read_text(encoding="utf-8")
+        sets = [dict(re.findall(r"--([\w-]+): #([0-9a-f]{6});", part)) for part in re.findall(r":root \{(.*?)\}", text, re.S)]
+        self.assertEqual(len(sets), 2)
+        for number, named in enumerate(sets):
+            c = {name: tuple(int(v[i:i + 2], 16) / 255 for i in (0, 2, 4)) for name, v in named.items()}
+            for front, back in (("text", "back"), ("text", "card"), ("text", "key"), ("soft", "back"), ("soft", "card")):
+                with self.subTest(colors=("light", "dark")[number], text=front, on=back):
+                    self.assertGreaterEqual(round(contrast(c[front], c[back]), 2), 4.5)
 
 
 if __name__ == "__main__":
