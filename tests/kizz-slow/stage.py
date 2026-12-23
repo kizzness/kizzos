@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs as root in a test machine: makes it slow in different ways and asks Task Manager why. Prints "slow: ..." lines.
 Passes if at least 9 of 10 answers are right, and if everything is fine again after each one"""
-import json, os, pathlib, pwd, shutil, subprocess, sys, time
+import json, mmap, os, pathlib, pwd, random, shutil, subprocess, sys, time
 
 USER = "tester"
 WORK = "/usr/libexec/kizz-test-work"
@@ -36,6 +36,29 @@ def filled():
         if now > last - 40:
             return
         last = now
+
+
+def drive_feels():
+    """What someone notices: how long a small read takes, like the many that opening an app needs. Also how busy the drive is"""
+    def ticks():
+        return max(int(l.split()[12]) for l in open("/proc/diskstats") if l.split()[2].startswith("vd"))
+    files = [p for p in pathlib.Path("/usr/lib64").glob("*.so*") if p.is_file() and p.stat().st_size > 1 << 18]
+    block, took = mmap.mmap(-1, 1 << 14), []
+    before, begun = ticks(), time.time()
+    for _ in range(60):
+        file = random.choice(files)
+        handle = os.open(file, os.O_RDONLY)
+        os.posix_fadvise(handle, 0, 0, os.POSIX_FADV_DONTNEED) # from the drive, not from the copy in memory
+        os.posix_fadvise(handle, 0, 0, os.POSIX_FADV_RANDOM)
+        at = random.randrange(file.stat().st_size >> 14) << 14
+        start = time.time()
+        os.preadv(handle, [block], at)
+        took.append((time.time() - start) * 1000)
+        os.close(handle)
+        time.sleep(0.05)
+    took.sort()
+    busy = (ticks() - before) / 10 / (time.time() - begun)
+    return f"a small read takes {took[30]:.1f} ms, a slow one {took[56]:.1f} ms, the drive is busy {busy:.0f}% of the time, programs wait {pressure()}%"
 
 
 count = 0
@@ -92,20 +115,27 @@ def big_file():
     os.chmod(FILE, 0o644)
 
 
-def busy_drive():
+def busy_drive(readers=4):
     big_file()
-    app("Player", "drive", FILE)
+    for _ in range(readers):
+        app("Player", "drive", FILE)
 
 
 def busy_drive_system():
     big_file()
-    subprocess.Popen([WORK, "drive", str(FILE)])
+    for _ in range(4):
+        subprocess.Popen([WORK, "drive", str(FILE)])
 
 
 def full_drive():
-    free = shutil.disk_usage(HOME).free
-    subprocess.run(["fallocate", "-l", str(free - (700 << 20)), str(FILL)], check=True)
-    os.sync()
+    # What was deleted before gives its space back a while later, so more than once
+    for i in range(12):
+        os.sync()
+        more = shutil.disk_usage(HOME).free - (700 << 20)
+        if more > 20 << 20:
+            had = FILL.stat().st_size if FILL.exists() else 0
+            subprocess.run(["fallocate", "-o", str(had), "-l", str(more), str(FILL)], check=True)
+        time.sleep(5)
 
 
 # (what, how, the rule that has to speak, words in the headline, words in the button)
@@ -147,8 +177,16 @@ def main():
             got = {"rule": "test failed", "headline": str(e), "reason": "", "fix": ""}
         good = got["rule"] == rule and headline in got["headline"] and (fix in got["fix"] if fix else not got["fix"])
         right += good
-        print(f"slow: {'ok  ' if good else 'WRONG'} {what}: \"{got['headline']}\" {got['reason']} [{got['rule']}] [{got['fix']}] free: {memory()[1]} MB, waiting for the drive: {pressure()}%", flush=True)
+        if rule == "drive-busy":
+            print(f"slow:      {drive_feels()}", flush=True)
+        print(f"slow: {'ok  ' if good else 'WRONG'} {what}: \"{got['headline']}\" {got['reason']} [{got['rule']}] [{got['fix']}] free: {memory()[1]} MB, on the drive {shutil.disk_usage(HOME).free >> 20} MB, waiting for the drive: {pressure()}%", flush=True)
     stop()
+    for readers in (0, 1, 2, 8): # not judged: to see when a busy drive is really felt
+        if readers:
+            busy_drive(readers)
+        time.sleep(20)
+        print(f"slow: with {readers} programs reading: {drive_feels()}. Task Manager: {ask(8)['headline']}", flush=True)
+        stop()
     passed = right >= 9 and not noisy
     print(f"slow: {right} of {len(STAGES)} right" + (f", {noisy} times not calm" if noisy else ""))
     print("slow: done" if passed else "slow: FAIL", flush=True)
