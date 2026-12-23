@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs in the test machine. The first start ends with a restart, the second one with shutting down.
 # With kizz.once in the kernel's arguments there is only one start. With kizz.menu there are three, and only the first one
+# With kizz.key there are two: after the good one a key has to bring the hidden menu up. With kizz.menu only the first one
 # is marked as good, so the startup menu has to be hidden in the second one and back in the third
 count=/var/lib/kizz-test-starts
 n=$(( $(cat $count 2>/dev/null || echo 0) + 1 )); echo $n > $count; sync
@@ -26,8 +27,8 @@ echo "start: the startup menu: $(systemctl show -p Result --value kizzos-bootmen
 echo "start: /boot: $(findmnt -n -o SOURCE,FSTYPE,OPTIONS /boot | tr -s ' ')"
 echo "start: GRUB's notes: $(grub2-editenv /boot/grub2/grubenv list 2>&1 | tr '\n' ' ')"
 last=2; grep -q kizz.once /proc/cmdline && last=1; grep -q kizz.repeat /proc/cmdline && last=8
-if grep -q kizz.menu /proc/cmdline; then
-  last=3
+if grep -qE 'kizz.(menu|key)' /proc/cmdline; then
+  last=3; ! grep -q kizz.key /proc/cmdline || last=2
   env=/boot/grub2/grubenv
   # GRUB takes the mark of the start before away. Before that, the first start waits until it's there
   [ "$n" != 2 ] || grub2-editenv $env list | grep -qx kizz_good=0 || echo "start: FAIL GRUB didn't take the mark away"

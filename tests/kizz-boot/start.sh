@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts an image made with Containerfile.start and takes a picture whenever the screen changes. Usage: start.sh IMAGE normal|broken|encrypted|signin|menu|repeat
+# Starts an image made with Containerfile.start and takes a picture whenever the screen changes. Usage: start.sh IMAGE normal|broken|encrypted|signin|menu|repeat|f8|esc
 set -euo pipefail
 image=$1; name=$2
 here=$(dirname "$0"); out="$PWD/shots"; mkdir -p "$out"
@@ -38,8 +38,8 @@ own_disk() {
   sync; umount -R target; [ "$name" != encrypted ] || cryptsetup close kizztest; losetup -d "$loop"
 }
 
-case $name in encrypted | signin) args+=(--karg kizz.once) ;; menu) args+=(--karg kizz.menu) ;; repeat) args+=(--karg kizz.repeat) ;; esac
-if [ "$name" = encrypted ] || [ "$name" = menu ]; then own_disk; else make_disk "$image" "$name" 24G "${args[@]}"; fi
+case $name in encrypted | signin) args+=(--karg kizz.once) ;; menu) args+=(--karg kizz.menu) ;; repeat) args+=(--karg kizz.repeat) ;; f8 | esc) args+=(--karg kizz.key) ;; esac
+if [ "$name" = encrypted ] || [ "$name" = menu ] || [ "$name" = f8 ] || [ "$name" = esc ]; then own_disk; else make_disk "$image" "$name" 24G "${args[@]}"; fi
 start_machine "$name" "$out"
 python3 "$here/start.py" "$PWD/$name.sock" "$out" "$name" "$(cat "$name.pid")" || result=$?
 stop_machine "$name" 2>/dev/null || true

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Watches a test machine from power button to off: a picture whenever the screen changed, at most two a second.
 
-start.py SOCKET OUT NAME PID     NAME is normal, broken, encrypted, signin, menu or repeat (eight starts, for what goes wrong only sometimes)
+start.py SOCKET OUT NAME PID     NAME is normal, broken, encrypted, signin, menu, repeat (eight starts, for what goes wrong only sometimes), f8 or esc (that key, tapped after a good start)
 """
 import hashlib, os, pathlib, re, sys, time
 
@@ -56,6 +56,15 @@ try:
         watch(80)  # the test computer can take almost a minute to get there
         s.mouse(0.4, 0.4); time.sleep(0.3); s.mouse(0.5, 0.45); time.sleep(2)
         s.write("kizz"); look("-typed"); s.keys("ret")
+    if name in ("f8", "esc"):
+        watch(300, lambda: "start: done 1" in serial())
+        end = time.monotonic() + 45  # from switching off until long after the menu would have been gone
+        while time.monotonic() < end:
+            s.keys(name); look(); time.sleep(0.3)
+        time.sleep(15); look("-menu")
+        still = last; time.sleep(5); look("-menu-later")
+        print("The picture after the taps:", "stays" if last == still else "changes")
+        s.keys("ret")
     for number in range(1, starts + 1):
         watch(240, lambda: f"start: done {number}" in serial() or not alive())
         look(f"-end-of-start-{number}")

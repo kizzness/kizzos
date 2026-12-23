@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [normal, broken, encrypted, signin, menu, repeat]
+        test: [normal, broken, encrypted, signin, menu, repeat, f8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Free up disk space
