@@ -23,6 +23,7 @@ echo "guard:"; runuser -u tester -- env XDG_RUNTIME_DIR="/run/user/$(id -u teste
 echo "shortcuts:"; grep -E '^(Overview|Walk Through Windows|Kizz [A-Za-z ]+)=' /home/tester/.config/kglobalshortcutsrc
 echo "problems:"
 journalctl -b --no-pager -o cat _UID="$(id -u tester)" | grep -iE 'qml|wallpaper|kizz|error|cannot|failed' | tail -40
+bash /usr/libexec/kizz-test-power new 2>&1
 echo "File History:"
 cat /run/kizz-test-history.log 2>/dev/null
 timeout 300 python3 /usr/libexec/kizz-test-history check 2>&1 || echo "history: FAIL the test was cut off"

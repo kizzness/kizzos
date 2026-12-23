@@ -11,7 +11,7 @@ namespace kizz {
 
 namespace {
 
-// tuned-ppd answers on power-profiles-daemon's bus name. The interface has the same name
+// The bus name of power-profiles-daemon. tuned-ppd answers to it too. The interface has the same name
 const QString kPower = u"org.freedesktop.UPower.PowerProfiles"_s;
 const QString kPowerPath = u"/org/freedesktop/UPower/PowerProfiles"_s;
 

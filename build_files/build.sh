@@ -56,7 +56,17 @@ dnf5 install -y pipewire-utils wireplumber
 
 # FPS overlay for games, only loaded by games that ask for it
 dnf5 install -y mangohud
-rpm -q tuned-ppd
+
+# Power modes. Fedora's tuned uses about 50 MB for them, and this service does it with less. Both answer to the same name,
+# so KDE and Game Mode don't notice. Nothing else may disappear with tuned
+names() { rpm -qa --qf '%{NAME}\n' | LC_ALL=C sort -u; }
+before=$(names)
+dnf5 swap -y --setopt=clean_requirements_on_remove=False tuned-ppd power-profiles-daemon
+dnf5 remove -y --setopt=clean_requirements_on_remove=False tuned
+gone=$(LC_ALL=C comm -23 <(echo "$before") <(names))
+if [ "$gone" != $'tuned\ntuned-ppd' ]; then echo "Only tuned and tuned-ppd should be gone, but it was: $gone"; exit 1; fi
+systemctl enable power-profiles-daemon.service
+systemctl is-enabled power-profiles-daemon.service
 
 # Things nobody asked for: Fedora's welcome tour and remote desktop sharing
 for pkg in plasma-welcome krfb krdp; do

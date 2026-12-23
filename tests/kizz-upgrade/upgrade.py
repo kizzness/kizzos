@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Drives the update test. upgrade.sh starts the machine and calls this. See README.md"""
-import argparse, json, pathlib, shlex, socket, subprocess, sys, time
+import argparse, json, pathlib, re, shlex, socket, subprocess, sys, time
 
 import compare
 from compare import FAILED, NOT_CHECKED
@@ -223,6 +223,29 @@ def app_names(m, report, v):
         report.check("Start shows the new app names", "" if all(found[1] == "1" for found in lists) else f"{new} isn't in KDE's list")
 
 
+def power(m, report, state, when, want="new"):
+    """The power modes answer and can be switched. 'any' is for the old version, which can have another service for them"""
+    code, said, err = m.run(f"set -- {want}\n" + (HERE.parent / "power.sh").read_text(encoding="utf-8"), limit=3 * MINUTE)
+    fine = code == 0 and "power: ok" in said
+    problem = "" if fine else "; ".join(re.findall("power: FAIL (.*)", said)) or (err or said).strip()[-300:] or f"exit code {code}"
+    if want == "any leave":
+        state["power"] = re.findall("power: ok, now (.*)", said)
+    if not want.startswith("any") or fine:
+        report.check(f"Power modes {when}", problem)
+    elif state["power"] and want == "any":  # they worked here before the update
+        report.check(f"Power modes {when}", problem)
+    else:
+        report.add(NOT_CHECKED, f"Power modes {when}", f"they didn't work in the old version before the update either: {problem}")
+    report.note(f"Power modes {when}", said.strip() or "no answer")
+    return re.findall("power: mode at the start: (.*)", said)
+
+
+def power_after_update(m, report, state, when):
+    now, before = power(m, report, state, when), state["power"]
+    if before and now and before != now:
+        report.note("The chosen power mode", f"was {before[0]} and is {now[0]} after the update. It has to be chosen again once")
+
+
 def restart(m):
     before = boot_id(m)
     if not before:
@@ -416,6 +439,7 @@ def own_changes(m, report, args, v, state):
 
 
 def update(m, report, args, v, state):
+    power(m, report, state, "in the released version", "any leave")
     m.offer()
     repo_tag = "docker://" + v["tag"]
     seen = must(m, "Asking the registry what is new", f"skopeo inspect --no-tags --format '{{{{.Digest}}}}' {repo_tag}", limit=2 * MINUTE)
@@ -476,6 +500,7 @@ def after_update(m, report, args, v, state):
     compare.new_parts(report, after, v["to"])
     app_names(m, report, v["to"])
     services(m, report, after["failed"], state["before"]["failed"], args.allow_failed)
+    power_after_update(m, report, state, "after the update")
 
 
 def second_login(m, report, args, v, state):
@@ -504,6 +529,7 @@ def go_back(m, report, args, v, state):
     compare.own_settings(report, state["before"], back, v["to"]["new_widgets"])
     services(m, report, back["failed"], state["before"]["failed"], args.allow_failed)
     usable(m, report, "after going back")
+    power(m, report, state, "after going back", "any")
 
 
 def other_version(m, report, what, digest):
@@ -547,6 +573,7 @@ def other_look(m, report, args, v, state):
     evidence(m, args.out, "7-other-look-again", again)
     same(again, f"with {look} after returning")
     services(m, report, again["failed"], state["before"]["failed"], args.allow_failed)
+    power(m, report, state, "after returning")
 
 
 def keeps_failing(m, report, args, v, state):
@@ -613,6 +640,7 @@ def plain_fedora(m, report, args, v, state):
     if not state["account"]:
         raise Stop("There is no user to keep")
     m.shot("1-fedora")
+    power(m, report, state, "in plain Fedora", "any leave")
 
 
 def switch_over(m, report, args, v, state):
@@ -659,6 +687,7 @@ def without_typing(m, report, args, v, state):
         report.check(f"Shortcut {' and '.join(keys)}", compare.value_problem(sorted(KEYS[k] for k in keys), shortcut(m, name, labels[name])))
     services(m, report, after["failed"], state["failed"], args.allow_failed)
     usable(m, report, "in kizzOS")
+    power_after_update(m, report, state, "in kizzOS")
 
 
 def fedora_second_login(m, report, args, v, state):
@@ -683,6 +712,7 @@ def back_to_fedora(m, report, args, v, state):
     evidence(m, args.out, "5-fedora-again")
     services(m, report, failed_services(m), state["failed"], args.allow_failed)
     usable(m, report, "in plain Fedora")
+    power(m, report, state, "in plain Fedora again", "any")
 
 
 def forward_again(m, report, args, v, state):
@@ -693,6 +723,7 @@ def forward_again(m, report, args, v, state):
     compare.unchanged(report, state["after"], again)
     services(m, report, again["failed"], state["failed"], args.allow_failed)
     usable(m, report, "in kizzOS again")
+    power(m, report, state, "in kizzOS again")
 
 
 def run(m, args, v):

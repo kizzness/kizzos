@@ -25,8 +25,8 @@ folder wins over it. The first time, the file is new, so Steam and the game have
 into launchers and desktop apps. The same launch option is meant for both kinds of Steam: the Flatpak adds MangoHud's folder to its path.
 
 ## Needed from RM
-1. **`build.sh`:** `dnf5 install -y mangohud`, for native Steam and other native games. Power needs `tuned-ppd`, Fedora's default for
-   KDE since 41. Check it with `rpm -q tuned-ppd`.
+1. **`build.sh`:** `dnf5 install -y mangohud`, for native Steam and other native games. Power needs
+   `power-profiles-daemon`, which `build.sh` puts in place of Fedora's `tuned-ppd` to save memory. Both use the same bus name.
 2. **First-start script**, next to the recorder:
    ```bash
    flatpak install --system --noninteractive --or-update flathub com.dec05eba.gpu_screen_recorder
@@ -43,7 +43,7 @@ into launchers and desktop apps. The same launch option is meant for both kinds 
 - The recorder asks for the admin password when it starts recording a whole screen. That is its own window, not ours.
 - `gsr-ui` takes over all keyboards by default for its own shortcuts. In its settings, pick "Yes, but don't grab devices" if keys act strangely.
 - MangoHud can't read the temperature of Intel graphics built into the processor, so the laptop shows only the processor's.
-- `tuned-ppd` doesn't include `powerprofilesctl`, which is why `busctl` is used.
+- Power modes go through `busctl`, not `powerprofilesctl`: that works with `tuned-ppd` too and doesn't start Python.
 
 ## Later
 Background Guard boost, restart to Windows, "Needs Windows" marks, settings per game, the overlay in Sober.

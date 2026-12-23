@@ -21,7 +21,7 @@ class Laptop:
         self.booted, self.staged, self.back, self.tag, self.user, self.started = OLD, None, None, OLD, False, 0
         self.look, self.theme, self.colours, self.note, self.keys, self.number = None, "default", "KizzMix", None, {}, 0
         self.shots, self.desktop, self.deadline = [], {"panels": [], "desktops": []}, 10 ** 6
-        self.updated, self.broken, self.tries = False, False, 0
+        self.updated, self.broken, self.tries, self.kept_mode = False, False, 0, None
         self.fresh()
 
     def now(self):
@@ -102,6 +102,13 @@ class Laptop:
 
     def reply(self, c):
         running = self.pid and self.login_time is not None
+        if "PowerProfiles" in c:
+            if self.fault == "power" and self.booted == NEW or self.fault == "power back" and self.booted == OLD and self.kept_mode or self.fault == "power never" and self.booted == OLD:
+                return None
+            first = "balanced" if self.booted == NEW else self.kept_mode or "balanced"
+            if c.startswith("set -- any leave"):
+                self.kept_mode = "performance"
+            return f"power: mode at the start: {first}\npower: ok, now {self.kept_mode if c.startswith('set -- any leave') else first}"
         if "boot_id" in c:
             return f"boot-{self.boot}"
         if c.startswith("systemd-run"):
@@ -322,6 +329,20 @@ class Flow(unittest.TestCase):
                 report, _, _ = play(fault, rollback=False)
                 self.assertIn(check, names(report, "FAILED"), report.text())
                 self.assertTrue(report.verdict().startswith("FAILED"))
+
+    def test_power_modes(self):
+        for route, places in (("released", ("after the update", "after returning", "after going back")),
+                              ("fedora", ("in kizzOS", "in kizzOS again", "in plain Fedora again"))):
+            with self.subTest(route):
+                report, _, _ = play(route=route)
+                self.assertIn("was performance and is balanced", report.text())
+                report, _, _ = play("power", route=route)
+                self.assertEqual(names(report, "FAILED"), [f"Power modes {p}" for p in places[:2]], report.text())
+                report, _, _ = play("power back", route=route)
+                self.assertEqual(names(report, "FAILED"), [f"Power modes {places[2]}"], report.text())
+                report, _, _ = play("power never", route=route)  # a gap in the test machine, not our fault
+                self.assertEqual(names(report, "FAILED"), [], report.text())
+                self.assertEqual(len(names(report, "NOT CHECKED")), 2, report.text())
 
     def test_parts_after_a_stop_are_not_checked(self):
         report, _, _ = play("download")

@@ -157,6 +157,8 @@ report = text.partition("KIZZ-REPORT-START")[2].partition("KIZZ-REPORT-END")[0]
 print(report)
 if "desktop: running" not in report:
     sys.exit("The desktop did not start")
+if "power: FAIL" in report or "power: ok" not in report:
+    sys.exit("The power modes didn't pass, see the lines with power: above")
 if "history: FAIL" in report or not re.search(r"^history: \d+ passed, 0 failed", report, re.M):
     sys.exit("File History didn't pass, see the lines with FAIL above")
 whole = log.read_text(errors="replace")

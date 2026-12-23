@@ -18,6 +18,7 @@ COPY kizz-history/buttons.service /usr/lib/systemd/system/kizz-test-buttons.serv
 RUN for word in open window missing; do \
       printf '#!/bin/sh\nexec python3 /usr/libexec/kizz-test-history %s\n' "$word" > "/usr/bin/kizz-test-$word" && chmod 0755 "/usr/bin/kizz-test-$word"; \
     done && systemctl enable kizz-test-home.service
+COPY power.sh /usr/libexec/kizz-test-power
 COPY report.sh /usr/libexec/kizz-test-report
 COPY report.service /usr/lib/systemd/system/kizz-test-report.service
 RUN chmod 0755 /usr/libexec/kizz-test-report && systemctl enable kizz-test-report.service

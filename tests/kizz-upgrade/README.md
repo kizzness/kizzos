@@ -34,6 +34,9 @@ Written against `kizzos` at commit `0eea01d` (build.yml with separate build, sta
 Every result is `passed`, `FAILED` or `NOT CHECKED`. If the test has to stop, the parts after it are `NOT CHECKED` and the run fails.
 A run with only `NOT CHECKED` gaps ends with "PASSED, BUT INCOMPLETE". A setting that can't be read counts as failed.
 
+Both routes also run `tests/power.sh` in every version: the power modes answer and can be switched, and nothing of `tuned` is left in
+the new one. If the chosen mode changes with the update, the end of the result file says so.
+
 ## How to run it
 As root on Linux with KVM, podman, skopeo, QEMU, OVMF and Python, from the top folder of the repository:
 ```bash
