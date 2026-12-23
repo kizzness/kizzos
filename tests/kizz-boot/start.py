@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Watches a test machine from power button to off: a picture whenever the screen changed, at most two a second.
 
-start.py SOCKET OUT NAME PID     NAME is normal, broken, encrypted or signin
+start.py SOCKET OUT NAME PID     NAME is normal, broken, encrypted, signin or menu
 """
 import hashlib, os, pathlib, re, sys, time
 
@@ -10,7 +10,7 @@ from screen import Screen  # noqa: E402
 
 sock, out, name, pid = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], int(sys.argv[4])
 log = out / f"{name}-serial.log"
-begin, last, starts = time.monotonic(), None, 1 if name in ("encrypted", "signin") else 2
+begin, last, starts = time.monotonic(), None, dict(encrypted=1, signin=1, menu=3).get(name, 2)
 s = Screen(sock, out, name)
 
 

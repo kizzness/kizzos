@@ -102,8 +102,16 @@ def picture(inner, defs="", w=SIZE, h=SIZE):
             f"<defs>{defs}</defs>{inner}</svg>")
 
 
-def still(art, color, glow=True):
-    """Everything that doesn't move: the glow, the logo and the ring's track."""
+def word(root):
+    """The system's name as in the logo: the capitals at its end are bold."""
+    found = re.search(r'^NAME="?(\w+?)([A-Z]*)"?$', (root / "usr/lib/os-release").read_text(encoding="utf-8"), re.M)
+    if not found:
+        raise Stop("the system has no name of its own yet. Run this after the name step")
+    return found.groups()
+
+
+def still(art, color, glow=True, name=("", "")):
+    """Everything that doesn't move: the glow, the logo, the ring's track and the name."""
     c, shine = SIZE / 2, hexa(mix(color, (255, 255, 255), .12))
     stops = "".join(f'<stop offset="{k / 10:g}" stop-color="#{shine}" stop-opacity="{.42 * (1 - k / 10) ** 2:.3f}"/>' for k in range(11))
     defs = (f'<radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="{c:g}" cy="{c:g}" r="{c:g}">{stops}</radialGradient>'
@@ -115,6 +123,9 @@ def still(art, color, glow=True):
     out += f'<g transform="translate({c - 32 * scale:g} {c - 32 * scale:g}) scale({scale:g})">{art}</g>'
     if glow:  # satin, like the rest: a soft shine near the top, without an edge
         out += f'<ellipse cx="{c:g}" cy="{c - DISC * .3:g}" rx="{DISC * .36:g}" ry="{DISC * .19:g}" fill="url(#shine)"/>'
+    if any(name):
+        out += (f'<text x="{c:g}" y="{c + RING + 78:g}" text-anchor="middle" font-family="Noto Sans" font-size="38" font-weight="300" '
+                f'letter-spacing="1" fill="#fff">{name[0]}<tspan font-weight="700">{name[1]}</tspan></text>')
     return out, defs
 
 
@@ -243,7 +254,7 @@ def splash(root, work):
             raise Stop("Splash.qml has lost the place for the background color")
         (here / "splash").mkdir(parents=True)
         (here / "splash/Splash.qml").write_text(qml, encoding="utf-8", newline="\n")
-        inner, defs = still(logo(share, icons), color, glow)
+        inner, defs = still(logo(share, icons), color, glow, word(root))
         # Twice the size, for sharp screens. Smaller ones scale it down
         draw(picture(inner, defs), here / "splash/images/logo.png", 2 * SIZE, 2 * SIZE)
         draw(picture(ring(color)), here / "splash/images/ring.png", 2 * SIZE, 2 * SIZE)
@@ -275,7 +286,7 @@ def startup(root, work):
     text = (HERE / "kizz.plymouth").read_text(encoding="utf-8").replace("0xBACK", "0x" + backdrop(color))
     theme.mkdir()
     (theme / "kizz.plymouth").write_text(text, encoding="utf-8", newline="\n")
-    inner, defs = still(logo(share, "Kizz"), color)
+    inner, defs = still(logo(share, "Kizz"), color, name=word(root))
     draw(picture(inner, defs), theme / "watermark.png", SIZE, SIZE)
     small = 2 * RING + 12
     for i in range(FRAMES):

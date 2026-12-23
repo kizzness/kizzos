@@ -1,5 +1,5 @@
 name: Startup screen
-# Only on its own branch: puts our startup screen on top of a released image and starts it three ways. Uploads no image
+# Only on its own branch: puts our startup screen on top of a released image and starts it in several ways. Uploads no image
 on:
   push:
     branches: ["boot-screen*"]
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [normal, broken, encrypted, signin]
+        test: [normal, broken, encrypted, signin, menu]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Free up disk space
@@ -30,7 +30,10 @@ jobs:
           sudo apt-get install -y -q qemu-system-x86 ovmf cryptsetup-bin gdisk parted dosfstools btrfs-progs zstd
           wait $pull
       - name: The script's own tests, with zstd
-        run: python3 tests/kizz-boot/test_boot.py
+        run: |
+          python3 tests/kizz-boot/test_boot.py
+          sudo apt-get install -y -q grub-common
+          bash tests/kizz-boot/test_bootmenu.sh
       - name: Add the startup screen
         run: |
           module=two-step; [ "${{ matrix.test }}" != broken ] || module=nothing
