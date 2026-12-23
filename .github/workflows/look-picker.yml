@@ -29,3 +29,17 @@ jobs:
           name: pictures
           path: b/*.png
           if-no-files-found: ignore
+
+  background:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - run: dnf5 install -y git-core qt6-qtdeclarative-devel
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: The old one, then the new one
+        run: |
+          export QT_QPA_PLATFORM=offscreen
+          try() { cp "$1" tests/kizz-styles/Scene.qml; /usr/lib64/qt6/bin/qmltestrunner -import tests/kizz-styles/stub -input tests/kizz-styles/tst_scene.qml; }
+          if try tests/kizz-styles/scene-old.txt; then echo "OLD PASSED"; else echo "OLD FAILED"; fi
+          try system_files/usr/share/plasma/wallpapers/org.kizzos.scene/contents/ui/main.qml
