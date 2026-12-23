@@ -5,6 +5,7 @@ RequiresMountsFor=/boot
 
 [Service]
 Type=oneshot
+PrivateMounts=yes
 ExecStart=/usr/libexec/kizzos-bootmenu
 Nice=10
 

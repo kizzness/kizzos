@@ -28,6 +28,9 @@ own_disk() {
     bootc install to-filesystem --generic-image \
     --root-mount-spec "UUID=$(blkid -s UUID -o value "$top")" --boot-mount-spec "UUID=$boot" \
     --karg console=tty0 --karg console=ttyS0 "${more[@]}" "${args[@]}" /target
+  if [ "$name" = menu ]; then # writable, like Fedora's installer leaves it. bootc makes it read-only, which the encrypted one tests
+    sed -i 's|:/boot:auto:ro|:/boot:auto:rw|' target/boot/loader*/entries/*.conf; grep -h ':/boot:auto:rw' target/boot/loader*/entries/*.conf
+  fi
   sync; umount -R target; [ "$name" != encrypted ] || cryptsetup close kizztest; losetup -d "$loop"
 }
 

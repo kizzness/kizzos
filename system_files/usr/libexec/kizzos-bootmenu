@@ -16,7 +16,10 @@ case ${KIZZ_FS:-$(findmnt -n -o FSTYPE -T "$boot/grub2")} in
 esac
 if [ -e "$file" ] && ! head -1 "$file" | grep -qF "$mark"; then echo "Someone wrote their own custom.cfg. It stays."; exit 0; fi
 
+# Some systems keep /boot read-only. The service has its own view of it, so this doesn't change it for anyone else
+[ -w "$boot/grub2" ] || mount -o remount,rw "$boot" 2>/dev/null
 part=$boot/grub2/.kizz-custom.cfg
+if ! : 2>/dev/null > "$part"; then echo "/boot can't be written to. The startup menu stays as it is."; exit 0; fi
 cat > "$part" <<EOF
 $mark (kizzos-bootmenu). Changes here are overwritten. Delete the first line to keep your own
 if [ "\${boot_success}" = "1" -o "\${menu_hide_ok}" = "1" ]; then
@@ -24,8 +27,6 @@ if [ "\${boot_success}" = "1" -o "\${menu_hide_ok}" = "1" ]; then
     set timeout_style=hidden
     set timeout=1
   fi
-elif [ "\${timeout}" = "1" ]; then
-  set timeout=3
 fi
 if [ "\${boot_success}" = "1" ]; then
   set boot_success=0
