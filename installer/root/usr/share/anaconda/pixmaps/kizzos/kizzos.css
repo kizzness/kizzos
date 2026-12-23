@@ -55,3 +55,14 @@ infobar label, infobar image { color: #1b1114; }
 infobar button label { color: #f3eced; }
 progressbar progress { background-image: none; background-color: #cc1f33; border-color: #cc1f33; }
 progressbar trough { background-image: none; background-color: #3a2a2f; border-color: #58434a; }
+/* The installer's own parts bring their own light background */
+AnacondaSpokeSelector, AnacondaDiskOverview { background-image: none; background-color: #2a1b1f; border-radius: 8px; }
+AnacondaSpokeSelector:hover, AnacondaSpokeSelector:focus, AnacondaDiskOverview:hover, AnacondaDiskOverview:focus { background-color: #3f2a30; }
+/* Its icons are always dark, so they get a light disc */
+AnacondaSpokeSelector image, AnacondaDiskOverview image { color: #2a1b1f; background-color: #f1dfe2; border-radius: 10px; padding: 3px; }
+#anaconda-spoke-selector-status:indeterminate { color: #ff9aa6; }
+AnacondaLayoutIndicator { background: #3a2a2f; }
+AnacondaLayoutIndicator #anaconda-layout-label, AnacondaLayoutIndicator image { color: #f3eced; }
+button:disabled label { background-color: transparent; }
+link, *:link, button.link label { color: #ff9aa6; }
+separator { background-color: #58434a; }
