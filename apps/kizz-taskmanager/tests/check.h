@@ -107,8 +107,8 @@ struct FakeProc {
     int pid = 100;
     int ppid = 1;
     std::string comm = "app";
-    std::vector<std::string> args;
-    std::string exe;
+    std::vector<std::string> args = {};
+    std::string exe = {};
     std::string cgroup = "/";
     unsigned uid = 1000;
     uint64_t start = 5000;
@@ -116,8 +116,8 @@ struct FakeProc {
     char state = 'S';
     int nice = 0;
     uint64_t rss = 10 * MB;
-    std::optional<uint64_t> pss;
-    std::optional<std::pair<uint64_t, uint64_t>> io;
+    std::optional<uint64_t> pss = {};
+    std::optional<std::pair<uint64_t, uint64_t>> io = {};
     bool kernel = false;
     bool joinArgsWithSpaces = false;
 };
@@ -210,8 +210,8 @@ private:
     } while (0)
 #define EQUAL(got, want)                                                                                                       \
     do {                                                                                                                       \
-        const auto &g_ = (got);                                                                                                \
-        const auto &w_ = (want);                                                                                               \
+        const auto g_ = (got);                                                                                                 \
+        const auto w_ = (want);                                                                                                \
         if (!(g_ == w_))                                                                                                       \
             test::report(__FILE__, __LINE__, std::string(#got) + "\n         got:  " + test::show(g_) + "\n         want: " + test::show(w_)); \
     } while (0)
