@@ -23,7 +23,13 @@ echo "FAILED: the test was cut off before it had a result" > "$out/upgrade-resul
 
 from() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["from"][sys.argv[2]][sys.argv[3]])' "$here/versions.json" "$route" "$1"; }
 digest() { skopeo inspect --raw --tls-verify=false "docker://$1" | sha256sum | sed 's/^\([0-9a-f]*\).*/sha256:\1/'; }
-copy() { timeout 20m skopeo copy --retry-times 3 --preserve-digests --src-tls-verify="$3" --dest-tls-verify=false "docker://$1" "docker://$2"; }
+copy() { # a connection that drops halfway isn't tried again by skopeo itself
+  for try in 1 2 3; do
+    timeout 20m skopeo copy --retry-times 3 --preserve-digests --src-tls-verify="$3" --dest-tls-verify=false "docker://$1" "docker://$2" && return
+    echo "Copying $1 failed, try $try"; sleep 10
+  done
+  return 1
+}
 
 [ -w /dev/kvm ] || fail "this machine can't run virtual machines fast enough (no KVM). Nothing was checked"
 free=$(df --output=avail -BG "$PWD" | tail -1 | tr -dc 0-9)
