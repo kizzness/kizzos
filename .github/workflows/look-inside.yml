@@ -8,23 +8,30 @@ permissions:
   contents: read
 
 jobs:
-  look:
+  bootupd:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        image:
-          - ghcr.io/kizzness/kizzos@sha256:7ca4d931116e9c77481e165dc141c29cea3a3b74764025ed053f8e5df7e2a106
-          - ghcr.io/ublue-os/kinoite-main:45
-          - quay.io/fedora/fedora-kinoite:45
     steps:
-      - name: Bootloader and mcelog
+      - name: Notes from the new tool, read by the old one, and then the new tool in our image
         run: |
-          sudo podman run --rm --entrypoint bash "${{ matrix.image }}" -c '
-            echo "## packages"; rpm -q bootupd shim-x64 grub2-efi-x64 grub2-common grub2-tools bootc mcelog systemd
-            echo "## unit"; systemctl cat bootloader-update.service; systemctl is-enabled bootloader-update.service mcelog.service
-            echo "## updates"; find /usr/lib/bootupd /usr/lib/efi -maxdepth 5 | head -60; cat /usr/lib/bootupd/updates/*.json
-            echo "## bootupctl"; bootupctl --version; bootupctl status
-            echo "## mcelog"; systemctl cat mcelog.service
-          ' 2>&1 || true
+          fedora=quay.io/fedora/fedora-kinoite:45
+          ours=ghcr.io/kizzness/kizzos@sha256:7ca4d931116e9c77481e165dc141c29cea3a3b74764025ed053f8e5df7e2a106
+          sudo podman pull -q $fedora & sudo podman pull -q $ours & wait
+          mkdir n; sudo podman run --rm --entrypoint cat $fedora /usr/lib/bootupd/updates/EFI.json > n/EFI.json
+          python3 -c 'import json; m=json.load(open("n/EFI.json")); json.dump({"installed":{"EFI":{"meta":m,"filetree":None,"adopted-from":None}},"pending":None,"static-configs":None}, open("n/bootupd-state.json","w"))'
+          echo "NOTES: $(cat n/bootupd-state.json)"
+          cat > n/inside.sh <<'END'
+          mkdir -p /boot; cp /n/bootupd-state.json /boot/
+          echo "=== $1: $(rpm -q bootupd)"; bootupctl status; echo "exit $?"
+          [ "$1" = ours ] || exit 0
+          echo "=== after the upgrade"
+          dnf5 -y upgrade bootupd 2>&1 | tail -15; rpm -q bootupd
+          echo "--- with the old update list"; bootupctl status; echo "exit $?"
+          bootupctl backend generate-update-metadata; echo "making a new list: exit $?"
+          cat /usr/lib/bootupd/updates/*.json; echo
+          bootupctl status; echo "exit $?"
+          find /usr/lib/efi /usr/lib/bootupd /boot | sort | head -70
+          systemctl cat bootloader-update.service | grep Exec
+          echo "=== the old way of reading these new notes back"; grep -o '"[a-z_]*evr"' /usr/lib/bootupd/updates/*.json | sort | uniq -c
+          END
+          for i in fedora ours; do sudo podman run --rm -v "$PWD/n:/n:ro,z" --entrypoint bash ${!i} /n/inside.sh $i 2>&1 || true; done
