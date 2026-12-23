@@ -21,7 +21,7 @@ class Laptop:
         self.booted, self.staged, self.back, self.tag, self.user, self.started = OLD, None, None, OLD, False, 0
         self.look, self.theme, self.colours, self.note, self.keys, self.number = None, "default", "KizzMix", None, {}, 0
         self.shots, self.desktop, self.deadline = [], {"panels": [], "desktops": []}, 10 ** 6
-        self.updated, self.broken, self.tries, self.kept_mode = False, False, 0, None
+        self.updated, self.broken, self.tries, self.kept_mode, self.editor = False, False, 0, None, None
         self.fresh()
 
     def now(self):
@@ -109,6 +109,11 @@ class Laptop:
             if c.startswith("set -- any leave"):
                 self.kept_mode = "performance"
             return f"power: mode at the start: {first}\npower: ok, now {self.kept_mode if c.startswith('set -- any leave') else first}"
+        if c.startswith("xdg-mime default"):
+            self.editor = c.split()[2]
+            return ""
+        if c.startswith("xdg-mime query"):
+            return "org.kde.kwrite.desktop" if self.booted == NEW and self.fault == "editor" else self.editor or "org.kde.kate.desktop"
         if "boot_id" in c:
             return f"boot-{self.boot}"
         if c.startswith("systemd-run"):
@@ -317,7 +322,7 @@ class Flow(unittest.TestCase):
     def test_faults(self):
         for fault, check in {
             "lost pin": "Pinned apps and their order", "order": "Pinned apps and their order", "colours": "Chosen colour scheme",
-            "shortcut": "Own keyboard shortcuts", "unreadable": "Pinned apps and their order", "service": "No failed services",
+            "shortcut": "Own keyboard shortcuts", "editor": "Chosen app for text files", "unreadable": "Pinned apps and their order", "service": "No failed services",
             "taskbar part twice": "Taskbar part org.kizzos.taskbarpop", "second time": "Widgets the second time",
             "download": "kizzos-update.service", "paused": "The test had to stop", "tag": "The tag now gives the new image",
             "old system starts": "It runs exactly the new image", "no desktop": "The test had to stop",

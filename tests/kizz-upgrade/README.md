@@ -24,7 +24,7 @@ Written against `kizzos` at commit `0eea01d` (build.yml with separate build, sta
 |---|---|---|
 | Before | Copies both images into a registry on the runner, prints both digests | The digests differ and didn't change on the way |
 | 1 | Installs the released version and starts it. Makes the test user, restarts, logs in | It has the right name, is exactly the pinned image, and follows `ghcr.io/kizzness/kizzos:testing`. Its look is set up |
-| 2 | Removes one pinned app, adds one, changes the order; adds a widget; sets two shortcuts, a wallpaper from the home folder, a colour scheme; writes a file. Logs out and in | All of that stayed on the released version. If not, the test stops |
+| 2 | Removes one pinned app, adds one, changes the order; adds a widget; sets two shortcuts, a wallpaper from the home folder, a colour scheme, an app for text files; writes a file. Logs out and in | All of that stayed on the released version. If not, the test stops |
 | 3 | Moves the tag to the new image and starts `kizzos-update.service` | The service worked and the new image waits for the restart |
 | 4 | Logs out, restarts, waits for the look update | Exactly the new image runs. Pins and order, widgets, shortcuts, wallpaper, colours, file and installed apps are the same. Look version, taskbar parts, theme and window frame are the new ones. No failed services |
 | 5 | Logs out and in | Nothing changed a second time |

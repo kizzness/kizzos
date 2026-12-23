@@ -24,6 +24,18 @@ done
 for kind in application/x-kizzos-windows-program application/x-msi; do
   [ "$(XDG_CURRENT_DESKTOP=KDE xdg-mime query default $kind)" = org.kizzos.windows-program.desktop ]
 done
+# Text opens in Notepad, code in the Code Editor, each by its real file and with the same folders of settings as at login
+opens() { XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_DIRS=/usr/share/kde-settings/kde-profile/default/xdg:/etc/xdg xdg-mime query default "$1"; }
+printf 'Hello\n' > "$HOME/a.txt"; printf 'print("Hello")\n' > "$HOME/a.py"; printf '{"a": 1}\n' > "$HOME/a.json"
+printf 'print("Hello")\n' > "$HOME/a.lua"; printf 'int main(void) { return 0; }\n' > "$HOME/a.c"; printf '#!/bin/sh\necho\n' > "$HOME/a.sh"
+for pair in a.txt=kwrite a.py=kate a.json=kate a.lua=kate a.c=kate a.sh=kate; do
+  kind=$(kmimetypefinder "$HOME/${pair%%=*}" | head -1); app=$(opens "$kind")
+  echo "${pair%%=*}: $kind opens in $app"
+  [ "$app" = "org.kde.${pair#*=}.desktop" ]
+done
+mkdir -p "$HOME/.config"; printf '[Default Applications]\ntext/plain=org.kde.kate.desktop\n' > "$HOME/.config/mimeapps.list"
+[ "$(opens text/plain)" = org.kde.kate.desktop ] || { echo "someone's own choice doesn't win"; exit 1; }
+rm "$HOME/.config/mimeapps.list"
 test -x /usr/libexec/kizzos-windows-program
 command -v kdialog plasma-discover konsole flatpak xdg-open
 echo "plain names: ok"

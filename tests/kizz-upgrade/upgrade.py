@@ -12,6 +12,7 @@ PLASMA = "qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluat
 WALLPAPER = f"/home/{USER}/Pictures/my-wallpaper.png"
 NOTE = f"/home/{USER}/Documents/my-note.txt"
 COLOURS = "BreezeDark"
+EDITOR = "org.kde.kate.desktop"  # since 0.6 text files open in KWrite, unless someone picked another app
 WIDGET = "org.kde.plasma.trash"
 NEW_PINS = ["applications:org.kde.konsole.desktop", "applications:org.kde.gwenview.desktop"]
 # Name in KWin -> (label, new key as Qt's number, the key for people)
@@ -338,6 +339,7 @@ def snapshot(m, version, apps=True):
         "colours": one("kreadconfig6 --file kdeglobals --group General --key ColorScheme"),
         "shortcuts": None if None in keys.values() else keys,
         "note": one(f"cat {NOTE}", None),
+        "editor": one("xdg-mime query default text/plain"),
         "apps": sorted(installed.splitlines()) if installed else None,
         "failed": failed_services(m),
     }
@@ -415,6 +417,7 @@ def own_changes(m, report, args, v, state):
                             f"echo \"my own note, $(date +%s)\" > {NOTE}", USER)
     must(m, "Choosing a wallpaper", f"plasma-apply-wallpaperimage {WALLPAPER}", USER)
     must(m, "Choosing colours", f"plasma-apply-colorscheme {COLOURS}", USER)
+    must(m, "Choosing an app for text files", f"xdg-mime default {EDITOR} text/plain", USER)
     for name, (label, key, _) in SHORTCUTS.items():
         must(m, f"Setting the shortcut {name}",
              "busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel setForeignShortcutKeys 'asa(ai)' 4 "
@@ -433,6 +436,7 @@ def own_changes(m, report, args, v, state):
     report.check("Wallpaper as chosen", "" if fine else f"is {wallpapers}")
     report.check("Colours as chosen", compare.value_problem(COLOURS, before["colours"]))
     report.check("Shortcuts as chosen", compare.value_problem({n: [s[1]] for n, s in SHORTCUTS.items()}, before["shortcuts"]))
+    report.check("App for text files as chosen", compare.value_problem(EDITOR, before["editor"]))
     report.check("Own file is there", "" if before["note"] else "it couldn't be read")
     if report.count(FAILED) > problems:
         raise Stop("The user's own settings didn't stay on the released version, so the update can't be judged")

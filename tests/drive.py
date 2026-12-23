@@ -139,6 +139,10 @@ start("kizz-style set mix"); time.sleep(8); s.edge(0.5); time.sleep(3); shot("16
 start("kizz-test-open"); shot("17b-history-files"); keys("compose"); time.sleep(2); shot("17c-history-file-menu"); keys("esc"); time.sleep(1)
 keys("esc"); time.sleep(1); keys("alt", "up"); time.sleep(3); keys("compose"); time.sleep(2); shot("17d-history-folder-menu"); keys("esc"); time.sleep(1)
 keys("alt", "f4"); time.sleep(2)
+# Enter on a text file: Notepad, not the Code Editor
+start("kizz-test-open"); keys("ret"); time.sleep(10); shot("17d2-text-file-opened")
+text_file = re.findall(r"text file: opened in (\w+)", log.read_text(errors="replace"))
+keys("alt", "f4"); time.sleep(2); keys("alt", "f4"); time.sleep(2)
 start("kizz-test-window"); shot("17e-history-versions"); keys("down"); time.sleep(2); shot("17f-history-older"); keys("esc"); time.sleep(2)
 start("kizz-test-missing"); shot("17g-history-deleted"); keys("esc"); time.sleep(2)
 # Its real buttons. From the list, Tab goes to "Open a copy" and then to "Restore". First the older version comes back
@@ -187,6 +191,9 @@ if "desktop: running" not in report:
     sys.exit("The desktop did not start")
 if "services: FAIL" in report or early or not modem:
     sys.exit("A service that should be off is running, or ModemManager didn't start for a modem. See services: and modem: above")
+print("text file: opened in", *text_file or ["nothing"])
+if text_file != ["kwrite"]:
+    sys.exit("A text file didn't open in Notepad (kwrite), see 17d2")
 if "power: FAIL" in report or "power: ok" not in report:
     sys.exit("The power modes didn't pass, see the lines with power: above")
 if "history: FAIL" in report or not re.search(r"^history: \d+ passed, 0 failed", report, re.M):

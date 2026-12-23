@@ -29,6 +29,8 @@ for unit in ModemManager gssproxy systemd-homed; do
 done
 # drive.py plugs in a serial USB device at the very end
 systemd-run --quiet --no-block bash -c 'for _ in $(seq 2400); do sleep 1; systemctl is-active --quiet ModemManager.service && { echo "modem: started" > /dev/ttyS0; exit; }; done'
+# drive.py opens a text file in Files
+systemd-run --quiet --no-block bash -c 'for _ in $(seq 2400); do sleep 1; for app in kate kwrite; do pgrep -u tester -x $app > /dev/null && { echo "text file: opened in $app" > /dev/ttyS0; exit; }; done; done'
 echo "File History:"
 cat /run/kizz-test-history.log 2>/dev/null
 timeout 300 python3 /usr/libexec/kizz-test-history check 2>&1 || echo "history: FAIL the test was cut off"

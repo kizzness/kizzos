@@ -31,6 +31,20 @@ for kind in text/html x-scheme-handler/http x-scheme-handler/https; do
   echo "$kind=$(basename "$DESK")" >> /etc/xdg/mimeapps.list
 done
 
+# Text files open in Notepad (KWrite). KDE would take the Code Editor (Kate), and other kinds of text follow plain text, so
+# the kinds for programmers are named here. What someone picks under "Open with" is in their own folder and wins
+notepad=org.kde.kwrite.desktop; code=org.kde.kate.desktop
+test -f "/usr/share/applications/$notepad"; test -f "/usr/share/applications/$code"
+echo "text/plain=$notepad;$code" >> /etc/xdg/mimeapps.list
+for kind in text/x-csrc text/x-chdr text/x-c++src text/x-c++hdr text/x-csharp text/x-java text/x-kotlin text/x-go text/rust \
+            text/x-swift text/x-python text/x-python3 text/x-lua text/x-r text/x-pascal text/x-asm text/x-makefile text/x-cmake \
+            text/x-meson text/x-dockerfile text/x-patch text/x-qml text/css text/x-scss text/javascript text/jsx \
+            application/typescript application/json application/yaml application/toml application/xml application/sql \
+            application/x-perl application/x-php application/x-ruby application/x-powershell application/x-bat \
+            text/x-shellscript application/x-shellscript application/javascript application/x-yaml; do # the last three: older names
+  echo "$kind=$code;$notepad" >> /etc/xdg/mimeapps.list
+done
+
 # Proton VPN from Proton's own signed source. Installed, but off until the user turns it on
 P=protonvpn-stable-release-1.0.5-1.noarch.rpm
 curl -fsSL "https://repo.protonvpn.com/fedora-45-stable/protonvpn-stable-release/$P" -o "/tmp/$P"

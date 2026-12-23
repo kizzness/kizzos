@@ -4,7 +4,8 @@ A snapshot is what upgrade.py read from the machine. A value that couldn't be re
 """
 PASSED, FAILED, NOT_CHECKED, ACCEPTED = "passed", "FAILED", "NOT CHECKED", "accepted"
 TASKBAR = "org.kde.plasma.icontasks"
-OWN = [("shortcuts", "Own keyboard shortcuts"), ("colours", "Chosen colour scheme"), ("note", "File in the home folder")]
+OWN = [("shortcuts", "Own keyboard shortcuts"), ("colours", "Chosen colour scheme"), ("note", "File in the home folder"),
+       ("editor", "Chosen app for text files")]
 
 
 class Report:
@@ -234,7 +235,7 @@ def readable(snapshot):
     """The snapshot as text for people"""
     def show(value):
         return "COULD NOT BE READ" if value is None else str(value)
-    out = [f"{key}: {show(snapshot.get(key))}" for key in ("system", "look", "theme", "frame", "colours", "shortcuts", "note", "failed")]
+    out = [f"{key}: {show(snapshot.get(key))}" for key in ("system", "look", "theme", "frame", "colours", "shortcuts", "note", "editor", "failed")]
     out.append(f"wallpaper: {show(wallpaper(snapshot))}")
     out.append("pinned apps:" if pins(snapshot) is not None else "pinned apps: COULD NOT BE READ")
     out += [f"  {i}. {p}" for i, p in enumerate(pins(snapshot) or [], 1)]
