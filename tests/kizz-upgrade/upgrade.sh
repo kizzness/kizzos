@@ -78,6 +78,7 @@ start_machine "$name" "$out" \
 more=(); [ "${ROLLBACK:-1}" = 1 ] || more+=(--no-rollback)
 script=upgrade.py
 if [ "${BREAK:-0}" = 1 ]; then script=breaking.py; more+=(--minutes 125 --damage "python3 '$here/damage.py' '$store' $old $new_digest"); fi
+if [ "${SIGNIN:-0}" = 1 ]; then script=signin.py; fi # types a password, before and after
 # shellcheck disable=SC2086
 python3 "$here/$script" --folder "$PWD" --name "$name" --route "$route" --out "$out" --old "$old" --new "$new_digest" \
   --registry "10.0.2.2:$port/kizzos" "${more[@]}" --allow-failed ${ALLOW_FAILED:-} \

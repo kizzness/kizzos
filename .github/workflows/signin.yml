@@ -1,0 +1,60 @@
+name: Signing in after an update
+# Older released versions get a tested image, and someone types their password. Uploads no image
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: The new image, sha256:...
+        required: true
+  push:
+    branches: ["signin*"]
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # 0.9, where it went wrong
+  DIGEST: ${{ inputs.digest || 'sha256:be0b6ecb5cd3be6b1705a6eff90684cb6990a67f828ba373fd232fda76656f26' }}
+jobs:
+  signin:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { from: "0.3", old: 6df267c10c2eb136295bd59d9ae87381fc2f98f8ba654f0240f5640da3a38255 }
+          - { from: "0.6", old: a4343c8f0897bab0fff293d78532c1f405429cd7adca9875f879471ce35009a5 }
+          - { from: "0.8", old: 01cf2f95d4e16ec1803c6f16bfd59defc178fe32c7395745fc9f56e6b4cc6be9 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Start from the older version
+        env:
+          OLD: ${{ matrix.old }}
+          FROM: ${{ matrix.from }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "That isn't a digest"; exit 1; }
+          python3 - <<'EOF'
+          import json, os, pathlib
+          path = pathlib.Path("tests/kizz-upgrade/versions.json")
+          v = json.loads(path.read_text())
+          v["from"]["released"].update(name="kizzOS " + os.environ["FROM"], image="ghcr.io/kizzness/kizzos@sha256:" + os.environ["OLD"])
+          path.write_text(json.dumps(v))
+          EOF
+      - name: Free up disk space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - name: Get the test tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 ovmf
+      - name: Update it and sign in
+        run: sudo SIGNIN=1 bash tests/kizz-upgrade/upgrade.sh "ghcr.io/kizzness/kizzos@$DIGEST" released
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signin-from-${{ matrix.from }}
+          path: shots/
+          if-no-files-found: ignore
