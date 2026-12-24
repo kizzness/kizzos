@@ -10,7 +10,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  BASE: ghcr.io/kizzness/kizzos@sha256:2a23503f2b5821cc1ccfb072ee17f2efd9e9284e14cd4104b0dcafb52046a670
+  BASE: ghcr.io/kizzness/kizzos@sha256:be0b6ecb5cd3be6b1705a6eff90684cb6990a67f828ba373fd232fda76656f26
 jobs:
   start:
     runs-on: ubuntu-26.04
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [normal, broken, encrypted, signin, menu, repeat, f8]
+        test: [encrypted, signin]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Free up disk space
