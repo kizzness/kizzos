@@ -50,7 +50,7 @@ def before(m, report, args, v, state):
     report.check("It is exactly the older image", compare.value_problem(args.old, system(m)["booted"]))
     # Made while it runs, like the first setup does it. The setup screen stays off
     must(m, "Making the user", f"useradd -m -G wheel {USER} && echo '{USER}:{PASSWORD}' | chpasswd && systemctl disable plasma-setup.service; systemctl mask plasma-setup.service; "
-         "touch /etc/plasma-setup-done; grep -rlsE '^User=plasma-setup' /etc/plasmalogin.conf /etc/plasmalogin.conf.d /etc/sddm.conf /etc/sddm.conf.d | xargs -r rm -v")
+         "touch /etc/plasma-setup-done; grep -rlsE '^User=plasma-setup' /etc/plasmalogin.conf /etc/plasmalogin.conf.d /etc/sddm.conf /etc/sddm.conf.d | xargs -r rm -fv")
     upgrade.use_test_registry(m, args, v)
     upgrade.restart(m)
     sign_in(m, report, args, "in the older version", "1-old")
