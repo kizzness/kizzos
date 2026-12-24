@@ -8,7 +8,7 @@ lock=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/kizz/Se
 signin=/usr/share/kizzos/signin/org/kde/breeze/components/SessionManagementScreen.qml
 hint() { loginctl show-session "$(loginctl show-user tester -p Display --value 2>/dev/null)" -p LockedHint --value 2>/dev/null; }
 
-was_locked=; stuck=0; forced=
+was_locked=; stuck=0; forced=; desktop=
 for _ in $(seq 1200); do
   sleep 2
   now=$(hint)
@@ -16,6 +16,9 @@ for _ in $(seq 1200); do
   if [ -z "${told[broken]:-}" ]; then
     if seen _COMM=kscreenlocker_g "kizzos-screens: ready"; then tell lock; fi
     [ -n "${told[lock]:-}" ] && [ -n "$was_locked" ] && [ "$now" = no ] && tell unlocked
+    # A desktop with another process number than before the sign-in screen: the password really got someone in
+    pid=$(pgrep -o -u tester -x plasmashell)
+    if [ -z "${told[signin]:-}" ]; then desktop=${pid:-$desktop}; elif [ -n "$pid" ] && [ "$pid" != "$desktop" ]; then tell signed-in; fi
     if seen _COMM=kizzos-signin "kizzos-screens: ready"; then tell signin; fi
     if [ -e /tmp/kizz-break-screens ]; then
       was_locked=

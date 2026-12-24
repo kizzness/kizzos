@@ -205,7 +205,8 @@ time.sleep(4)
 s.write("kizz"); keys("ret")
 for i in range(1, 7):
     time.sleep(0.7); shot(f"19b-loading-{i}")
-time.sleep(25); shot("19c-logged-in")
+# A program that doesn't want to end keeps the session before open for up to a minute, and the sign-in waits for that
+pressed("signed-in", "screens"); time.sleep(25); shot("19c-logged-in")
 # After signing in with a password, the browser must not ask about a "wallet"
 start("brave"); shot("19d-browser-after-login")
 keys("ctrl", "shift", "esc"); time.sleep(12); shot("19e-task-manager-with-browser"); keys("alt", "f4"); time.sleep(2); keys("alt", "f4"); time.sleep(2)
@@ -251,6 +252,6 @@ missing = [name for name in ("stick", "saved", "back") if f"backup: {name} done"
 if missing or "backup: FAIL" in whole:
     sys.exit(f"The Backup windows didn't pass. No answer: {', '.join(missing) or 'none'}. See 17w to 17x6")
 print(*re.findall(r"screens: [^\r\n]*", whole), sep="\n")
-missing = [name for name in ("lock", "unlocked", "signin", "broken", "lock-fallback", "unlocked-again", "signin-fallback", "back") if f"screens: {name} done" not in whole]
+missing = [name for name in ("lock", "unlocked", "signin", "signed-in", "broken", "lock-fallback", "unlocked-again", "signin-fallback", "back") if f"screens: {name} done" not in whole]
 if missing or "screens: FAIL" in whole:
     sys.exit(f"The lock and sign-in screens didn't pass. No answer: {', '.join(missing) or 'none'}. See 18 to 19c and 21")
