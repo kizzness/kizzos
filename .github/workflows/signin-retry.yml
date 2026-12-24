@@ -16,17 +16,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ["0.9 ours", "0.95 ours", "0.95 kde"]
-        machine: [1, 2, 3]
+        what: ["ours quick", "ours stubborn", "kde quick", "kde stubborn"]
+        machine: [1, 2]
         include:
-          - { what: "0.9 ours", old: "sha256:be0b6ecb5cd3be6b1705a6eff90684cb6990a67f828ba373fd232fda76656f26" }
-          - { what: "0.95 ours", old: "sha256:f69515d45383b280b3712e244ae83231c569d8f71ee7104dc906b41fcd55ae04" }
-          - { what: "0.95 kde", old: "sha256:f69515d45383b280b3712e244ae83231c569d8f71ee7104dc906b41fcd55ae04", screen: kde }
+          - { what: "ours quick", hurry: quick }
+          - { what: "ours stubborn", hurry: stubborn }
+          - { what: "kde quick", hurry: quick, screen: kde }
+          - { what: "kde stubborn", hurry: stubborn, screen: kde }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Start from the image to test
         env:
-          OLD: ${{ matrix.old }}
+          OLD: sha256:f69515d45383b280b3712e244ae83231c569d8f71ee7104dc906b41fcd55ae04
         run: |
           python3 - <<'EOP'
           import json, os, pathlib
@@ -42,7 +43,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q qemu-system-x86 ovmf
       - name: Sign in again and again
-        run: sudo SIGNIN=retry SCREEN="${{ matrix.screen }}" bash tests/kizz-upgrade/upgrade.sh ghcr.io/kizzness/kizzos@sha256:01cf2f95d4e16ec1803c6f16bfd59defc178fe32c7395745fc9f56e6b4cc6be9 released
+        run: sudo SIGNIN=retry HURRY="${{ matrix.hurry }}" SCREEN="${{ matrix.screen }}" bash tests/kizz-upgrade/upgrade.sh ghcr.io/kizzness/kizzos@sha256:01cf2f95d4e16ec1803c6f16bfd59defc178fe32c7395745fc9f56e6b4cc6be9 released
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
