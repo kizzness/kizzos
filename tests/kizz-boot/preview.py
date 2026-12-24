@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                 f'<g transform="translate({x} {(h - s) / 2}) scale({scale})">{art}</g>{extra}</svg>')
 
     ask = "".join(f'<g transform="translate({x} {y})">{re.sub("^<svg[^>]*>|</svg>$", "", art)}</g>'
-                  for x, y, art in ((513, 582, mb.PADLOCK), (553, 582, mb.field()), *((565 + i * 14, 597, mb.DOT) for i in range(6))))
+                  for x, y, art in ((513, 582, mb.PADLOCK), (553, 550, mb.field()), *((565 + i * 14, 597, mb.DOT) for i in range(6))))
     body = screen("desktop", 1366, 768) + screen("current", 1366, 768, turn=200, extra=ask)
     body += "".join(screen(k, 680, 383, .62, 40 + 30 * i) for i, k in enumerate(mb.LOOKS))
     page = tmp / "page.html"

@@ -39,6 +39,7 @@ LOOKS = {
 SIZE = 512     # the whole drawing with its glow, in pixels of the startup screen
 DISC = 132     # the logo's disc in it
 RING = 94      # radius of the ring
+FIELD = 104    # height of the password box with the lines above and below it
 FRAMES = 60    # for one round. Plymouth takes 2 seconds for them, at 30 pictures a second
 WALL = "wallpapers/KizzFlow/contents/images"
 
@@ -143,8 +144,13 @@ def ring(color, turn=0, box=SIZE):
 
 
 def field():
-    """Where a password for an encrypted drive is typed."""
-    return picture('<rect x="1" y="1" width="298" height="38" rx="19" fill="#211a1d" stroke="#fff" stroke-opacity=".28" stroke-width="1.5"/>', w=300, h=40)
+    """Where a password for an encrypted drive is typed. Plymouth can't write these lines itself: it only shows the question
+    of the system, and says nothing after a wrong password. The box stays in the middle, that's where the dots go"""
+    c = FIELD / 2
+    line = '<text x="150" y="{}" text-anchor="middle" font-family="Noto Sans" font-size="{}" fill="#fff" {}>{}</text>'
+    return picture(line.format(c - 31, 17, 'font-weight="700"', "Drive password")
+                   + f'<rect x="1" y="{c - 19:g}" width="298" height="38" rx="19" fill="#211a1d" stroke="#fff" stroke-opacity=".28" stroke-width="1.5"/>'
+                   + line.format(c + 38, 12.5, 'fill-opacity=".8"', "Box went empty? Wrong password, try again."), w=300, h=FIELD)
 
 
 PADLOCK = picture('<g fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
@@ -291,7 +297,7 @@ def startup(root, work):
     small = 2 * RING + 12
     for i in range(FRAMES):
         draw(picture(ring(color, 360 * i / FRAMES, small), w=small, h=small), theme / f"throbber-{i + 1:04}.png", small, small)
-    draw(field(), theme / "entry.png", 300, 40)
+    draw(field(), theme / "entry.png", 300, FIELD)
     draw(PADLOCK, theme / "lock.png", 40, 40)
     draw(DOT, theme / "bullet.png", 10, 10)
     # Small signs next to the password field: Caps Lock, and which keyboard layout is used
