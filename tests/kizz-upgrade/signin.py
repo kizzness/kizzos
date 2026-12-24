@@ -45,12 +45,16 @@ def sign_in(m, report, args, when, label):
         raise Stop("Nobody gets in")
 
 
-def before(m, report, args, v, state):
-    upgrade.wait_started(m)
-    report.check("It is exactly the older image", compare.value_problem(args.old, system(m)["booted"]))
+def make_user(m):
     # Made while it runs, like the first setup does it. The setup screen stays off
     must(m, "Making the user", f"useradd -m -G wheel {USER} && echo '{USER}:{PASSWORD}' | chpasswd && systemctl disable plasma-setup.service; systemctl mask plasma-setup.service; "
          "touch /etc/plasma-setup-done; grep -rlsE '^User=plasma-setup' /etc/plasmalogin.conf /etc/plasmalogin.conf.d /etc/sddm.conf /etc/sddm.conf.d | xargs -r rm -fv")
+
+
+def before(m, report, args, v, state):
+    upgrade.wait_started(m)
+    report.check("It is exactly the older image", compare.value_problem(args.old, system(m)["booted"]))
+    make_user(m)
     upgrade.use_test_registry(m, args, v)
     upgrade.restart(m)
     sign_in(m, report, args, "in the older version", "1-old")
