@@ -7,7 +7,7 @@ import os
 import compare
 import signin
 import upgrade
-from upgrade import MINUTE, must, system, wait
+from upgrade import MINUTE, USER, must, system, wait
 
 HURRY = os.environ.get("HURRY", "")
 ROUNDS = 5 if HURRY else 8

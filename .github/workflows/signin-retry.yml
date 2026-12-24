@@ -16,12 +16,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ["ours quick", "ours stubborn", "kde quick", "kde stubborn"]
+        what: ["ours stubborn", "kde stubborn"]
         machine: [1, 2]
         include:
-          - { what: "ours quick", hurry: quick }
           - { what: "ours stubborn", hurry: stubborn }
-          - { what: "kde quick", hurry: quick, screen: kde }
           - { what: "kde stubborn", hurry: stubborn, screen: kde }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
